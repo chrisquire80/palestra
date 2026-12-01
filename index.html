@@ -624,6 +624,12 @@
     }
     .timer .timer-actions { margin-left: auto; display: flex; gap: 6px; }
     .timer .timer-actions button { min-width: 48px; min-height: 44px; }
+    .rest-card .rest-vol { margin-top: var(--space-3); }
+    .rest-card .rest-vol span { display: flex; justify-content: space-between; }
+    .rest-card .rest-vol output { color: var(--ink); font-weight: 750; font-variant-numeric: tabular-nums; }
+    .rest-card input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--chalk); }
+    .rest-card .rest-note { margin: 4px 0 0; font-size: var(--fs-xs); }
+    .rest-card .seg-btn[disabled] { opacity: 0.55; }
     .set.is-done { box-shadow: inset 3px 0 0 var(--chalk); background: var(--done-bg); }
     .set.is-saved { opacity: 0.86; }
     .set.is-saved input:disabled { opacity: 0.78; cursor: default; }
@@ -1682,7 +1688,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.9.4</span></h1>
+          <h1>Palestra <span class="ver">v3.10.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2999,53 +3005,565 @@
       try { if (navigator.vibrate) navigator.vibrate(ms || 12); } catch (err) {}
     }
 
-    function beepAndVibrate() {
-      if (!prefersReducedMotion()) {
-        try {
-          if (navigator.vibrate) navigator.vibrate([220, 90, 220, 90, 360]);
-        } catch (err) {}
-      }
+    // ---------- Recupero: suono, blocco schermo, notifiche (v3.10) ----------
+    var SOUND_KEY = "palestra-rest-sound";
+    var restSound = { mode: "tapping", vol: 0.9, warn: false, lock: true };
+    var restEndAt = 0;
+    var restEndTimeout = null;
+    var restLockEndTimer = null;
+    var restWarned = {};
+
+    function loadRestSound() {
       try {
-        var Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        var ctx = new Ctx();
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = 880;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.16, ctx.currentTime + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.55);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.56);
-        setTimeout(function () { try { ctx.close(); } catch (e) {} }, 800);
+        var raw = JSON.parse(localStorage.getItem(SOUND_KEY) || "null");
+        if (!raw || typeof raw !== "object") return;
+        if (raw.mode === "tapping" || raw.mode === "beep" || raw.mode === "off") restSound.mode = raw.mode;
+        var v = Number(raw.vol);
+        if (isFinite(v)) restSound.vol = Math.min(1, Math.max(0.2, v));
+        if (typeof raw.warn === "boolean") restSound.warn = raw.warn;
+        if (typeof raw.lock === "boolean") restSound.lock = raw.lock;
       } catch (err) {}
     }
 
+    function storeRestSound() {
+      try { localStorage.setItem(SOUND_KEY, JSON.stringify(restSound)); } catch (err) {}
+    }
+
+    function inTelegramApp() {
+      try { return !!isTelegramMiniAppHint(); } catch (err) { return false; }
+    }
+
+    function telegramHaptic(kind) {
+      try {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        var hf = tg && tg.HapticFeedback;
+        if (!hf) return;
+        if (kind === "done") hf.notificationOccurred("success");
+        else hf.impactOccurred("light");
+      } catch (err) {}
+    }
+
+    // --- Web Audio ---
+    var audioCtx = null;
+
+    function getAudioCtx() {
+      if (audioCtx && audioCtx.state !== "closed") return audioCtx;
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      try { audioCtx = new Ctx({ latencyHint: "interactive" }); } catch (err) {
+        try { audioCtx = new Ctx(); } catch (err2) { audioCtx = null; }
+      }
+      return audioCtx;
+    }
+
+    function unlockAudio() {
+      var ctx = getAudioCtx();
+      if (!ctx) return;
+      try { if (ctx.state !== "running") ctx.resume(); } catch (err) {}
+      try {
+        var buf = ctx.createBuffer(1, 1, 22050);
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch (err) {}
+    }
+
+    function installAudioUnlock() {
+      ["pointerdown", "touchend", "click", "keydown"].forEach(function (name) {
+        document.addEventListener(name, function () {
+          if (!audioCtx || audioCtx.state !== "running") unlockAudio();
+        }, { capture: true, passive: true });
+      });
+    }
+
+    function driveCurve(k) {
+      var n = 2048;
+      var c = new Float32Array(n);
+      var norm = Math.tanh(k);
+      for (var i = 0; i < n; i++) {
+        var x = (i * 2) / (n - 1) - 1;
+        c[i] = Math.tanh(k * x) / norm;
+      }
+      return c;
+    }
+
+    function midiHz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+    // gtr = distorted guitar bus, clean = beeps. Both end in compressor + soft limiter (peak <= 0.97 * vol).
+    function createRestChain(ctx, vol) {
+      var gtr = ctx.createGain();
+      gtr.gain.value = 2.6;
+      var drive = ctx.createWaveShaper();
+      drive.curve = driveCurve(5);
+      drive.oversample = "2x";
+      var hp = ctx.createBiquadFilter();
+      hp.type = "highpass"; hp.frequency.value = 140;
+      var mid = ctx.createBiquadFilter();
+      mid.type = "peaking"; mid.frequency.value = 1900; mid.gain.value = 4; mid.Q.value = 0.9;
+      var lp = ctx.createBiquadFilter();
+      lp.type = "lowpass"; lp.frequency.value = 5200; lp.Q.value = 0.7;
+      var amp = ctx.createGain();
+      amp.gain.value = 0.55;
+      gtr.connect(drive); drive.connect(hp); hp.connect(mid); mid.connect(lp); lp.connect(amp);
+      var delay = ctx.createDelay(0.5);
+      delay.delayTime.value = 0.11;
+      var fb = ctx.createGain(); fb.gain.value = 0.3;
+      var wet = ctx.createGain(); wet.gain.value = 0.22;
+      var bus = ctx.createGain();
+      amp.connect(bus);
+      amp.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(bus);
+      var clean = ctx.createGain();
+      clean.gain.value = 1;
+      clean.connect(bus);
+      var comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 14;
+      comp.attack.value = 0.002; comp.release.value = 0.12;
+      var makeup = ctx.createGain();
+      makeup.gain.value = 1.0;
+      var limiter = ctx.createWaveShaper();
+      limiter.curve = (function () {
+        var n = 2048, c = new Float32Array(n), norm = Math.tanh(1.4);
+        for (var i = 0; i < n; i++) { var x = (i * 2) / (n - 1) - 1; c[i] = 0.97 * Math.tanh(1.4 * x) / norm; }
+        return c;
+      })();
+      var master = ctx.createGain();
+      master.gain.value = Math.min(1, Math.max(0, vol));
+      bus.connect(comp); comp.connect(makeup); makeup.connect(limiter); limiter.connect(master); master.connect(ctx.destination);
+      return { gtr: gtr, clean: clean, master: master };
+    }
+
+    function schedulePluck(ctx, dest, t, midi, dur, amp) {
+      var f = midiHz(midi);
+      var env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(amp, t + 0.004);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0002, amp * 0.5), t + dur);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
+      var lp = ctx.createBiquadFilter();
+      lp.type = "lowpass"; lp.Q.value = 1.1;
+      lp.frequency.setValueAtTime(Math.min(9000, f * 7), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(1400, f * 2.5), t + dur);
+      env.connect(lp); lp.connect(dest);
+      var oscs = [["sawtooth", 0, 1], ["sawtooth", 9, 0.8], ["triangle", -1200, 0.5]];
+      oscs.forEach(function (o) {
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = o[0]; osc.frequency.value = f; osc.detune.value = o[1];
+        g.gain.value = o[2];
+        osc.connect(g); g.connect(env);
+        osc.start(t); osc.stop(t + dur + 0.07);
+      });
+    }
+
+    // Final long note: vibrato, then a whammy-bar style dive.
+    function scheduleDive(ctx, dest, t, midi, hold, dive, amp) {
+      var f = midiHz(midi);
+      var total = hold + dive;
+      var env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(amp, t + 0.01);
+      env.gain.setValueAtTime(amp, t + hold);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + total);
+      var lp = ctx.createBiquadFilter();
+      lp.type = "lowpass"; lp.frequency.value = 6500; lp.Q.value = 1.4;
+      lp.frequency.setValueAtTime(6500, t + hold);
+      lp.frequency.exponentialRampToValueAtTime(900, t + total);
+      env.connect(lp); lp.connect(dest);
+      var lfo = ctx.createOscillator();
+      var lfoGain = ctx.createGain();
+      lfo.frequency.value = 6.2;
+      lfoGain.gain.setValueAtTime(0, t);
+      lfoGain.gain.linearRampToValueAtTime(34, t + hold * 0.7);
+      lfoGain.gain.setValueAtTime(34, t + hold);
+      lfoGain.gain.linearRampToValueAtTime(0, t + hold + 0.1);
+      lfo.connect(lfoGain);
+      lfo.start(t); lfo.stop(t + total + 0.05);
+      [["sawtooth", 0, 1], ["sawtooth", 8, 0.8], ["square", -1200, 0.35]].forEach(function (o) {
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = o[0];
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.setValueAtTime(f, t + hold);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.28, t + total);
+        osc.detune.value = o[1];
+        lfoGain.connect(osc.detune);
+        g.gain.value = o[2];
+        osc.connect(g); g.connect(env);
+        osc.start(t); osc.stop(t + total + 0.05);
+      });
+    }
+
+    // Original tapping-style lick: fast legato triplets climbing through four shapes, then a held note and a dive.
+    var LICK_FIGURES = [[78, 74, 69], [81, 76, 71], [83, 79, 74], [86, 81, 78]];
+    var LICK_NOTE = 0.046;
+
+    function scheduleLick(ctx, chain, t0) {
+      var t = t0;
+      LICK_FIGURES.forEach(function (fig, fi) {
+        var level = 0.78 + fi * 0.07;
+        for (var rep = 0; rep < 3; rep++) {
+          for (var k = 0; k < 3; k++) {
+            var accent = k === 0 ? 1 : (k === 1 ? 0.8 : 0.72);
+            schedulePluck(ctx, chain.gtr, t, fig[k], LICK_NOTE * 1.25, level * accent);
+            t += LICK_NOTE;
+          }
+        }
+      });
+      scheduleDive(ctx, chain.gtr, t, 93, 0.36, 0.52, 1.0);
+      return (t - t0) + 0.36 + 0.52;
+    }
+
+    function scheduleBeeps(ctx, chain, t0) {
+      var freqs = [988, 988, 1318];
+      freqs.forEach(function (fr, i) {
+        var t = t0 + i * 0.24;
+        var env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(0.9, t + 0.01);
+        env.gain.setValueAtTime(0.9, t + 0.14);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+        env.connect(chain.clean);
+        [["square", 1, 0.32], ["sine", 2, 0.5], ["sine", 1, 0.8]].forEach(function (o) {
+          var osc = ctx.createOscillator();
+          var g = ctx.createGain();
+          osc.type = o[0]; osc.frequency.value = fr * o[1]; g.gain.value = o[2];
+          osc.connect(g); g.connect(env);
+          osc.start(t); osc.stop(t + 0.22);
+        });
+      });
+      return 0.24 * 2 + 0.22;
+    }
+
+    function scheduleTick(ctx, chain, t0, step) {
+      var fr = [880, 988, 1175][Math.max(0, Math.min(2, step || 0))];
+      var env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.7, t0 + 0.006);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+      env.connect(chain.clean);
+      var osc = ctx.createOscillator();
+      osc.type = "triangle"; osc.frequency.value = fr;
+      osc.connect(env);
+      osc.start(t0); osc.stop(t0 + 0.1);
+      return 0.1;
+    }
+
+    function scheduleRestSound(ctx, chain, kind, t0, step) {
+      if (kind === "tapping") return scheduleLick(ctx, chain, t0);
+      if (kind === "beep") return scheduleBeeps(ctx, chain, t0);
+      if (kind === "tick") return scheduleTick(ctx, chain, t0, step);
+      return 0;
+    }
+
+    var REST_SAMPLE_RATE = 44100;
+
+    function renderRestBuffer(kind, vol, step) {
+      var Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!Off) return Promise.reject(new Error("no-offline-audio"));
+      var length = Math.ceil(REST_SAMPLE_RATE * (kind === "tapping" ? 3.4 : (kind === "beep" ? 1.2 : 0.4)));
+      var ctx = new Off(1, length, REST_SAMPLE_RATE);
+      var chain = createRestChain(ctx, vol == null ? 1 : vol);
+      scheduleRestSound(ctx, chain, kind, 0.02, step);
+      return ctx.startRendering();
+    }
+
+    function audioBufferToWavBlob(buf) {
+      var data = buf.getChannelData(0);
+      var n = data.length;
+      var bytes = new ArrayBuffer(44 + n * 2);
+      var v = new DataView(bytes);
+      function str(off, s) { for (var i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); }
+      str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, buf.sampleRate, true); v.setUint32(28, buf.sampleRate * 2, true);
+      v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+      for (var i = 0; i < n; i++) {
+        var s = Math.max(-1, Math.min(1, data[i]));
+        v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+      return new Blob([bytes], { type: "audio/wav" });
+    }
+
+    // Fallback when the AudioContext cannot start (e.g. suspended while the screen is locked).
+    function playRestWavFallback(kind, vol, step) {
+      return renderRestBuffer(kind, vol, step).then(function (buf) {
+        var url = URL.createObjectURL(audioBufferToWavBlob(buf));
+        var el = new Audio(url);
+        el.volume = 1;
+        el.onended = function () { try { URL.revokeObjectURL(url); } catch (err) {} };
+        var p = el.play();
+        if (p && p.catch) p.catch(function () {});
+      }).catch(function () {});
+    }
+
+    function playRestSound(kind, step) {
+      if (kind === "off") return Promise.resolve("off");
+      var vol = restSound.vol;
+      var ctx = getAudioCtx();
+      if (!ctx) { playRestWavFallback(kind, vol, step); return Promise.resolve("fallback"); }
+      function run() {
+        try {
+          var chain = createRestChain(ctx, vol);
+          scheduleRestSound(ctx, chain, kind, ctx.currentTime + 0.03, step);
+          return "webaudio";
+        } catch (err) {
+          playRestWavFallback(kind, vol, step);
+          return "fallback";
+        }
+      }
+      if (ctx.state === "running") return Promise.resolve(run());
+      return new Promise(function (resolve) {
+        var done = false;
+        function finish() {
+          if (done) return;
+          done = true;
+          if (ctx.state === "running") resolve(run());
+          else { playRestWavFallback(kind, vol, step); resolve("fallback"); }
+        }
+        try {
+          var p = ctx.resume();
+          if (p && p.then) p.then(finish, finish);
+        } catch (err) {}
+        setTimeout(finish, 350);
+      });
+    }
+
+    function restVibratePattern(kind) {
+      if (kind === "tapping") return [40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 60, 420];
+      return [220, 90, 220, 90, 360];
+    }
+
+    function testRestSound() {
+      unlockAudio();
+      var kind = restSound.mode;
+      if (kind === "off") return Promise.resolve("off");
+      if (!prefersReducedMotion()) { try { if (navigator.vibrate) navigator.vibrate(restVibratePattern(kind)); } catch (err) {} }
+      telegramHaptic("done");
+      return playRestSound(kind);
+    }
+
+    // --- Blocco schermo: Media Session + audio silenzioso + notifiche ---
+    var keepEl = null;
+    var keepUrl = "";
+
+    function silentWavUrl() {
+      if (keepUrl) return keepUrl;
+      var rate = 8000, n = rate; // 1 s, +-1 LSB (-90 dB): non e` silenzio digitale, Chrome lo tratta come audio
+      var bytes = new ArrayBuffer(44 + n * 2);
+      var v = new DataView(bytes);
+      function str(off, s) { for (var i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); }
+      str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      str(36, "data"); v.setUint32(40, n * 2, true);
+      for (var i = 0; i < n; i++) v.setInt16(44 + i * 2, i % 2 ? 1 : -1, true);
+      keepUrl = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+      return keepUrl;
+    }
+
+    function hhmmOf(ms) {
+      try { return new Date(ms).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); } catch (err) { return ""; }
+    }
+
+    function lockscreenWanted() {
+      return !!restSound.lock && !inTelegramApp();
+    }
+
+    function installMediaActions() {
+      var ms = navigator.mediaSession;
+      if (!ms || !ms.setActionHandler || installMediaActions.done) return;
+      installMediaActions.done = true;
+      function set(name, fn) { try { ms.setActionHandler(name, fn); } catch (err) {} }
+      set("pause", function () { cancelRest(); });
+      set("stop", function () { cancelRest(); });
+      set("play", function () { try { if (keepEl && restRunning) keepEl.play(); } catch (err) {} });
+      set("seekforward", function () { adjustRunningRest(REST_STEP); });
+      set("nexttrack", function () { adjustRunningRest(REST_STEP); });
+      set("seekbackward", function () { adjustRunningRest(-REST_STEP); });
+      set("previoustrack", function () { adjustRunningRest(-REST_STEP); });
+    }
+
+    function restMediaUpdate(done) {
+      if (!lockscreenWanted()) return;
+      var ms = navigator.mediaSession;
+      if (!ms) return;
+      try {
+        if (typeof MediaMetadata !== "undefined") {
+          ms.metadata = new MediaMetadata({
+            title: done ? "Recupero finito — vai!" : "Recupero " + formatRest(restLeft),
+            artist: "Palestra",
+            album: done ? "Prossima serie" : "Fine recupero alle " + hhmmOf(restEndAt),
+            artwork: [
+              { src: "./icons/icon-192.png", sizes: "192x192", type: "image/png" },
+              { src: "./icons/icon-512.png", sizes: "512x512", type: "image/png" }
+            ]
+          });
+        }
+        ms.playbackState = done ? "paused" : "playing";
+        if (!done && ms.setPositionState) {
+          ms.setPositionState({
+            duration: Math.max(1, restTotal),
+            position: Math.min(Math.max(1, restTotal), Math.max(0, restTotal - restLeft)),
+            playbackRate: 1
+          });
+        }
+      } catch (err) {}
+    }
+
+    function restLockStart() {
+      if (restLockEndTimer) { clearTimeout(restLockEndTimer); restLockEndTimer = null; }
+      if (!lockscreenWanted()) return;
+      try {
+        if (!keepEl) {
+          keepEl = new Audio();
+          keepEl.src = silentWavUrl();
+          keepEl.loop = true;
+          keepEl.preload = "auto";
+          keepEl.setAttribute("playsinline", "");
+        }
+        var p = keepEl.play();
+        if (p && p.catch) p.catch(function () {});
+      } catch (err) {}
+      installMediaActions();
+      restMediaUpdate(false);
+    }
+
+    function restLockEnd() {
+      if (restLockEndTimer) { clearTimeout(restLockEndTimer); restLockEndTimer = null; }
+      try { if (keepEl) keepEl.pause(); } catch (err) {}
+      try {
+        var ms = navigator.mediaSession;
+        if (ms) { ms.playbackState = "none"; ms.metadata = null; }
+      } catch (err) {}
+    }
+
+    function restNotifReady() {
+      return lockscreenWanted() && typeof Notification !== "undefined" && Notification.permission === "granted" &&
+        typeof swReg !== "undefined" && swReg && typeof swReg.showNotification === "function";
+    }
+
+    function restNotifyStart() {
+      if (!restNotifReady()) return;
+      try {
+        swReg.showNotification("Recupero " + formatRest(restLeft), {
+          body: "Fine recupero alle " + hhmmOf(restEndAt),
+          tag: "palestra-rest", icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", lang: "it",
+          silent: true, renotify: false, requireInteraction: false, timestamp: Date.now(), data: { rest: true }
+        });
+      } catch (err) {}
+    }
+
+    function restNotifyClose() {
+      try {
+        if (typeof swReg !== "undefined" && swReg && swReg.getNotifications) {
+          swReg.getNotifications({ tag: "palestra-rest" }).then(function (list) {
+            list.forEach(function (n) { n.close(); });
+          }).catch(function () {});
+        }
+      } catch (err) {}
+    }
+
+    function restNotifyDone() {
+      if (!restNotifReady()) return;
+      if (document.visibilityState === "visible") { restNotifyClose(); return; }
+      try {
+        swReg.showNotification("Recupero finito — vai!", {
+          body: "Tocca per tornare alla scheda.",
+          tag: "palestra-rest", icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", lang: "it",
+          vibrate: restVibratePattern("tapping"), renotify: true, requireInteraction: true, silent: false,
+          timestamp: Date.now(), data: { rest: true, done: true }
+        });
+      } catch (err) {}
+    }
+
+    // --- Timer (basato su timestamp: regge anche se i timer JS vengono rallentati) ---
     function stopRest() {
       restRunning = false;
       if (restTimer) { clearInterval(restTimer); restTimer = null; }
+      if (restEndTimeout) { clearTimeout(restEndTimeout); restEndTimeout = null; }
+    }
+
+    function cancelRest() {
+      stopRest();
+      restJustFinished = false;
+      restLeft = 0;
+      restLockEnd();
+      restNotifyClose();
+      paintTimer();
+    }
+
+    function scheduleRestEnd() {
+      if (restEndTimeout) { clearTimeout(restEndTimeout); restEndTimeout = null; }
+      if (!restRunning) return;
+      restEndTimeout = setTimeout(restTick, Math.max(0, restEndAt - Date.now()) + 20);
     }
 
     function startRest() {
       stopRest();
       restLeft = restDefault;
       restTotal = restDefault;
+      restEndAt = Date.now() + restDefault * 1000;
       restRunning = true;
       restJustFinished = false;
+      restWarned = {};
       paintTimer();
-      restTimer = setInterval(function () {
-        restLeft -= 1;
-        if (restLeft <= 0) {
-          restLeft = 0;
-          stopRest();
-          restJustFinished = true;
-          beepAndVibrate();
-        }
+      restLockStart();
+      restNotifyStart();
+      restTimer = setInterval(restTick, 250);
+      scheduleRestEnd();
+    }
+
+    function adjustRunningRest(delta) {
+      if (!restRunning) return;
+      var now = Date.now();
+      restEndAt = Math.max(now + 1000, restEndAt + delta * 1000);
+      restLeft = Math.max(1, Math.ceil((restEndAt - now) / 1000));
+      restTotal = Math.max(restTotal, restLeft);
+      restWarned = {};
+      scheduleRestEnd();
+      paintTimer();
+      restMediaUpdate(false);
+      restNotifyStart();
+    }
+
+    function restTick() {
+      if (!restRunning) return;
+      var left = Math.ceil((restEndAt - Date.now()) / 1000);
+      if (left <= 0) { finishRest(); return; }
+      if (left !== restLeft) {
+        restLeft = left;
+        restOnSecond();
         paintTimer();
-      }, 1000);
+      }
+    }
+
+    function restOnSecond() {
+      restMediaUpdate(false);
+      if (restSound.warn && restSound.mode !== "off" && restLeft >= 1 && restLeft <= 3 && !restWarned[restLeft]) {
+        restWarned[restLeft] = true;
+        playRestSound("tick", 3 - restLeft);
+        telegramHaptic("tick");
+      }
+    }
+
+    function finishRest() {
+      stopRest();
+      restLeft = 0;
+      restJustFinished = true;
+      var kind = restSound.mode;
+      if (!prefersReducedMotion()) {
+        try { if (navigator.vibrate) navigator.vibrate(restVibratePattern(kind)); } catch (err) {}
+      }
+      telegramHaptic("done");
+      if (kind !== "off") playRestSound(kind);
+      restMediaUpdate(true);
+      restNotifyDone();
+      if (lockscreenWanted()) {
+        if (restLockEndTimer) clearTimeout(restLockEndTimer);
+        restLockEndTimer = setTimeout(restLockEnd, kind === "tapping" ? 4200 : 2600);
+      }
+      paintTimer();
     }
 
     function paintTimer() {
@@ -6827,6 +7345,41 @@
         "</div></article>";
     }
 
+    function paintRestSoundCard() {
+      var tg = inTelegramApp();
+      var perm = typeof Notification === "undefined" ? "unsupported" : Notification.permission;
+      function modeBtn(id, label) {
+        var on = restSound.mode === id;
+        return '<button class="seg-btn' + (on ? " is-on" : "") + '" type="button" role="radio" data-action="rest-sound-mode" data-mode="' + id + '" aria-checked="' + (on ? "true" : "false") + '">' +
+          (on ? '<span class="seg-check" aria-hidden="true">✓</span>' : "") + esc(label) + "</button>";
+      }
+      function toggleRow(action, title, sub, on, disabled) {
+        return '<div class="tg-row"><div class="remind-head"><h4>' + esc(title) + '</h4>' +
+          '<button class="seg-btn' + (on ? " is-on" : "") + '" type="button" data-action="' + action + '" aria-pressed="' + (on ? "true" : "false") + '"' + (disabled ? " disabled" : "") + '>' +
+          (on ? "Attivo" : "Spento") + "</button></div><p class=\"muted\">" + esc(sub) + "</p></div>";
+      }
+      var pct = Math.round(restSound.vol * 100);
+      var lockHtml;
+      if (tg) {
+        lockHtml = '<p class="muted rest-note">In Telegram il timer sul blocco schermo non è disponibile: restano suono e vibrazione. Per il blocco schermo apri Palestra come app installata sul telefono.</p>';
+      } else {
+        var permLabel = perm === "granted" ? "concesse" : perm === "denied" ? "bloccate dal telefono" : perm === "unsupported" ? "non supportate" : "non ancora chieste";
+        lockHtml = toggleRow("rest-lock-toggle", "Timer sul blocco schermo", "Mostra «Recupero 1:39» come controllo multimediale e avvisa a fine recupero. Mentre corre il timer può mettere in pausa la musica del telefono.", restSound.lock, false) +
+          '<p class="muted rest-note">Notifiche di fine recupero: ' + esc(permLabel) + ".</p>" +
+          (perm === "default" ? '<div class="remind-notify"><button class="secondary" type="button" data-action="notify-ask">Consenti notifiche</button></div>' : "");
+      }
+      return '<article class="card rest-card"><h3>Timer recupero</h3>' +
+        '<p class="muted">Suono quando finisce il recupero.</p>' +
+        '<div class="theme-picks" role="radiogroup" aria-label="Suono fine recupero">' + modeBtn("tapping", "Tapping") + modeBtn("beep", "Beep") + modeBtn("off", "Off") + "</div>" +
+        '<label class="date rest-vol"><span>Volume <output id="restVolOut" for="restVol">' + pct + '%</output></span>' +
+        '<input type="range" id="restVol" min="20" max="100" step="5" value="' + pct + '" aria-label="Volume suono fine recupero"></label>' +
+        '<div class="remind-ics"><button class="secondary" type="button" data-action="rest-sound-test">Prova suono</button></div>' +
+        '<div class="tg-toggles">' +
+          toggleRow("rest-warn-toggle", "Avviso 3-2-1", "Tre brevi toni negli ultimi tre secondi.", restSound.warn, false) +
+          lockHtml +
+        "</div></article>";
+    }
+
     function paintSettings() {
       var cfg = loadReminders();
       var perm = typeof Notification === "undefined" ? "non supportate" : Notification.permission;
@@ -6847,6 +7400,7 @@
       return '<section class="history"><div class="history-top"><h2>Promemoria e altro</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         '<article class="card"><h3>Tema</h3><p class="muted">Scegli come appare l’app. Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div></article>" +
+        paintRestSoundCard() +
         paintCalendarCard(cfg) +
         paintTelegramCard(cfg) +
         '<article class="card"><h3>Promemoria</h3>' +
@@ -7353,6 +7907,14 @@
         }
         return;
       }
+      if (input.id === "restVol") {
+        var pct = Math.min(100, Math.max(20, Number(input.value) || 90));
+        restSound.vol = pct / 100;
+        storeRestSound();
+        var outEl = document.getElementById("restVolOut");
+        if (outEl) outEl.textContent = pct + "%";
+        return;
+      }
       if (input.id === "reportMonth") { reportMonth = input.value; render(true); return; }
       if (input.id === "howtoVideo") { howtoVideoDraft = input.value; return; }
       if (updateReminderFromInput(input)) return;
@@ -7695,25 +8257,34 @@
         return;
       }
       if (action === "rest-minus") {
-        if (restRunning) restLeft = Math.max(1, restLeft - REST_STEP);
+        adjustRunningRest(-REST_STEP);
         haptic(8);
-        paintTimer();
         return;
       }
       if (action === "rest-plus") {
-        if (restRunning) {
-          restLeft += REST_STEP;
-          restTotal = Math.max(restTotal, restLeft);
-        }
+        adjustRunningRest(REST_STEP);
         haptic(8);
-        paintTimer();
         return;
       }
       if (action === "rest-skip") {
-        stopRest();
-        restJustFinished = false;
-        restLeft = 0;
-        paintTimer();
+        cancelRest();
+        return;
+      }
+      if (action === "rest-sound-mode") {
+        var m = button.getAttribute("data-mode");
+        if (m === "tapping" || m === "beep" || m === "off") { restSound.mode = m; storeRestSound(); }
+        haptic(10);
+        render(true);
+        if (m && m !== "off") testRestSound();
+        return;
+      }
+      if (action === "rest-sound-test") { testRestSound(); return; }
+      if (action === "rest-warn-toggle") { restSound.warn = !restSound.warn; storeRestSound(); render(true); return; }
+      if (action === "rest-lock-toggle") {
+        restSound.lock = !restSound.lock;
+        storeRestSound();
+        if (!restSound.lock) { restLockEnd(); restNotifyClose(); }
+        render(true);
         return;
       }
       if (action === "save") { haptic(30); save(false); }
@@ -8051,6 +8622,7 @@
         return;
       }
       var target = event.target;
+      if (target && target.id === "restVol") { testRestSound(); return; }
       if (target && (target.id === "howtoCamera" || target.id === "howtoGallery")) onHowtoPhoto(event);
     });
     document.getElementById("modalYes").addEventListener("click", function () { closeModal(true); });
@@ -8070,6 +8642,12 @@
 
     captureToken();
     loadRestDefault();
+    loadRestSound();
+    installAudioUnlock();
+    document.addEventListener("visibilitychange", function () {
+      if (restRunning) restTick();
+      if (document.visibilityState === "visible" && restJustFinished) restNotifyClose();
+    });
     storeQueue(loadQueue());
     startReminderClock();
     applyTheme(loadThemePref());
@@ -8196,7 +8774,20 @@
           getTelegramInitData: getTelegramInitData,
           resolveThemeMode: resolveThemeMode,
           goBackFromView: goBackFromView,
-          isTelegramDetailView: isTelegramDetailView
+          isTelegramDetailView: isTelegramDetailView,
+          renderRestBuffer: renderRestBuffer,
+          audioBufferToWavBlob: audioBufferToWavBlob,
+          playRestSound: playRestSound,
+          testRestSound: testRestSound,
+          startRest: startRest,
+          adjustRunningRest: adjustRunningRest,
+          cancelRest: cancelRest,
+          restState: function () { return { left: restLeft, total: restTotal, running: restRunning, done: restJustFinished, endAt: restEndAt }; },
+          setRestDefault: function (n) { restDefault = n; },
+          restSound: restSound,
+          paintRestSoundCard: paintRestSoundCard,
+          getAudioCtx: getAudioCtx,
+          keepState: function () { return keepEl ? { paused: keepEl.paused, loop: keepEl.loop } : null; }
         };
       }
     } catch (err) {}
