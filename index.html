@@ -624,6 +624,87 @@
     }
     .timer .timer-actions { margin-left: auto; display: flex; gap: 6px; }
     .timer .timer-actions button { min-width: 48px; min-height: 44px; }
+    /* ---- Gamification (v3.11) ---- */
+    .gm-card { display: block; width: 100%; text-align: left; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-soft); color: var(--ink); }
+    .gm-top { display: flex; align-items: baseline; gap: 8px; }
+    .gm-top strong { font-size: var(--fs-lg); font-weight: 750; letter-spacing: -0.02em; }
+    .gm-lvl { background: var(--chalk); color: var(--on-chalk); border-radius: var(--r-full); padding: 2px 10px; font-size: var(--fs-sm); font-weight: 800; }
+    .gm-xp { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; font-weight: 650; }
+    .gm-bar { height: 10px; border-radius: var(--r-full); background: var(--bar-track); overflow: hidden; margin: 10px 0 8px; }
+    .gm-bar i { display: block; height: 100%; border-radius: var(--r-full); background: var(--chalk); }
+    .gm-meta { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: var(--fs-xs); flex-wrap: wrap; }
+    .gm-view .card { margin: 0 0 var(--space-4); }
+    .gm-hero h3 { font-size: var(--fs-2xl); margin: 2px 0 0; }
+    .gm-sub { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+    .gm-sub b { color: var(--ink); }
+    .gm-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: var(--space-3); }
+    .gm-stats div { display: flex; flex-direction: column; gap: 2px; }
+    .gm-stats b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+    .gm-stats span { color: var(--muted); font-size: var(--fs-2xs); }
+    .gm-streak { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 6px; }
+    .gm-streak b { font-size: var(--fs-3xl); line-height: 1; font-variant-numeric: tabular-nums; }
+    .gm-streak span:last-child { color: var(--muted); font-size: var(--fs-sm); }
+    .gm-dots { display: flex; align-items: center; gap: 8px; margin: 6px 0 var(--space-3); flex-wrap: wrap; }
+    .gm-dot { width: 22px; height: 22px; border-radius: var(--r-full); border: 2px solid var(--line); background: transparent; }
+    .gm-dot.is-on { background: var(--chalk); border-color: var(--chalk); }
+    .gm-dots-l { color: var(--muted); font-size: var(--fs-sm); margin-left: 4px; }
+    .gm-wks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; align-items: end; margin-top: 8px; }
+    .gm-wk { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 84px; }
+    .gm-wk i { width: 100%; max-width: 34px; border-radius: 6px 6px 3px 3px; background: var(--bar-track); border: 1px solid var(--line); }
+    .gm-wk.is-met i { background: var(--chalk); border-color: var(--chalk); }
+    .gm-wk.is-now i { outline: 2px dashed var(--chalk-text); outline-offset: 2px; }
+    .gm-wk span { color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; }
+    .gm-wk b { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+    .gm-challenge { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+    .gm-challenge h4 { margin: 0; font-size: var(--fs-md); }
+    .gm-badge-list, .gm-rec-list, .gm-xp-list ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+    .gm-badge { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-md); border: 1px dashed var(--line); }
+    .gm-badge.is-on { border-style: solid; background: var(--done-bg); border-color: var(--chalk); }
+    .gm-badge > div { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .gm-badge strong { font-size: var(--fs-md); }
+    .gm-badge div > span { color: var(--muted); font-size: var(--fs-sm); }
+    .gm-badge .gm-bar { height: 6px; margin: 6px 0 2px; }
+    .gm-badge .gm-prog { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+    .gm-emoji { font-size: 1.6rem; line-height: 1.1; }
+    .gm-badge:not(.is-on) .gm-emoji { filter: grayscale(1); opacity: 0.7; }
+    .gm-rec { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .gm-rec:last-child { border-bottom: 0; }
+    .gm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .gm-chip { background: var(--card-2); border: 1px solid var(--line); border-radius: var(--r-full); padding: 4px 10px; font-size: var(--fs-xs); color: var(--ink); }
+    .gm-chip b { font-variant-numeric: tabular-nums; }
+    .gm-chip.is-badge { background: var(--done-bg); border-color: var(--chalk); font-size: var(--fs-sm); }
+    .gm-date { color: var(--muted); font-size: var(--fs-xs); }
+    .gm-more { margin-top: var(--space-3); }
+    .gm-xp-list li { display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); }
+    .gm-xp-list li b { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--chalk-text); }
+    .gm-pr-tag { color: var(--muted); font-size: var(--fs-xs); }
+    .gm-confirm { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line); text-align: left; }
+    .gm-confirm h4 { margin: var(--space-3) 0 4px; font-size: var(--fs-md); }
+    .gm-gain { margin: 0; font-size: var(--fs-md); }
+    .gm-gain b { color: var(--chalk-text); }
+    .gm-up { color: var(--chalk-text); font-weight: 800; }
+    .gm-pr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .gm-pr-list li { display: flex; flex-direction: column; font-size: var(--fs-sm); }
+    .gm-pr-list li span { color: var(--muted); }
+    .gm-badges-new { margin: var(--space-3) 0 0; display: flex; gap: 6px; flex-wrap: wrap; }
+    .gm-banner { position: fixed; z-index: 40; top: calc(env(safe-area-inset-top) + 8px); left: 12px; right: 12px; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--chalk); color: var(--on-chalk); box-shadow: var(--shadow); }
+    .gm-banner[hidden] { display: none; }
+    .gm-banner-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+    .gm-banner-text strong { font-size: var(--fs-lg); font-weight: 800; }
+    .gm-banner-text span { font-size: var(--fs-sm); font-weight: 600; }
+    .gm-banner .ghost { background: transparent; color: var(--on-chalk); border-color: var(--on-chalk); min-width: 44px; min-height: 44px; flex: none; }
+    .gm-banner.is-pop { animation: gm-pop 380ms cubic-bezier(.2, 1.3, .4, 1); }
+    .gm-confetti { position: fixed; inset: 0; z-index: 39; pointer-events: none; overflow: hidden; }
+    .gm-c { position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; animation-name: gm-fall; animation-timing-function: ease-in; animation-fill-mode: forwards; }
+    .gm-c0 { background: var(--chalk); }
+    .gm-c1 { background: var(--ink); }
+    .gm-c2 { background: var(--chalk-text); }
+    @keyframes gm-fall { to { transform: translate(var(--dx), 105vh) rotate(var(--rot)); opacity: 0.9; } }
+    @keyframes gm-pop { from { transform: translateY(-24px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      .gm-banner.is-pop { animation: none; }
+      .gm-confetti { display: none; }
+    }
     .rest-card .rest-vol { margin-top: var(--space-3); }
     .rest-card .rest-vol span { display: flex; justify-content: space-between; }
     .rest-card .rest-vol output { color: var(--ink); font-weight: 750; font-variant-numeric: tabular-nums; }
@@ -1665,7 +1746,7 @@
     }
     @media print {
       html, html[data-theme="dark"], html[data-theme="light"] { color-scheme: light; }
-      header, nav, .banner, .timer, .header-tools, .no-print, #errorToast, #recordToast, #undoToast, #modal,
+      header, nav, .banner, .timer, .header-tools, .no-print, #errorToast, #recordToast, #gmBanner, #gmConfetti, #undoToast, #modal,
       #pendingBanner, #setupBanner, #installBanner, #updateBanner, .tabbar, .bar { display: none !important; }
       body { background: #fff; color: #111; padding: 12px; }
       .shell { max-width: none; padding: 0; }
@@ -1688,7 +1769,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.10.0</span></h1>
+          <h1>Palestra <span class="ver">v3.11.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -1777,6 +1858,11 @@
   <div id="errorToast" class="error-toast" hidden role="alert">
     <p id="errorToastText"></p>
     <button class="ghost" type="button" id="errorToastDismiss">Ok</button>
+  </div>
+  <div id="gmConfetti" class="gm-confetti" aria-hidden="true"></div>
+  <div id="gmBanner" class="gm-banner" hidden role="status" aria-live="polite">
+    <div class="gm-banner-text"><strong id="gmBannerTitle"></strong><span id="gmBannerText"></span></div>
+    <button class="ghost" type="button" data-action="gm-dismiss" aria-label="Chiudi il messaggio">Ok</button>
   </div>
   <div id="recordToast" class="record-toast" hidden role="status">
     <p id="recordToastText"></p>
@@ -3249,7 +3335,29 @@
       return 0.1;
     }
 
+    // Breve tris ascendente (E5-B5-E6) per i record.
+    function schedulePrChime(ctx, chain, t0) {
+      [[76, 0], [83, 0.085], [88, 0.17]].forEach(function (n) {
+        var t = t0 + n[1];
+        var f = midiHz(n[0]);
+        var env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(0.55, t + 0.008);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + (n[1] > 0.1 ? 0.42 : 0.2));
+        env.connect(chain.clean);
+        [["sine", 1, 0.8], ["triangle", 2, 0.25]].forEach(function (o) {
+          var osc = ctx.createOscillator();
+          var g = ctx.createGain();
+          osc.type = o[0]; osc.frequency.value = f * o[1]; g.gain.value = o[2];
+          osc.connect(g); g.connect(env);
+          osc.start(t); osc.stop(t + 0.45);
+        });
+      });
+      return 0.6;
+    }
+
     function scheduleRestSound(ctx, chain, kind, t0, step) {
+      if (kind === "pr") return schedulePrChime(ctx, chain, t0);
       if (kind === "tapping") return scheduleLick(ctx, chain, t0);
       if (kind === "beep") return scheduleBeeps(ctx, chain, t0);
       if (kind === "tick") return scheduleTick(ctx, chain, t0, step);
@@ -3261,7 +3369,7 @@
     function renderRestBuffer(kind, vol, step) {
       var Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
       if (!Off) return Promise.reject(new Error("no-offline-audio"));
-      var length = Math.ceil(REST_SAMPLE_RATE * (kind === "tapping" ? 3.4 : (kind === "beep" ? 1.2 : 0.4)));
+      var length = Math.ceil(REST_SAMPLE_RATE * (kind === "tapping" ? 3.4 : (kind === "beep" ? 1.2 : (kind === "pr" ? 0.9 : 0.4))));
       var ctx = new Off(1, length, REST_SAMPLE_RATE);
       var chain = createRestChain(ctx, vol == null ? 1 : vol);
       scheduleRestSound(ctx, chain, kind, 0.02, step);
@@ -3566,6 +3674,573 @@
       paintTimer();
     }
 
+    // ---------- Gamification (v3.11): XP, livelli, streak settimanale, badge, record in tempo reale ----------
+    /*GM-START*/
+var GM_XP = { set: 10, per100kg: 1, session: 100, pr: 50, week: 150 };
+var GM_PR_ORDER = ['load', 'epley', 'reps', 'vol'];
+var GM_LEVEL_NAMES = ['Matricola', 'Apprendista', 'Costante', 'Tenace', 'Guerriero', 'Atleta', 'Veterano', 'Colosso', 'Titano', 'Leggenda'];
+
+function gmLevelFloor(n) { return 150 * n * (n - 1); }
+function gmLevelFor(xp) {
+  var n = 1;
+  while (gmLevelFloor(n + 1) <= xp) n += 1;
+  return n;
+}
+function gmLevelName(n) {
+  if (n <= GM_LEVEL_NAMES.length) return GM_LEVEL_NAMES[n - 1];
+  return 'Leggenda ' + (n - GM_LEVEL_NAMES.length + 1);
+}
+function gmLevelInfo(xp) {
+  var n = gmLevelFor(xp);
+  var floor = gmLevelFloor(n);
+  var next = gmLevelFloor(n + 1);
+  return { n: n, name: gmLevelName(n), xp: xp, floor: floor, next: next, pct: Math.round(((xp - floor) / (next - floor)) * 100), toNext: next - xp };
+}
+
+function gmDateMs(iso) { return Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))); }
+function gmAdd(iso, days) { return new Date(gmDateMs(iso) + days * 86400000).toISOString().slice(0, 10); }
+function gmDow(iso) { return (new Date(gmDateMs(iso)).getUTCDay() + 6) % 7; }
+function gmWeekStart(iso) { return gmAdd(iso, -gmDow(iso)); }
+function gmRound1(x) { return Math.round(x * 10) / 10; }
+function gmEpley(kg, reps) { return gmRound1(kg * (1 + reps / 30)); }
+function gmKey(kg) { return (Math.round(kg * 10) / 10).toFixed(1); }
+
+function gmNewBest() { return { maxLoad: 0, maxLoadD: '', e1rm: 0, e1rmD: '', e1rmLoad: 0, e1rmReps: 0, setVol: 0, setVolD: '', setVolKg: 0, setVolReps: 0, repsAt: {}, sessions: 0, lastD: '' }; }
+
+// Improvements a single set would bring over `best` (null = first time: no celebration). Does not mutate.
+function gmEvalSet(best, kg, reps) {
+  var out = [];
+  if (!best || !(kg > 0) || !(reps > 0)) return out;
+  if (kg > best.maxLoad + 1e-6) out.push({ type: 'load', label: 'Carico max', value: gmRound1(kg), previous: best.maxLoad || null, unit: 'kg', reps: reps });
+  var e = gmEpley(kg, reps);
+  if (e > best.e1rm + 1e-6) out.push({ type: 'epley', label: '1RM stimato', value: e, previous: best.e1rm || null, unit: 'kg', reps: reps, load: gmRound1(kg) });
+  var key = gmKey(kg);
+  if (best.repsAt[key] != null && reps > best.repsAt[key]) out.push({ type: 'reps', label: 'Ripetizioni a ' + String(gmRound1(kg)).replace('.', ',') + ' kg', value: reps, previous: best.repsAt[key], unit: 'rip', load: gmRound1(kg) });
+  var vol = gmRound1(kg * reps);
+  if (vol > best.setVol + 1e-6) out.push({ type: 'vol', label: 'Volume serie', value: vol, previous: best.setVol || null, unit: 'kg', reps: reps, load: gmRound1(kg) });
+  return out;
+}
+
+function gmApplySet(best, kg, reps, date) {
+  if (!(kg > 0) || !(reps > 0)) return;
+  if (kg > best.maxLoad) { best.maxLoad = gmRound1(kg); best.maxLoadD = date; }
+  var e = gmEpley(kg, reps);
+  if (e > best.e1rm) { best.e1rm = e; best.e1rmD = date; best.e1rmLoad = gmRound1(kg); best.e1rmReps = reps; }
+  var key = gmKey(kg);
+  if (best.repsAt[key] == null || reps > best.repsAt[key]) best.repsAt[key] = reps;
+  var vol = gmRound1(kg * reps);
+  if (vol > best.setVol) { best.setVol = vol; best.setVolD = date; best.setVolKg = gmRound1(kg); best.setVolReps = reps; }
+}
+
+var GM_BADGES = [
+  { id: 'first', name: 'Prima volta', desc: 'Completa la tua prima sessione.', emoji: '🏁', m: 'sessions', t: 1 },
+  { id: 'sess10', name: 'Decina', desc: '10 sessioni completate.', emoji: '🔟', m: 'sessions', t: 10 },
+  { id: 'sess25', name: 'Quarto di cento', desc: '25 sessioni completate.', emoji: '💪', m: 'sessions', t: 25 },
+  { id: 'sess50', name: 'Mezzo centinaio', desc: '50 sessioni completate.', emoji: '🥈', m: 'sessions', t: 50 },
+  { id: 'sess100', name: 'Centurione', desc: '100 sessioni completate.', emoji: '🥇', m: 'sessions', t: 100 },
+  { id: 'pr1', name: 'Primo record', desc: 'Batti il tuo primo record personale.', emoji: '🏆', m: 'prs', t: 1 },
+  { id: 'pr5', name: 'Cacciatore di record', desc: '5 sessioni con un nuovo record.', emoji: '🎯', m: 'prs', t: 5 },
+  { id: 'pr25', name: 'Spacca-record', desc: '25 sessioni con un nuovo record.', emoji: '💥', m: 'prs', t: 25 },
+  { id: 'ton10', name: '10 tonnellate', desc: '10.000 kg sollevati in totale.', emoji: '🏗️', m: 'tonnage', t: 10000 },
+  { id: 'ton50', name: '50 tonnellate', desc: '50.000 kg sollevati in totale.', emoji: '🚛', m: 'tonnage', t: 50000 },
+  { id: 'ton100', name: '100 tonnellate', desc: '100.000 kg sollevati in totale.', emoji: '🚢', m: 'tonnage', t: 100000 },
+  { id: 'ton250', name: '250 tonnellate', desc: '250.000 kg sollevati in totale.', emoji: '🌋', m: 'tonnage', t: 250000 },
+  { id: 'sets100', name: '100 serie', desc: '100 serie registrate.', emoji: '🔁', m: 'sets', t: 100 },
+  { id: 'sets500', name: '500 serie', desc: '500 serie registrate.', emoji: '⚙️', m: 'sets', t: 500 },
+  { id: 'sets1000', name: '1000 serie', desc: '1000 serie registrate.', emoji: '🔩', m: 'sets', t: 1000 },
+  { id: 'perfect', name: 'Settimana perfetta', desc: 'Raggiungi l’obiettivo di sessioni in una settimana.', emoji: '⭐', m: 'perfect', t: 1 },
+  { id: 'streak2', name: 'Due di fila', desc: '2 settimane di fila con l’obiettivo raggiunto.', emoji: '✌️', m: 'bestStreak', t: 2 },
+  { id: 'streak4', name: 'Un mese di fuoco', desc: '4 settimane di fila con l’obiettivo raggiunto.', emoji: '🔥', m: 'bestStreak', t: 4 },
+  { id: 'streak8', name: 'Inarrestabile', desc: '8 settimane di fila con l’obiettivo raggiunto.', emoji: '🚀', m: 'bestStreak', t: 8 },
+  { id: 'streak12', name: 'Una stagione', desc: '12 settimane di fila con l’obiettivo raggiunto.', emoji: '👑', m: 'bestStreak', t: 12 }
+];
+
+// Weekly session goal suggested from history: median of the last completed active weeks, clamped 2..5.
+function gmAutoGoal(weekDays, todayWeek) {
+  var counts = [];
+  var keys = Object.keys(weekDays).sort();
+  var i;
+  for (i = 0; i < keys.length; i++) if (keys[i] < todayWeek) counts.push(Object.keys(weekDays[keys[i]]).length);
+  counts = counts.slice(-6);
+  if (!counts.length) return 3;
+  counts.sort(function (a, b) { return a - b; });
+  var mid = counts.length / 2;
+  var med = counts.length % 2 ? counts[Math.floor(mid)] : (counts[mid - 1] + counts[mid]) / 2;
+  return Math.max(2, Math.min(5, Math.round(med)));
+}
+
+function gmStreakAt(weekDays, goal, weekKey) {
+  var cursor = weekKey;
+  var cnt = function (k) { return weekDays[k] ? Object.keys(weekDays[k]).length : 0; };
+  if (cnt(cursor) < goal) cursor = gmAdd(cursor, -7);
+  var n = 0;
+  while (cnt(cursor) >= goal) { n += 1; cursor = gmAdd(cursor, -7); }
+  return n;
+}
+
+function gmCompute(lite, opts) {
+  opts = opts || {};
+  var sessions = (lite || []).slice().sort(function (a, b) { return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); });
+  var today = opts.today || (sessions.length ? sessions[sessions.length - 1].d : '2000-01-03');
+  var todayWeek = gmWeekStart(today);
+  var weekDaysAll = {};
+  var i, j, k;
+  for (i = 0; i < sessions.length; i++) {
+    var wk0 = gmWeekStart(sessions[i].d);
+    if (!weekDaysAll[wk0]) weekDaysAll[wk0] = {};
+    weekDaysAll[wk0][sessions[i].d] = true;
+  }
+  var goalAuto = !(Number(opts.weeklyGoal) >= 1 && Number(opts.weeklyGoal) <= 7);
+  var goal = goalAuto ? gmAutoGoal(weekDaysAll, todayWeek) : Math.round(Number(opts.weeklyGoal));
+
+  var bests = {};
+  var weekDays = {};
+  var weekVol = {};
+  var weekBonus = {};
+  var m = { sessions: 0, sets: 0, tonnage: 0, prs: 0, perfect: 0, bestStreak: 0, xp: 0 };
+  var unlocked = {};
+  var timeline = [];
+  var perfectWeeks = {};
+
+  for (i = 0; i < sessions.length; i++) {
+    var s = sessions[i];
+    var wk = gmWeekStart(s.d);
+    var xpBefore = m.xp;
+    var prByEx = [];
+    for (j = 0; j < (s.ex || []).length; j++) {
+      var ex = s.ex[j];
+      if (!ex || !ex.n) continue;
+      var had = !!bests[ex.n];
+      var best = bests[ex.n] || (bests[ex.n] = gmNewBest());
+      var items = {};
+      var order = [];
+      for (k = 0; k < (ex.k || []).length; k++) {
+        var kg = Number(ex.k[k][0]);
+        var reps = Number(ex.k[k][1]);
+        if (!(kg > 0) || !(reps > 0)) continue;
+        if (had) {
+          var found = gmEvalSet(best, kg, reps);
+          var f;
+          for (f = 0; f < found.length; f++) {
+            var it = found[f];
+            var ik = it.type + (it.type === 'reps' ? '|' + it.load : '');
+            if (!items[ik]) { items[ik] = it; order.push(ik); } else { it.previous = items[ik].previous; items[ik] = it; }
+          }
+        }
+        gmApplySet(best, kg, reps, s.d);
+      }
+      best.sessions += 1;
+      best.lastD = s.d;
+      if (order.length) {
+        var list = [];
+        for (k = 0; k < order.length; k++) list.push(items[order[k]]);
+        list.sort(function (a, b) { return GM_PR_ORDER.indexOf(a.type) - GM_PR_ORDER.indexOf(b.type); });
+        prByEx.push({ name: ex.n, items: list });
+      }
+    }
+    var newWeekDate = !(weekDays[wk] && weekDays[wk][s.d]);
+    if (!weekDays[wk]) weekDays[wk] = {};
+    weekDays[wk][s.d] = true;
+    weekVol[wk] = (weekVol[wk] || 0) + (Number(s.t) || 0);
+    m.sessions += 1;
+    m.sets += Number(s.s) || 0;
+    m.tonnage = gmRound1(m.tonnage + (Number(s.t) || 0));
+    if (prByEx.length) m.prs += 1;
+    var weekMetNow = Object.keys(weekDays[wk]).length >= goal;
+    var bonus = 0;
+    if (weekMetNow && !weekBonus[wk]) { weekBonus[wk] = true; bonus = GM_XP.week; m.perfect += 1; perfectWeeks[wk] = true; }
+    var streak = gmStreakAt(weekDays, goal, wk);
+    if (streak > m.bestStreak) m.bestStreak = streak;
+    var xpParts = {
+      sets: (Number(s.s) || 0) * GM_XP.set,
+      volume: Math.floor((Number(s.t) || 0) / 100) * GM_XP.per100kg,
+      session: GM_XP.session,
+      prs: prByEx.length * GM_XP.pr,
+      week: bonus
+    };
+    var gain = xpParts.sets + xpParts.volume + xpParts.session + xpParts.prs + xpParts.week;
+    m.xp += gain;
+    var newBadges = [];
+    var b;
+    for (b = 0; b < GM_BADGES.length; b++) {
+      var bd = GM_BADGES[b];
+      if (!unlocked[bd.id] && m[bd.m] >= bd.t) { unlocked[bd.id] = s.d; newBadges.push(bd.id); }
+    }
+    var prCount = 0;
+    for (k = 0; k < prByEx.length; k++) prCount += prByEx[k].items.length;
+    timeline.push({
+      date: s.d, code: s.c || '', sets: Number(s.s) || 0, tonnage: gmRound1(Number(s.t) || 0),
+      xp: gain, xpParts: xpParts, xpTotal: m.xp, levelBefore: gmLevelFor(xpBefore), levelAfter: gmLevelFor(m.xp),
+      prs: prByEx, prCount: prCount, newBadges: newBadges, weekCount: Object.keys(weekDays[wk]).length, streak: streak
+    });
+  }
+
+  // Current week / challenge
+  var curCount = weekDaysAll[todayWeek] ? Object.keys(weekDaysAll[todayWeek]).length : 0;
+  var prevWeek = gmAdd(todayWeek, -7);
+  var curVol = 0;
+  var prevVol = 0;
+  for (i = 0; i < sessions.length; i++) {
+    var wkx = gmWeekStart(sessions[i].d);
+    if (wkx === todayWeek) curVol += Number(sessions[i].t) || 0;
+    else if (wkx === prevWeek) prevVol += Number(sessions[i].t) || 0;
+  }
+  var challenge = null;
+  if (prevVol > 0) {
+    var target = Math.ceil((prevVol * 1.05) / 10) * 10;
+    challenge = { prev: gmRound1(prevVol), target: target, current: gmRound1(curVol), pct: Math.min(100, Math.round((curVol / target) * 100)), done: curVol >= target };
+  }
+  var weekHistory = [];
+  for (i = 5; i >= 0; i--) {
+    var wkh = gmAdd(todayWeek, -7 * i);
+    var cntH = weekDaysAll[wkh] ? Object.keys(weekDaysAll[wkh]).length : 0;
+    var volH = 0;
+    for (j = 0; j < sessions.length; j++) if (gmWeekStart(sessions[j].d) === wkh) volH += Number(sessions[j].t) || 0;
+    weekHistory.push({ start: wkh, sessions: cntH, volume: gmRound1(volH), met: cntH >= goal, current: wkh === todayWeek });
+  }
+  var streakNow = gmStreakAt(weekDaysAll, goal, todayWeek);
+
+  var badges = [];
+  var bi;
+  for (bi = 0; bi < GM_BADGES.length; bi++) {
+    var bdef = GM_BADGES[bi];
+    badges.push({ id: bdef.id, name: bdef.name, desc: bdef.desc, emoji: bdef.emoji, unlocked: !!unlocked[bdef.id], date: unlocked[bdef.id] || '', cur: Math.min(m[bdef.m], bdef.t), target: bdef.t, metric: bdef.m });
+  }
+
+  var records = [];
+  var names = Object.keys(bests).sort(function (a, b) { return a.localeCompare(b, 'it'); });
+  for (i = 0; i < names.length; i++) {
+    var bb = bests[names[i]];
+    if (!(bb.maxLoad > 0)) continue;
+    records.push({
+      name: names[i], maxLoad: bb.maxLoad, maxLoadDate: bb.maxLoadD, maxLoadReps: bb.repsAt[gmKey(bb.maxLoad)] || null,
+      e1rm: bb.e1rm, e1rmDate: bb.e1rmD, e1rmLoad: bb.e1rmLoad, e1rmReps: bb.e1rmReps,
+      setVol: bb.setVol, setVolDate: bb.setVolD, setVolKg: bb.setVolKg, setVolReps: bb.setVolReps, sessions: bb.sessions
+    });
+  }
+
+  return {
+    version: 1,
+    goal: goal, goalAuto: goalAuto,
+    totals: { sessions: m.sessions, sets: m.sets, tonnage: gmRound1(m.tonnage), prs: m.prs, xp: m.xp, perfectWeeks: m.perfect },
+    level: gmLevelInfo(m.xp),
+    week: { start: todayWeek, sessions: curCount, goal: goal, met: curCount >= goal, volume: gmRound1(curVol), prevVolume: gmRound1(prevVol) },
+    streak: { weeks: streakNow, best: m.bestStreak },
+    challenge: challenge,
+    weekHistory: weekHistory,
+    badges: badges,
+    records: records,
+    timeline: timeline,
+    bests: bests
+  };
+}
+
+// Converts the app's `recent` session summaries (newest first, with items) into lite sessions.
+function gmLiteFromRecent(recent) {
+  var out = [];
+  var i, j, k;
+  for (i = (recent || []).length - 1; i >= 0; i--) {
+    var r = recent[i];
+    if (!r || !r.date) continue;
+    var ex = [];
+    for (j = 0; j < (r.items || []).length; j++) {
+      var it = r.items[j];
+      var ks = [];
+      for (k = 0; k < (it.sets || []).length; k++) {
+        var kg = Number(it.sets[k].kg);
+        var rp = Number(it.sets[k].reps);
+        if (kg > 0 && rp > 0) ks.push([kg, rp]);
+      }
+      if (ks.length) ex.push({ n: it.name, k: ks });
+    }
+    out.push({ d: r.date, c: r.code || '', s: Number(r.sets) || 0, t: Number(r.tonnage) || 0, ex: ex });
+  }
+  return out;
+}
+/*GM-END*/
+    var GM_KEY = "palestra-gm";
+    var gmCfg = { celebrate: true, challenge: true, goal: 0 };
+    var gmCache = { key: "", model: null };
+    var gmLive = { key: "", bests: {}, fresh: {} };
+    var gmBannerTimer = null;
+
+    function loadGmCfg() {
+      try {
+        var raw = JSON.parse(localStorage.getItem(GM_KEY) || "null");
+        if (!raw || typeof raw !== "object") return;
+        if (typeof raw.celebrate === "boolean") gmCfg.celebrate = raw.celebrate;
+        if (typeof raw.challenge === "boolean") gmCfg.challenge = raw.challenge;
+        var g = Math.round(Number(raw.goal));
+        gmCfg.goal = g >= 1 && g <= 7 ? g : 0;
+      } catch (err) {}
+    }
+
+    function storeGmCfg() {
+      try { localStorage.setItem(GM_KEY, JSON.stringify(gmCfg)); } catch (err) {}
+    }
+
+    function gmLiteNow() {
+      if (data && Array.isArray(data.lite) && data.lite.length) return data.lite;
+      return gmLiteFromRecent((data && data.recent) || []);
+    }
+
+    function gmModel() {
+      if (!data) return null;
+      var lite = gmLiteNow();
+      var sum = 0;
+      var i;
+      for (i = 0; i < lite.length; i++) sum += (Number(lite[i].t) || 0) + (Number(lite[i].s) || 0);
+      var key = lite.length + "|" + Math.round(sum * 10) + "|" + todayIso() + "|" + gmCfg.goal;
+      if (gmCache.key === key) return gmCache.model;
+      var model = null;
+      try { model = gmCompute(lite, { today: todayIso(), weeklyGoal: gmCfg.goal || 0 }); } catch (err) { model = null; }
+      gmCache = { key: key, model: model };
+      return model;
+    }
+
+    function gmEntryFor(model, date, code) {
+      if (!model) return null;
+      var i;
+      for (i = model.timeline.length - 1; i >= 0; i--) {
+        var te = model.timeline[i];
+        if (te.date === date && (!code || !te.code || te.code === code)) return te;
+      }
+      return null;
+    }
+
+    function gmItemText(it) {
+      var v = itNum(it.value) + " " + it.unit;
+      var prev = it.previous != null ? " (prima " + itNum(it.previous) + ")" : "";
+      if (it.type === "reps") return it.label + ": " + itNum(it.value) + " rip" + prev;
+      return it.label + " " + v + prev;
+    }
+
+    // Records beaten by one set, against history + sets already done in this session.
+    function gmCheckLive(exName, kgValue, repsValue) {
+      var model = gmModel();
+      if (!model || !exName) return [];
+      if (gmLive.key !== gmCache.key) {
+        gmLive = { key: gmCache.key, bests: JSON.parse(JSON.stringify(model.bests || {})), fresh: {} };
+      }
+      var kg = parseNum(kgValue);
+      var reps = parseNum(repsValue);
+      if (!(kg > 0) || !(reps > 0)) return [];
+      var best = gmLive.bests[exName];
+      var items = [];
+      if (!best) {
+        best = gmLive.bests[exName] = gmNewBest();
+        gmLive.fresh[exName] = true;
+      } else if (!gmLive.fresh[exName]) {
+        items = gmEvalSet(best, kg, reps);
+      }
+      gmApplySet(best, kg, reps, todayIso());
+      return items;
+    }
+
+    function gmHideBanner() {
+      var banner = document.getElementById("gmBanner");
+      if (banner) banner.hidden = true;
+      var box = document.getElementById("gmConfetti");
+      if (box) box.innerHTML = "";
+      if (gmBannerTimer) { clearTimeout(gmBannerTimer); gmBannerTimer = null; }
+    }
+
+    function gmConfettiBurst() {
+      if (prefersReducedMotion()) return;
+      var box = document.getElementById("gmConfetti");
+      if (!box) return;
+      var html = "";
+      var i;
+      for (i = 0; i < 22; i++) {
+        var x = Math.round(Math.random() * 100);
+        var dx = Math.round((Math.random() - 0.5) * 120);
+        var rot = Math.round(Math.random() * 540 - 270);
+        var delay = Math.round(Math.random() * 260);
+        var dur = 1100 + Math.round(Math.random() * 700);
+        html += '<i class="gm-c gm-c' + (i % 3) + '" style="left:' + x + '%;--dx:' + dx + 'px;--rot:' + rot + 'deg;animation-delay:' + delay + 'ms;animation-duration:' + dur + 'ms"></i>';
+      }
+      box.innerHTML = html;
+      setTimeout(function () { if (box) box.innerHTML = ""; }, 2400);
+    }
+
+    function gmShowBanner(title, text, opts) {
+      opts = opts || {};
+      var banner = document.getElementById("gmBanner");
+      if (!banner) return;
+      document.getElementById("gmBannerTitle").textContent = title;
+      document.getElementById("gmBannerText").textContent = text;
+      banner.hidden = false;
+      banner.classList.remove("is-pop");
+      void banner.offsetWidth;
+      banner.classList.add("is-pop");
+      gmConfettiBurst();
+      if (gmBannerTimer) clearTimeout(gmBannerTimer);
+      gmBannerTimer = setTimeout(gmHideBanner, opts.ms || 5200);
+    }
+
+    function gmFeedback() {
+      if (!prefersReducedMotion()) { try { if (navigator.vibrate) navigator.vibrate([30, 40, 30, 40, 90]); } catch (err) {} }
+      telegramHaptic("done");
+      if (restSound.mode !== "off") playRestSound("pr");
+    }
+
+    function gmCelebrateSet(exName, items) {
+      if (!items || !items.length || !gmCfg.celebrate) return;
+      var texts = items.slice(0, 2).map(gmItemText);
+      gmShowBanner("🏆 Nuovo record!", exName + " · " + texts.join(" · "));
+      gmFeedback();
+    }
+
+    function gmCelebrateSession(entry, model) {
+      if (!gmCfg.celebrate || !entry || !model) return;
+      var title = "";
+      var text = "";
+      if (entry.levelAfter > entry.levelBefore) {
+        title = "🎉 Livello " + entry.levelAfter + " sbloccato!";
+        text = gmLevelName(entry.levelAfter) + " · +" + itNum(entry.xp) + " XP";
+      } else if (entry.newBadges && entry.newBadges.length) {
+        var b = model.badges.filter(function (x) { return x.id === entry.newBadges[0]; })[0];
+        title = "🏅 Nuovo badge!";
+        text = b ? b.name + (entry.newBadges.length > 1 ? " e altri " + (entry.newBadges.length - 1) : "") : "";
+      }
+      if (!title) return;
+      setTimeout(function () { gmShowBanner(title, text, { ms: 6000 }); gmFeedback(); }, 650);
+    }
+
+    function gmBarHtml(pct, label) {
+      var p = Math.max(0, Math.min(100, Math.round(pct)));
+      return '<div class="gm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p + '" aria-label="' + esc(label) + '"><i style="width:' + p + '%"></i></div>';
+    }
+
+    function paintGmToday() {
+      var m = gmModel();
+      if (!m || !m.totals.sessions) return "";
+      var lv = m.level;
+      var w = m.week;
+      return '<button class="gm-card" type="button" data-action="progress" aria-label="Apri Progressi: livello ' + lv.n + " " + esc(lv.name) + '">' +
+        '<div class="gm-top"><span class="gm-lvl">Lv ' + lv.n + '</span><strong>' + esc(lv.name) + '</strong><span class="gm-xp">' + esc(itNum(lv.xp)) + ' XP</span></div>' +
+        gmBarHtml(lv.pct, "Progresso verso il livello " + (lv.n + 1)) +
+        '<div class="gm-meta"><span>' + esc(itNum(lv.toNext)) + ' XP al livello ' + (lv.n + 1) + '</span>' +
+        '<span>' + (m.streak.weeks ? '🔥 ' + m.streak.weeks + (m.streak.weeks === 1 ? ' settimana' : ' settimane') + ' · ' : '') + 'Settimana ' + w.sessions + '/' + w.goal + (w.met ? ' ✓' : '') + '</span></div></button>';
+    }
+
+    function paintProgress() {
+      var m = gmModel();
+      var head = '<div class="history-top"><h2>Progressi</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>';
+      if (!m || !m.totals.sessions) {
+        return '<section class="history gm-view">' + head + emptyState("Si parte da qui", "Dopo la prima sessione salvata compaiono livello, streak e badge.") + "</section>";
+      }
+      var lv = m.level;
+      var hero = '<article class="card gm-hero"><p class="eyebrow">Livello ' + lv.n + '</p><h3>' + esc(lv.name) + '</h3>' +
+        gmBarHtml(lv.pct, "Progresso verso il livello " + (lv.n + 1)) +
+        '<p class="gm-sub"><b>' + esc(itNum(lv.xp)) + ' XP</b> · ' + esc(itNum(lv.toNext)) + ' XP a «' + esc(gmLevelName(lv.n + 1)) + '» (livello ' + (lv.n + 1) + ")</p>" +
+        '<div class="gm-stats"><div><b>' + m.totals.sessions + '</b><span>sessioni</span></div><div><b>' + esc(itNum(m.totals.sets)) + '</b><span>serie</span></div><div><b>' + esc(itNum(Math.round(m.totals.tonnage / 100) / 10)) + ' t</b><span>sollevate</span></div><div><b>' + m.totals.prs + '</b><span>sessioni con record</span></div></div></article>';
+      var dots = "";
+      var di;
+      for (di = 0; di < m.goal; di++) dots += '<span class="gm-dot' + (di < m.week.sessions ? " is-on" : "") + '" aria-hidden="true"></span>';
+      var maxVol = 1;
+      m.weekHistory.forEach(function (h) { if (h.volume > maxVol) maxVol = h.volume; });
+      var bars = m.weekHistory.map(function (h) {
+        var ht = Math.max(6, Math.round((h.volume / maxVol) * 44));
+        return '<div class="gm-wk' + (h.met ? " is-met" : "") + (h.current ? " is-now" : "") + '"><i style="height:' + ht + 'px"></i><span>' + esc(itDateShort(h.start)) + '</span><b>' + h.sessions + '</b></div>';
+      }).join("");
+      var chal = "";
+      if (gmCfg.challenge && m.challenge) {
+        var c = m.challenge;
+        chal = '<div class="gm-challenge"><h4>Sfida della settimana' + (c.done ? " · vinta ✓" : "") + '</h4>' +
+          '<p class="gm-sub">Supera il volume della settimana scorsa (' + esc(itNum(c.prev)) + ' kg) di almeno il 5%: obiettivo <b>' + esc(itNum(c.target)) + ' kg</b>.</p>' +
+          gmBarHtml(c.pct, "Sfida volume settimanale") +
+          '<p class="gm-sub">' + esc(itNum(c.current)) + " / " + esc(itNum(c.target)) + " kg</p></div>";
+      }
+      var week = '<article class="card gm-week"><h3>Streak settimanale</h3>' +
+        '<p class="gm-sub">Obiettivo: <b>' + m.goal + (m.goal === 1 ? " sessione" : " sessioni") + ' a settimana</b>' + (m.goalAuto ? " (calcolato dal tuo storico, cambialo in Impostazioni)" : "") + ".</p>" +
+        '<div class="gm-streak"><span class="gm-flame" aria-hidden="true">🔥</span><b>' + m.streak.weeks + '</b><span>' + (m.streak.weeks === 1 ? "settimana di fila" : "settimane di fila") + ' · record ' + m.streak.best + '</span></div>' +
+        '<div class="gm-dots" role="img" aria-label="Questa settimana: ' + m.week.sessions + ' su ' + m.goal + ' sessioni">' + dots + '<span class="gm-dots-l">Questa settimana ' + m.week.sessions + "/" + m.goal + (m.week.met ? " ✓" : "") + "</span></div>" +
+        '<div class="gm-wks" aria-label="Ultime sei settimane">' + bars + "</div>" + chal + "</article>";
+      var unlocked = m.badges.filter(function (b) { return b.unlocked; });
+      var locked = m.badges.filter(function (b) { return !b.unlocked; });
+      function badgeTile(b) {
+        var pct = b.target ? Math.round((b.cur / b.target) * 100) : 0;
+        var cur = b.metric === "tonnage" ? itNum(Math.round(b.cur)) : String(b.cur);
+        var tgt = b.metric === "tonnage" ? itNum(b.target) : String(b.target);
+        return '<li class="gm-badge' + (b.unlocked ? " is-on" : "") + '"><span class="gm-emoji" aria-hidden="true">' + b.emoji + '</span><div><strong>' + esc(b.name) + '</strong>' +
+          '<span>' + (b.unlocked ? "Sbloccato il " + esc(itDateShort(b.date)) : esc(b.desc)) + '</span>' +
+          (b.unlocked ? "" : gmBarHtml(pct, b.name + ": " + cur + " su " + tgt) + '<span class="gm-prog">' + esc(cur) + " / " + esc(tgt) + "</span>") +
+          '</div></li>';
+      }
+      var badges = '<article class="card gm-badges"><h3>Badge · ' + unlocked.length + " su " + m.badges.length + '</h3><ul class="gm-badge-list">' +
+        unlocked.map(badgeTile).join("") + locked.map(badgeTile).join("") + "</ul></article>";
+      var recs = m.records.slice().sort(function (a, b) { return b.e1rm - a.e1rm; });
+      var recHtml = recs.map(function (r) {
+        return '<li class="gm-rec"><strong>' + esc(r.name) + '</strong><div class="gm-chips">' +
+          '<span class="gm-chip">Carico max <b>' + esc(itNum(r.maxLoad)) + ' kg</b>' + (r.maxLoadReps ? " × " + r.maxLoadReps : "") + '</span>' +
+          '<span class="gm-chip">1RM <b>' + esc(itNum(r.e1rm)) + ' kg</b></span>' +
+          '<span class="gm-chip">Serie migliore <b>' + esc(itNum(r.setVol)) + ' kg</b> (' + r.setVolReps + "×" + esc(itNum(r.setVolKg)) + ')</span></div>' +
+          '<span class="gm-date">Ultimo record: ' + esc(itDateShort(r.e1rmDate > r.maxLoadDate ? r.e1rmDate : r.maxLoadDate)) + "</span></li>";
+      }).join("");
+      var records = '<article class="card gm-records"><h3>Record per esercizio</h3>' + (recHtml ? '<ul class="gm-rec-list">' + recHtml + "</ul>" : '<p class="muted">Compaiono dopo le prime sessioni con i pesi.</p>') +
+        '<div class="gm-more"><button class="secondary" type="button" data-action="records">Grafici e dettagli dei record</button></div></article>';
+      var recent = m.timeline.slice(-5).reverse().map(function (t) {
+        return '<li><span>' + esc(itDateShort(t.date)) + " · Scheda " + esc(t.code) + '</span><b>+' + esc(itNum(t.xp)) + ' XP</b>' + (t.prCount ? '<span class="gm-pr-tag">🏆 ' + t.prs.length + "</span>" : "") + "</li>";
+      }).join("");
+      var xpList = '<article class="card gm-xp-list"><h3>Ultime sessioni</h3><ul>' + recent + '</ul><p class="gm-sub">XP: 10 per serie, 1 ogni 100 kg di volume, 100 a sessione, 50 per ogni esercizio con record, 150 per ogni settimana con obiettivo raggiunto.</p></article>';
+      return '<section class="history gm-view">' + head + hero + week + badges + records + xpList + "</section>";
+    }
+
+    function paintGmSettingsCard() {
+      function toggleRow(action, title, sub, on) {
+        return '<div class="tg-row"><div class="remind-head"><h4>' + esc(title) + '</h4>' +
+          '<button class="seg-btn' + (on ? " is-on" : "") + '" type="button" data-action="' + action + '" aria-pressed="' + (on ? "true" : "false") + '">' + (on ? "Attivo" : "Spento") + "</button></div><p class=\"muted\">" + esc(sub) + "</p></div>";
+      }
+      var m = gmModel();
+      var effective = m ? m.goal : 3;
+      var goalLabel = gmCfg.goal ? gmCfg.goal + (gmCfg.goal === 1 ? " sessione" : " sessioni") : "Auto · " + effective;
+      return '<article class="card gm-settings"><h3>Progressi e premi</h3>' +
+        '<p class="muted">Livelli, streak settimanale e badge si calcolano dal tuo Log.</p>' +
+        '<div class="rest-set"><span class="rest-label">Obiettivo settimanale: <strong id="gmGoalLabel">' + esc(goalLabel) + '</strong></span>' +
+        '<button class="ghost" type="button" data-action="gm-goal-minus" aria-label="Meno sessioni a settimana"' + (gmCfg.goal === 1 ? " disabled" : "") + '>−</button>' +
+        '<button class="ghost" type="button" data-action="gm-goal-plus" aria-label="Più sessioni a settimana"' + (gmCfg.goal === 7 ? " disabled" : "") + ">+</button></div>" +
+        (gmCfg.goal ? '<div class="remind-notify"><button class="text-btn" type="button" data-action="gm-goal-auto">Torna ad Auto</button></div>' : "") +
+        '<div class="tg-toggles">' +
+        toggleRow("gm-celebrate-toggle", "Celebrazioni", "Banner, coriandoli, suono breve e vibrazione quando batti un record o sali di livello. Il suono segue «Timer recupero».", gmCfg.celebrate) +
+        toggleRow("gm-challenge-toggle", "Sfida della settimana", "Un obiettivo di volume (+5% rispetto alla settimana scorsa).", gmCfg.challenge) +
+        "</div></article>";
+    }
+
+    function paintGmConfirm() {
+      var m = gmModel();
+      if (!m || !summary) return "";
+      var entry = gmEntryFor(m, summary.date, summary.code);
+      if (!entry) return "";
+      var up = entry.levelAfter > entry.levelBefore;
+      var lv = m.level;
+      var out = '<div class="gm-confirm"><p class="gm-gain"><b>+' + esc(itNum(entry.xp)) + ' XP</b> · Livello ' + lv.n + ' ' + esc(lv.name) + (up ? ' · <span class="gm-up">livello sbloccato!</span>' : "") + "</p>" +
+        gmBarHtml(lv.pct, "Progresso verso il livello " + (lv.n + 1));
+      if (entry.prs && entry.prs.length) {
+        out += '<h4>Record della sessione</h4><ul class="gm-pr-list">' + entry.prs.map(function (pr) {
+          return "<li><strong>" + esc(pr.name) + "</strong><span>" + esc(pr.items.map(gmItemText).join(" · ")) + "</span></li>";
+        }).join("") + "</ul>";
+      } else {
+        out += '<p class="muted">Nessun nuovo record in questa sessione: la costanza conta lo stesso.</p>';
+      }
+      if (entry.newBadges && entry.newBadges.length) {
+        out += '<p class="gm-badges-new">' + entry.newBadges.map(function (id) {
+          var b = m.badges.filter(function (x) { return x.id === id; })[0];
+          return b ? '<span class="gm-chip is-badge"><span aria-hidden="true">' + b.emoji + "</span> " + esc(b.name) + "</span>" : "";
+        }).join(" ") + "</p>";
+      }
+      out += '<p class="muted">Settimana: <b>' + entry.weekCount + "/" + m.goal + "</b> sessioni" + (m.streak.weeks >= 2 ? " · streak " + m.streak.weeks + " settimane" : "") + "</p>" +
+        '<div class="confirm-actions"><button class="secondary" type="button" data-action="progress">Apri Progressi</button></div></div>';
+      return out;
+    }
+
+    function gmAfterSave() {
+      var m = gmModel();
+      if (!m || !summary) return;
+      var entry = gmEntryFor(m, summary.date, summary.code);
+      gmCelebrateSession(entry, m);
+    }
+
     function paintTimer() {
       var bar = document.getElementById("timerBar");
       if (!bar) return;
@@ -3670,6 +4345,7 @@
       if (view === "history") return paintHistory();
       if (view === "charts") return paintCharts();
       if (view === "weight") return paintWeight();
+      if (view === "progress") return paintProgress();
       if (view === "records") return paintRecords();
       if (view === "record-detail") return paintRecordDetail();
       if (view === "settings") return paintSettings();
@@ -3713,7 +4389,7 @@
       else if (allSaved) saveLabel = saveSt.queued ? "In coda…" : "Sessione salvata ✓";
       else if (saveSt.unsavedDone > 0 && saveSt.unsavedUndone > 0) saveLabel = "Salva fatti (" + saveSt.unsavedDone + ")";
       else if (saveSt.unsavedDone > 0 && saveSt.saved > 0) saveLabel = "Completa (" + saveSt.unsavedDone + ")";
-      return '<section class="editor"><div class="date-row"><label class="date">Data<input type="date" id="sessionDate" value="' + esc(dateValue) + '"></label></div>' +
+      return '<section class="editor">' + paintGmToday() + '<div class="date-row"><label class="date">Data<input type="date" id="sessionDate" value="' + esc(dateValue) + '"></label></div>' +
         restRow +
         '<div class="choices">' + choices + "</div>" +
         '<p class="focus">' + esc(workout ? workout.focus : "") + "</p>" +
@@ -3785,7 +4461,8 @@
     function paintConfirm() {
       var cls = summary.delta > 0 ? "up" : summary.delta < 0 ? "down" : "";
       var celebrate = "";
-      if (prs && prs.length) {
+      var gmConfirmHtml = paintGmConfirm();
+      if (prs && prs.length && !gmConfirmHtml) {
         var names = prs.map(function (pr) { return pr.name; }).filter(Boolean);
         var line = names.length === 1
           ? "Hai migliorato " + names[0] + "."
@@ -3805,6 +4482,7 @@
         : "";
       return '<section class="confirm"><p class="eyebrow">' + eyebrow + '</p><h2>' + esc(summary.code) + " · " + esc(itDate(summary.date)) + "</h2>" +
         celebrate +
+        gmConfirmHtml +
         '<div class="stat"><b>' + esc(seriesWord(summary.sets)) + '</b><span class="muted">' + esc(itNum(summary.tonnage)) + " kg di tonnellaggio</span></div>" +
         addedLine +
         '<p class="' + cls + '">' + esc(deltaSentence(summary)) + "</p>" +
@@ -7177,7 +7855,8 @@
         weighIn: t.weighIn !== false,
         postSave: t.postSave !== false,
         weekly: t.weekly !== false,
-        inactivity: t.inactivity !== false
+        inactivity: t.inactivity !== false,
+        gamification: t.gamification !== false
       };
     }
 
@@ -7341,6 +8020,7 @@
           tgRow("weighIn", "Promemoria pesata", "Proposta modificabile (±0,1 kg) all’orario scelto, oppure rispondi col peso.") +
           tgRow("postSave", "Dopo ogni sessione", "Volume, serie e nuovi record appena salvi.") +
           tgRow("weekly", "Riepilogo settimanale", "Ogni domenica verso le 20:00.") +
+          tgRow("gamification", "Livelli, badge e record", "XP, livello, badge e record dopo la sessione e nel riepilogo della domenica.") +
           tgRow("inactivity", "Avviso inattività", "Un solo avviso dopo " + clampStaleDays(cfg.stale && cfg.stale.days) + " giorni senza allenarti, finché non salvi una sessione.") +
         "</div></article>";
     }
@@ -7401,6 +8081,7 @@
         '<article class="card"><h3>Tema</h3><p class="muted">Scegli come appare l’app. Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div></article>" +
         paintRestSoundCard() +
+        paintGmSettingsCard() +
         paintCalendarCard(cfg) +
         paintTelegramCard(cfg) +
         '<article class="card"><h3>Promemoria</h3>' +
@@ -8226,7 +8907,11 @@
         doneSet.done = !doneSet.done;
         if (doneSet.done) {
           haptic(24);
+          var doneEx = ensureDraft(selected)[Number(button.dataset.ex)];
+          var liveItems = [];
+          try { if (doneEx && doneEx.kind !== "cardio") liveItems = gmCheckLive(doneEx.name, doneSet.kg, doneSet.reps); } catch (errGm) {}
           startRest();
+          gmCelebrateSet(doneEx && doneEx.name, liveItems);
         } else haptic(10);
         persistDrafts();
         render(true);
@@ -8279,6 +8964,16 @@
         return;
       }
       if (action === "rest-sound-test") { testRestSound(); return; }
+      if (action === "progress") { haptic(10); view = "progress"; errorText = ""; render(); window.scrollTo(0, 0); return; }
+      if (action === "gm-dismiss") { gmHideBanner(); return; }
+      if (action === "gm-celebrate-toggle") { gmCfg.celebrate = !gmCfg.celebrate; storeGmCfg(); render(true); return; }
+      if (action === "gm-challenge-toggle") { gmCfg.challenge = !gmCfg.challenge; storeGmCfg(); render(true); return; }
+      if (action === "gm-goal-minus" || action === "gm-goal-plus") {
+        var gmBase = gmCfg.goal || ((gmModel() && gmModel().goal) || 3);
+        gmCfg.goal = Math.max(1, Math.min(7, gmBase + (action === "gm-goal-plus" ? 1 : -1)));
+        storeGmCfg(); haptic(8); render(true); return;
+      }
+      if (action === "gm-goal-auto") { gmCfg.goal = 0; storeGmCfg(); render(true); return; }
       if (action === "rest-warn-toggle") { restSound.warn = !restSound.warn; storeRestSound(); render(true); return; }
       if (action === "rest-lock-toggle") {
         restSound.lock = !restSound.lock;
@@ -8384,6 +9079,7 @@
         confirmDuplicate: !!confirmDuplicate,
         exercises: exercisesPayload
       };
+      if (gmCfg.goal) payload.weeklyGoal = gmCfg.goal;
       var res;
       try {
         if (!navigator.onLine) throw new Error("offline");
@@ -8451,7 +9147,8 @@
       requestId = "";
       view = "confirm";
       render();
-      showRecordToast(prs);
+      if (!document.querySelector(".gm-confirm")) showRecordToast(prs);
+      gmAfterSave();
     }
 
     function mealCheckId(date, meal) {
@@ -8643,6 +9340,7 @@
     captureToken();
     loadRestDefault();
     loadRestSound();
+    loadGmCfg();
     installAudioUnlock();
     document.addEventListener("visibilitychange", function () {
       if (restRunning) restTick();
@@ -8775,6 +9473,10 @@
           resolveThemeMode: resolveThemeMode,
           goBackFromView: goBackFromView,
           isTelegramDetailView: isTelegramDetailView,
+          gmModel: gmModel,
+          gmCheckLive: gmCheckLive,
+          gmCelebrateSet: gmCelebrateSet,
+          gmCfg: gmCfg,
           renderRestBuffer: renderRestBuffer,
           audioBufferToWavBlob: audioBufferToWavBlob,
           playRestSound: playRestSound,
