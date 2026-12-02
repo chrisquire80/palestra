@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Firma release: il keystore NON e' nel repo. Percorso del file .properties in PALESTRA_SIGNING_PROPS
+// (storeFile, storePassword, keyAlias, keyPassword). Senza la variabile l'APK release resta non firmato.
+def signingProps = new Properties()
+def signingPath = System.getenv("PALESTRA_SIGNING_PROPS")
+if (signingPath && new File(signingPath).exists()) {
+    new File(signingPath).withInputStream { signingProps.load(it) }
+}
+
+android {
+    namespace 'app.palestra.coach'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.palestra.coach'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+        buildConfigField 'String', 'START_URL', '"https://chrisquire80.github.io/palestra/"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (signingProps.containsKey('storeFile')) {
+                storeFile file(signingProps['storeFile'])
+                storePassword signingProps['storePassword']
+                keyAlias signingProps['keyAlias']
+                keyPassword signingProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (signingProps.containsKey('storeFile')) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}

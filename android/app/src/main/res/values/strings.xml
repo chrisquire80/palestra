@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Palestra</string>
+    <string name="ch_count_name">Recupero in corso</string>
+    <string name="ch_count_desc">Conto alla rovescia del recupero, visibile anche a schermo bloccato. Nessun suono.</string>
+    <string name="ch_done_name">Fine recupero</string>
+    <string name="ch_done_desc">Avviso con vibrazione e suono quando il recupero finisce.</string>
+</resources>

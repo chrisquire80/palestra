@@ -1,6 +1,6 @@
-/* Palestra service worker v3.11.2 */
-const APP_VERSION = 'v3.11.2';
-const CACHE = 'palestra-shell-v3.11.2';
+/* Palestra service worker v3.12.0 */
+const APP_VERSION = 'v3.12.0';
+const CACHE = 'palestra-shell-v3.12.0';
 const SHELL = [
   './',
   './index.html',
@@ -26,7 +26,7 @@ self.addEventListener('install', function (event) {
   );
 });
 
-// Rete di sicurezza del timer recupero (v3.11.2): se la pagina viene chiusa dal sistema prima della fine,
+// Rete di sicurezza del timer recupero (v3.12.0): se la pagina viene chiusa dal sistema prima della fine,
 // il service worker (finche' resta vivo) manda la notifica "Recupero finito". Parte 2,5 s dopo la fine
 // cosi' la pagina, se e' viva, notifica per prima; non fa nulla se la pagina e' visibile o ha gia' notificato.
 var restJob = null;

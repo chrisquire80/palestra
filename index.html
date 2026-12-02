@@ -1772,7 +1772,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.11.2</span></h1>
+          <h1>Palestra <span class="ver">v3.12.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2099,6 +2099,12 @@
       view = "editor"; errorText = ""; prs = [];
       render();
     }
+
+    // Tasto indietro dell'app Android: true se la PWA ha gestito (schermata interna -> Scheda).
+    window.palestraBack = function () {
+      if (isTelegramDetailView()) { goBackFromView(); return true; }
+      return false;
+    };
 
     function syncTelegramBackButton() {
       var tg = window.Telegram && window.Telegram.WebApp;
@@ -3186,6 +3192,7 @@
     }
 
     function unlockAudio() {
+      if (nativeRest()) return;
       var ctx = getAudioCtx();
       if (!ctx) return;
       try { if (ctx.state !== "running") ctx.resume(); } catch (err) {}
@@ -3202,6 +3209,7 @@
     function installAudioUnlock() {
       ["pointerdown", "touchend", "click", "keydown"].forEach(function (name) {
         document.addEventListener(name, function () {
+          if (nativeRest()) return; // app Android: l'audio lo riproduce il lato nativo
           if (IS_IOS_AUDIO) {
             if (!audioCtx || audioCtx.state !== "running") unlockAudio();
           } else if (!audioPrimed) {
@@ -3459,6 +3467,11 @@
 
     function playRestSound(kind, step) {
       if (kind === "off") return Promise.resolve("off");
+      var nativeSnd = nativeRest();
+      if (nativeSnd && typeof nativeSnd.playSound === "function") {
+        if (kind !== "tick") { try { nativeSnd.playSound(kind, restSound.vol); } catch (err) {} }
+        return Promise.resolve("native");
+      }
       var vol = restSound.vol;
       var ctx = getAudioCtx();
       if (!ctx) { playRestWavFallback(kind, vol, step); return Promise.resolve("fallback"); }
@@ -3530,11 +3543,11 @@
     }
 
     function lockscreenWanted() {
-      return !!restSound.lock && !inTelegramApp();
+      return !!restSound.lock && !inTelegramApp() && !nativeRest();
     }
 
     function notifWanted() {
-      return !!restSound.notif && !inTelegramApp();
+      return !!restSound.notif && !inTelegramApp() && !nativeRest();
     }
 
     function installMediaActions() {
@@ -3696,15 +3709,95 @@
       } catch (err) {}
     }
 
+    // ---------- App Android (v3.12.0): ponte nativo window.PalestraNative ----------
+    // Se presente (WebView dell'app Android): countdown nativo sul blocco schermo + allarme di fine; la PWA non usa
+    // Media Session, audio keep-alive, notifiche web ne' suoni propri. Senza ponte tutto resta invariato.
+    function nativeRest() {
+      try {
+        var n = window.PalestraNative;
+        return (n && typeof n.startRest === "function" && Number(n.version()) >= 1) ? n : null;
+      } catch (err) { return null; }
+    }
+
+    function restNativeLabel() {
+      if (!restCtx || !restCtx.ex) return "";
+      return restCtx.ex + (restCtx.set ? " · serie " + restCtx.set : "");
+    }
+
+    function restNativePush(kind) {
+      var n = nativeRest();
+      if (!n || !restRunning) return;
+      try { n[kind](restEndAt, Math.round(restTotal), restNativeLabel(), restSound.mode, restSound.vol); } catch (err) {}
+    }
+
+    var restSavedAt = 0;
+    var restNativePoll = 0;
+    var restNativeSyncing = false;
+
+    // Allinea con lo stato nativo (azioni -15s/+15s/Ferma dalla notifica, fine recupero scattata a schermo spento).
+    function restSyncNative() {
+      var n = nativeRest();
+      if (!n || restNativeSyncing) return;
+      restNativeSyncing = true;
+      try {
+        var ns = null;
+        try { ns = JSON.parse(n.getRest()); } catch (err) { ns = null; }
+        if (!ns) return;
+        var now = Date.now();
+        var stored = readRestState();
+        var webSaved = Math.max(restSavedAt, stored && stored.savedAt ? stored.savedAt : 0);
+        var webRunning = restRunning || (stored && stored.state === "running");
+        if (ns.running) {
+          // endAt gia' passato: l'allarme nativo sta per scattare, nessuna decisione da prendere ora
+          if (ns.endAt > now && (!restRunning || restEndAt !== ns.endAt)) {
+            if (ns.updatedAt >= webSaved || !webRunning) {
+              if (!restRunning) {
+                stopRest();
+                restCtx = (stored && stored.state === "running") ? { ex: stored.ex, set: stored.set } : { ex: ns.label || "", set: 0 };
+                restRunning = true;
+                restJustFinished = false;
+                restWarned = {};
+                armRestTimers();
+              }
+              restEndAt = ns.endAt;
+              restTotal = Math.max(1, Number(ns.total) || restTotal);
+              restLeft = Math.max(0, Math.ceil((restEndAt - now) / 1000));
+              persistRest();
+              scheduleRestEnd();
+              paintTimer();
+            } else {
+              restNativePush("adjustRest");
+            }
+          }
+        } else if (webRunning) {
+          if (ns.updatedAt > webSaved || (ns.done && ns.endAt <= now + 1500)) {
+            if (ns.done && ns.endAt <= now + 1500) {
+              if (!restRunning) {
+                restCtx = (stored && stored.state === "running") ? { ex: stored.ex, set: stored.set } : restCtx;
+                restRunning = true;
+              }
+              restEndAt = ns.endAt || restEndAt;
+              finishRest();
+            } else {
+              cancelRest(true);
+            }
+          } else if (restRunning && restEndAt > now) {
+            restNativePush("startRest");
+          }
+        }
+      } finally { restNativeSyncing = false; }
+    }
+
     function persistRest() {
+      restSavedAt = Date.now();
       try {
         if (restRunning) {
           localStorage.setItem(REST_STATE_KEY, JSON.stringify({
-            v: 1, state: "running", endAt: restEndAt, total: restTotal, ex: restCtx.ex || "", set: restCtx.set || 0, savedAt: Date.now()
+            v: 1, state: "running", endAt: restEndAt, total: restTotal, ex: restCtx.ex || "", set: restCtx.set || 0, savedAt: restSavedAt
           }));
         } else if (restJustFinished) {
           localStorage.setItem(REST_STATE_KEY, JSON.stringify({
-            v: 1, state: "done", doneAt: restDoneAt || Date.now(), total: restTotal, ex: restCtx.ex || "", set: restCtx.set || 0, savedAt: Date.now()
+            v: 1, state: "done", doneAt: restDoneAt || Date.now(), total: restTotal, ex: restCtx.ex || "", set: restCtx.set || 0, savedAt: restSavedAt
           }));
         } else {
           localStorage.removeItem(REST_STATE_KEY);
@@ -3717,10 +3810,10 @@
         var st = JSON.parse(localStorage.getItem(REST_STATE_KEY) || "null");
         if (!st || typeof st !== "object") return null;
         if (st.state === "running" && Number.isFinite(Number(st.endAt)) && Number(st.endAt) > 0) {
-          return { state: "running", endAt: Number(st.endAt), total: Math.max(1, Number(st.total) || restDefault), ex: String(st.ex || ""), set: Number(st.set) || 0 };
+          return { state: "running", endAt: Number(st.endAt), total: Math.max(1, Number(st.total) || restDefault), ex: String(st.ex || ""), set: Number(st.set) || 0, savedAt: Number(st.savedAt) || 0 };
         }
         if (st.state === "done" && Number.isFinite(Number(st.doneAt))) {
-          return { state: "done", doneAt: Number(st.doneAt), total: Math.max(1, Number(st.total) || restDefault), ex: String(st.ex || ""), set: Number(st.set) || 0 };
+          return { state: "done", doneAt: Number(st.doneAt), total: Math.max(1, Number(st.total) || restDefault), ex: String(st.ex || ""), set: Number(st.set) || 0, savedAt: Number(st.savedAt) || 0 };
         }
       } catch (err) {}
       return null;
@@ -3734,6 +3827,7 @@
 
     // Riallinea il timer con lo stato salvato: chiamata all'avvio, al rientro (visibilitychange/pageshow/focus) e da altre schede.
     function restoreRest(source) {
+      restSyncNative();
       var st = readRestState();
       var now = Date.now();
       if (!st) {
@@ -3787,8 +3881,9 @@
       if (restEndTimeout) { clearTimeout(restEndTimeout); restEndTimeout = null; }
     }
 
-    function cancelRest() {
+    function cancelRest(fromNative) {
       stopRest();
+      if (!fromNative) { var nb = nativeRest(); if (nb) { try { nb.stopRest(); } catch (err) {} } }
       restJustFinished = false;
       restLeft = 0;
       restLockEnd();
@@ -3819,6 +3914,7 @@
       restNotifyStart();
       armRestTimers();
       restSwSchedule();
+      restNativePush("startRest");
     }
 
     function adjustRunningRest(delta) {
@@ -3834,10 +3930,15 @@
       restMediaUpdate(false);
       restNotifyStart();
       restSwSchedule();
+      restNativePush("adjustRest");
     }
 
     function restTick() {
       if (!restRunning) return;
+      if (nativeRest()) {
+        var tn = Date.now();
+        if (tn - restNativePoll > 1500) { restNativePoll = tn; restSyncNative(); if (!restRunning) return; }
+      }
       var left = Math.ceil((restEndAt - Date.now()) / 1000);
       if (left <= 0) { finishRest(); return; }
       if (left !== restLeft) {
@@ -3848,6 +3949,7 @@
     }
 
     function restOnSecond() {
+      if (nativeRest()) return;
       restMediaUpdate(false);
       if (restSound.warn && restSound.mode !== "off" && restLeft >= 1 && restLeft <= 3 && !restWarned[restLeft]) {
         restWarned[restLeft] = true;
@@ -3872,6 +3974,11 @@
         return;
       }
       var kind = restSound.mode;
+      if (nativeRest()) {
+        // suono, vibrazione e notifica di fine li gestisce l'allarme nativo
+        paintTimer();
+        return;
+      }
       if (!prefersReducedMotion()) {
         try { if (navigator.vibrate) navigator.vibrate(restVibratePattern(kind)); } catch (err) {}
       }
@@ -7634,6 +7741,7 @@ function gmLiteFromRecent(recent) {
       var manifest = document.querySelector('link[rel="manifest"]');
       if (manifest) manifest.setAttribute("href", mode === "light" ? "manifest-light.webmanifest" : "manifest.webmanifest");
       syncTelegramChrome(mode);
+      try { var nbTheme = nativeRest(); if (nbTheme && nbTheme.setTheme) nbTheme.setTheme(color, mode !== "light"); } catch (err) {}
       invalidateViews();
     }
 
@@ -8257,7 +8365,9 @@ function gmLiteFromRecent(recent) {
       }
       var pct = Math.round(restSound.vol * 100);
       var lockHtml;
-      if (tg) {
+      if (nativeRest()) {
+        lockHtml = '<p class="muted rest-note">App Android: il conto alla rovescia del recupero è nativo, sul blocco schermo, con −15s/+15s/Ferma. Suono e vibrazione partono a fine recupero e non abbassano la musica.</p>';
+      } else if (tg) {
         lockHtml = '<p class="muted rest-note">In Telegram il timer sul blocco schermo non è disponibile: restano suono e vibrazione. Per il blocco schermo apri Palestra come app installata sul telefono.</p>';
       } else {
         var permLabel = perm === "granted" ? "concesse" : perm === "denied" ? "bloccate dal telefono" : perm === "unsupported" ? "non supportate" : "non ancora chieste";
@@ -9683,7 +9793,7 @@ function gmLiteFromRecent(recent) {
     var mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     var installOff = false;
     try { installOff = localStorage.getItem("palestra-install-off") === "1"; } catch (err) { installOff = false; }
-    if (mobile && !standalone && !installOff && !isTelegramMiniAppHint()) document.getElementById("installBanner").hidden = false;
+    if (mobile && !standalone && !installOff && !isTelegramMiniAppHint() && !nativeRest()) document.getElementById("installBanner").hidden = false;
 
     try {
       if (sessionStorage.getItem("palestra-test") === "1") {
@@ -9726,6 +9836,7 @@ function gmLiteFromRecent(recent) {
           testRestSound: testRestSound,
           startRest: startRest,
           restoreRest: restoreRest,
+          restSyncNative: restSyncNative,
           restCtx: function () { return restCtx; },
           adjustRunningRest: adjustRunningRest,
           cancelRest: cancelRest,
@@ -9744,9 +9855,15 @@ function gmLiteFromRecent(recent) {
     function startApp() {
       if (!getToken() && !getTelegramInitData()) {
         document.getElementById("setupBanner").hidden = false;
+        if (nativeRest()) {
+          var setupP = document.querySelector("#setupBanner p");
+          if (setupP) setupP.textContent = "Per configurare l’app, apri il link del foglio Google (tab App): tocca Condividi e scegli Palestra.";
+        }
         view = "error";
         errorText = isTelegramMiniAppHint()
           ? "Apri Palestra dal pulsante nel bot Coach Palestra su Telegram."
+          : nativeRest()
+          ? "Per configurare l’app, apri il link del foglio Google (tab App): tocca Condividi e scegli Palestra."
           : "Per configurare l’app, apri dal telefono il link che trovi nel foglio Google, nella scheda App.";
         render();
         return;
