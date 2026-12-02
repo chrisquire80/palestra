@@ -304,6 +304,33 @@
       letter-spacing: -0.04em;
     }
     .muted { color: var(--muted); }
+    html[data-welcome] .tabbar, html[data-welcome] #installBanner, html[data-welcome] header .icon-link { display: none !important; }
+    .welcome { padding: 16px 4px 12px; }
+    .welcome h2 { margin: 0 0 8px; font-size: var(--fs-2xl); font-weight: 750; letter-spacing: -0.04em; }
+    .welcome p { margin: 0 0 12px; }
+    .welcome ol { margin: 0 0 16px; padding: 0; list-style: none; counter-reset: cfg; display: grid; gap: 10px; }
+    .welcome li { counter-increment: cfg; display: flex; gap: 12px; align-items: flex-start; }
+    .welcome li::before {
+      content: counter(cfg); flex: none; width: 28px; height: 28px; border-radius: var(--r-full);
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--chalk); color: var(--on-chalk); font-weight: 750; font-size: var(--fs-sm);
+    }
+    .welcome .cfg-actions { display: grid; gap: 10px; margin: 0 0 16px; }
+    .welcome .cfg-btn {
+      display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+      width: 100%; min-height: 52px; padding: 0 16px; border-radius: var(--r-full);
+      font-size: var(--fs-lg); font-weight: 700; text-decoration: none; text-align: center;
+    }
+    a.cfg-btn.secondary { border: 1px solid var(--line); color: var(--ink); }
+    .welcome details { border-top: 1px solid var(--line); padding-top: 12px; }
+    .welcome summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted); font-weight: 650; }
+    .welcome textarea {
+      width: 100%; box-sizing: border-box; min-height: 88px; padding: 12px; margin: 8px 0 10px; resize: vertical;
+      border-radius: var(--r-md); border: 1px solid var(--line); background: var(--field-bg); color: var(--ink);
+      font-size: var(--fs-md); word-break: break-all;
+    }
+    .welcome .cfg-msg { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--red); color: var(--ink); }
+    .welcome .cfg-note { color: var(--muted); font-size: var(--fs-sm); }
     .faint { color: var(--faint); }
     .date-row { margin: 2px 0 8px; }
     label.date {
@@ -1772,7 +1799,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.12.0</span></h1>
+          <h1>Palestra <span class="ver">v3.12.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2076,7 +2103,7 @@
     }
 
     function isTelegramDetailView() {
-      return view !== "editor" && view !== "loading" && view !== "error" && view !== "confirm";
+      return view !== "editor" && view !== "loading" && view !== "error" && view !== "welcome" && view !== "confirm";
     }
 
     function goBackFromView() {
@@ -2094,7 +2121,7 @@
         render();
         return;
       }
-      if (view === "editor" || view === "loading" || view === "error") return;
+      if (view === "editor" || view === "loading" || view === "error" || view === "welcome") return;
       if (!data) { view = "error"; render(); return; }
       view = "editor"; errorText = ""; prs = [];
       render();
@@ -2164,7 +2191,7 @@
       if (!token && !initData) {
         return Promise.reject(new Error(isTelegramMiniAppHint()
           ? "Apri Palestra dal pulsante nel bot Coach Palestra su Telegram."
-          : "Per configurare l’app, apri dal telefono il link che trovi nel foglio Google, nella scheda App."));
+          : "Manca la configurazione: apri Palestra e usa «Incolla dagli appunti»."));
       }
       var body = { action: name };
       if (token) body.token = token;
@@ -4615,6 +4642,7 @@ function gmLiteFromRecent(recent) {
 
     function render(keepScroll) {
       var y = keepScroll ? window.scrollY : 0;
+      if (view === "welcome") document.documentElement.setAttribute("data-welcome", "1"); else document.documentElement.removeAttribute("data-welcome");
       var app = document.getElementById("app");
       var key;
       var rebuild = !!keepScroll || !viewRoots[view] || viewNeedsPaint[view];
@@ -4662,6 +4690,7 @@ function gmLiteFromRecent(recent) {
         view = "error";
         if (!errorText) errorText = "Non riesco a leggere il foglio.";
       }
+      if (view === "welcome") return paintWelcome();
       if (view === "error") {
         var errTitle = /Telegram|Mini App/i.test(errorText || "") ? "Non riesco ad aprirti da Telegram" : "Qualcosa non ha risposto";
         return '<section class="error-box"><h2>' + esc(errTitle) + '</h2><p>' + esc(errorText) + '</p><button class="primary" type="button" data-action="retry">Riprova</button></section>';
@@ -9182,6 +9211,8 @@ function gmLiteFromRecent(recent) {
         return;
       }
       if (action === "retry") { boot(); return; }
+      if (action === "cfg-paste") { cfgPaste_(); return; }
+      if (action === "cfg-use") { cfgUse_(); return; }
       if (action === "flush") { flushQueue(); return; }
       if (action === "pick") { selected = button.dataset.code; errorText = ""; render(true); return; }
       if (action === "apply-progress") {
@@ -9611,11 +9642,21 @@ function gmLiteFromRecent(recent) {
           if (!keepSelection) selected = state.suggested || selected || "A";
           view = "editor";
           errorText = "";
+          cfgPending = false;
           setRefreshing(false);
           render();
         }
       } catch (err) {
         setRefreshing(false);
+        if (cfgPending && !showedCache) {
+          cfgPending = false;
+          var emsg = String((err && err.message) || "");
+          if (/Non autorizzato|unauthor|401|403/i.test(emsg)) {
+            try { localStorage.removeItem(TOKEN_KEY); } catch (e2) {}
+            showWelcome_("Il link non è valido o non è più attivo. Copia di nuovo il link dalla scheda App del foglio.");
+            return;
+          }
+        }
         if (showedCache) {
           errorText = "Non riesco ad aggiornare: mostro l’ultima scheda salvata sul telefono.";
           render(true);
@@ -9852,19 +9893,129 @@ function gmLiteFromRecent(recent) {
       }
     } catch (err) {}
 
+
+    // ---------- Prima configurazione (v3.12.1): benvenuto, Incolla dagli appunti, Apri il foglio ----------
+    var CFG_SHEET_URL = "https://docs.google.com/spreadsheets/d/1Pr-YVmuFHGLi7cLSG3Uo5iZUesGx0oXqjOMk4Q9_GtA/edit?gid=1393134792#gid=1393134792&range=A2";
+    var cfgMsg = "";
+    var cfgPending = false;
+
+    // Estrae il token da un link di configurazione (…/palestra/#t=…) oppure dal solo codice. Non lo scrive mai nei log.
+    function parseConfigInput_(text) {
+      var t = String(text || "").trim();
+      if (!t) return "";
+      var m = t.match(/[#?&]t=([A-Za-z0-9_%.\-]{16,512})/);
+      if (m) {
+        try { return decodeURIComponent(m[1]); } catch (err) { return m[1]; }
+      }
+      if (/^[A-Za-z0-9_\-]{32,256}$/.test(t)) return t;
+      return "";
+    }
+
+    function paintWelcome() {
+      var msg = cfgMsg ? '<p class="cfg-msg" role="alert">' + esc(cfgMsg) + "</p>" : "";
+      return '<section class="welcome">' +
+        "<h2>Benvenuto in Palestra</h2>" +
+        "<p>Manca solo il collegamento al tuo foglio. Bastano tre passi, una volta sola:</p>" +
+        "<ol>" +
+          "<li><span>Tocca <strong>Apri il foglio</strong>: si apre la scheda App.</span></li>" +
+          "<li><span>Tocca la cella con il link, tienila premuta e scegli <strong>Copia</strong>.</span></li>" +
+          "<li><span>Torna qui e tocca <strong>Incolla dagli appunti</strong>.</span></li>" +
+        "</ol>" + msg +
+        '<div class="cfg-actions">' +
+          '<a class="secondary cfg-btn" href="' + esc(CFG_SHEET_URL) + '" target="_blank" rel="noopener">Apri il foglio</a>' +
+          '<button class="primary cfg-btn" type="button" data-action="cfg-paste">Incolla dagli appunti</button>' +
+        "</div>" +
+        "<details><summary>Oppure incolla il link a mano</summary>" +
+          '<textarea id="cfgLink" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Incolla qui il link della scheda App"></textarea>' +
+          '<button class="secondary cfg-btn" type="button" data-action="cfg-use">Usa questo link</button>' +
+        "</details>" +
+        '<p class="cfg-note">Il link resta solo su questo telefono. Se lo apri da Chrome o lo condividi (Condividi → Palestra) funziona lo stesso.</p>' +
+      "</section>";
+    }
+
+    function showWelcome_(msg) {
+      cfgMsg = msg || "";
+      cfgPending = false;
+      view = "welcome";
+      errorText = "";
+      var banner = document.getElementById("setupBanner");
+      if (banner) banner.hidden = true;
+      viewNeedsPaint.welcome = true;
+      render();
+    }
+
+    function cfgApply_(token) {
+      var tok = parseConfigInput_(token);
+      if (!tok) {
+        showWelcome_("Questo non sembra il link di configurazione. Copia la cella A2 della scheda App del foglio e riprova.");
+        return;
+      }
+      try { localStorage.setItem(TOKEN_KEY, tok); } catch (err) {
+        showWelcome_("Non riesco a salvare la configurazione su questo telefono.");
+        return;
+      }
+      cfgMsg = "";
+      cfgPending = true;
+      var banner = document.getElementById("setupBanner");
+      if (banner) banner.hidden = true;
+      boot();
+    }
+
+    function cfgReadClipboard_() {
+      try {
+        if (window.PalestraNative && typeof window.PalestraNative.readClipboard === "function") {
+          return Promise.resolve(String(window.PalestraNative.readClipboard() || ""));
+        }
+      } catch (err) {}
+      if (navigator.clipboard && navigator.clipboard.readText) return navigator.clipboard.readText();
+      return Promise.reject(new Error("no-clipboard"));
+    }
+
+    function cfgPaste_() {
+      cfgReadClipboard_().then(function (text) {
+        if (String(text) === "@nomatch") {
+          showWelcome_("Negli appunti c’è qualcos’altro, non il link di configurazione. Copia la cella A2 della scheda App del foglio e riprova.");
+          return;
+        }
+        if (!String(text || "").trim()) {
+          showWelcome_("Gli appunti sono vuoti. Apri il foglio, copia il link della cella A2 e torna qui.");
+          return;
+        }
+        cfgApply_(text);
+      }).catch(function () {
+        showWelcome_("Non riesco a leggere gli appunti. Tocca «Oppure incolla il link a mano», tieni premuto nel campo e scegli Incolla.");
+        var d = document.querySelector(".welcome details");
+        if (d) d.open = true;
+      });
+    }
+
+    function cfgUse_() {
+      var el = document.getElementById("cfgLink");
+      var val = el ? el.value : "";
+      if (el) el.value = "";
+      if (!String(val || "").trim()) { showWelcome_("Il campo è vuoto: incolla il link della scheda App."); return; }
+      cfgApply_(val);
+    }
+
+    // Link aperto mentre l'app è già aperta (cambia solo il #): ricarica la configurazione senza ricaricare la pagina.
+    window.addEventListener("hashchange", function () {
+      var had = getToken();
+      captureToken();
+      var now = getToken();
+      if (now && now !== had) {
+        cfgPending = true;
+        var banner = document.getElementById("setupBanner");
+        if (banner) banner.hidden = true;
+        boot();
+      }
+    });
+
     function startApp() {
       if (!getToken() && !getTelegramInitData()) {
+        if (!isTelegramMiniAppHint()) { showWelcome_(""); return; }
         document.getElementById("setupBanner").hidden = false;
-        if (nativeRest()) {
-          var setupP = document.querySelector("#setupBanner p");
-          if (setupP) setupP.textContent = "Per configurare l’app, apri il link del foglio Google (tab App): tocca Condividi e scegli Palestra.";
-        }
         view = "error";
-        errorText = isTelegramMiniAppHint()
-          ? "Apri Palestra dal pulsante nel bot Coach Palestra su Telegram."
-          : nativeRest()
-          ? "Per configurare l’app, apri il link del foglio Google (tab App): tocca Condividi e scegli Palestra."
-          : "Per configurare l’app, apri dal telefono il link che trovi nel foglio Google, nella scheda App.";
+        errorText = "Apri Palestra dal pulsante nel bot Coach Palestra su Telegram.";
         render();
         return;
       }

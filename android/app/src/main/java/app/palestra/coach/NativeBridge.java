@@ -1,5 +1,7 @@
 package app.palestra.coach;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.webkit.JavascriptInterface;
 
@@ -8,7 +10,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 1;
+    static final int API_VERSION = 2;
     private final MainActivity activity;
     private final Context app;
 
@@ -46,6 +48,27 @@ final class NativeBridge {
 
     @JavascriptInterface
     public void setTheme(String bgHex, boolean dark) { activity.applyTheme(bgHex, dark); }
+
+    /**
+     * Legge gli appunti SOLO su tocco esplicito di "Incolla dagli appunti" (la PWA lo chiama dal click).
+     * Per privacy restituisce il testo solo se e' un link di configurazione o un codice; altro contenuto
+     * (password, messaggi...) non arriva mai alla pagina: in quel caso "@nomatch". Appunti vuoti: "".
+     */
+    @JavascriptInterface
+    public String readClipboard() {
+        try {
+            ClipboardManager cm = (ClipboardManager) app.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip()) return "";
+            ClipData d = cm.getPrimaryClip();
+            if (d == null || d.getItemCount() == 0) return "";
+            CharSequence t = d.getItemAt(0).coerceToText(app);
+            if (t == null || t.toString().trim().isEmpty()) return "";
+            String cfg = MainActivity.extractConfig(t);
+            return cfg != null ? cfg : "@nomatch";
+        } catch (Exception e) {
+            return "";
+        }
+    }
 
     private static String clean(String s) {
         if (s == null) return "";

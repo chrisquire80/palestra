@@ -15,9 +15,14 @@ che non tocca la musica (nessun audio silenzioso, nessuna Media Session).
   la durata del suono, poi `abandonAudioFocusRequest`: Spotify torna a volume pieno.
 - Lo stato (`SharedPreferences`) sopravvive alla morte del processo; la PWA lo riallinea quando torna in primo piano.
 
-## Configurazione del token
-Il token è per origine (localStorage della WebView): al primo avvio apri il link del foglio Google (tab App) e scegli **Condividi → Palestra**
-(oppure impostando Palestra come app predefinita per i link `chrisquire80.github.io/palestra`). Il token non viene mai registrato nei log.
+## Configurazione del token (dalla 1.0.1)
+Al primo avvio la PWA (v3.12.1+) mostra una schermata di benvenuto con tre passi: **Apri il foglio** (scheda App) → copia la cella con il
+link → **Incolla dagli appunti**. In alternativa c'è il campo «incolla il link a mano». Funzionano anche **Condividi → Palestra** e l'apertura
+del link `https://chrisquire80.github.io/palestra/#t=…` (se arriva mentre l'app è già aperta, la PWA ascolta `hashchange`).
+- `PalestraNative.readClipboard()` legge gli appunti **solo su tocco esplicito** e restituisce il testo solo se è un link di configurazione
+  o un codice; altro contenuto non arriva mai alla pagina (`@nomatch`). Il token non viene mai registrato nei log.
+- Android 12+ apre i link `https` non verificati nel browser: per un App Link verificato servirebbe `/.well-known/assetlinks.json` sulla
+  radice di `chrisquire80.github.io` (repo utente dedicato). Non è necessario con il flusso sopra.
 
 ## Build
 ```

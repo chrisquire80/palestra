@@ -31,6 +31,8 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 41;
     private static final int REQ_NOTIF = 42;
     private static final Pattern URL_IN_TEXT = Pattern.compile("https://chrisquire80\\.github\\.io/palestra[^\\s\"'<>]*");
+    private static final Pattern TOKEN_IN_URL = Pattern.compile("[#?&]t=[A-Za-z0-9_%.\\-]{16,512}");
+    private static final Pattern BARE_TOKEN = Pattern.compile("[A-Za-z0-9_\\-]{32,256}");
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -134,10 +136,8 @@ public class MainActivity extends Activity {
                 target = intent.getData().toString();
             } else if (Intent.ACTION_SEND.equals(action)) {
                 CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-                if (text != null) {
-                    Matcher m = URL_IN_TEXT.matcher(text);
-                    if (m.find()) target = m.group();
-                }
+                String cfg = extractConfig(text);
+                if (cfg != null) target = cfg.startsWith("http") ? cfg : BuildConfig.START_URL + "#t=" + cfg;
             }
         }
         if (target != null) {
@@ -145,6 +145,18 @@ public class MainActivity extends Activity {
         } else if (web.getUrl() == null) {
             web.loadUrl(BuildConfig.START_URL);
         }
+    }
+
+    /** Link di configurazione (con #t=...) o codice nudo dentro un testo condiviso/copiato; null se non c'e'. */
+    static String extractConfig(CharSequence text) {
+        if (text == null) return null;
+        Matcher m = URL_IN_TEXT.matcher(text);
+        while (m.find()) {
+            if (TOKEN_IN_URL.matcher(m.group()).find()) return m.group();
+        }
+        String t = text.toString().trim();
+        if (BARE_TOKEN.matcher(t).matches()) return t;
+        return null;
     }
 
     private static boolean isAppUrl(Uri u) {
