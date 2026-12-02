@@ -1772,7 +1772,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.11.1</span></h1>
+          <h1>Palestra <span class="ver">v3.11.2</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3096,7 +3096,7 @@
 
     // ---------- Recupero: suono, blocco schermo, notifiche (v3.10) ----------
     var SOUND_KEY = "palestra-rest-sound";
-    var restSound = { mode: "tapping", vol: 0.9, warn: false, lock: true };
+    var restSound = { mode: "tapping", vol: 0.9, warn: false, lock: false, notif: true };
     var restEndAt = 0;
     var restEndTimeout = null;
     var restLockEndTimer = null;
@@ -3116,12 +3116,15 @@
         var v = Number(raw.vol);
         if (isFinite(v)) restSound.vol = Math.min(1, Math.max(0.2, v));
         if (typeof raw.warn === "boolean") restSound.warn = raw.warn;
-        if (typeof raw.lock === "boolean") restSound.lock = raw.lock;
+        // v3.11.2: il controllo multimediale sul blocco schermo e` OFF di default (abbassa Spotify):
+        // un "lock" salvato da versioni precedenti (lv < 2) non viene piu` rispettato.
+        if (typeof raw.lock === "boolean" && Number(raw.lv) >= 2) restSound.lock = raw.lock;
+        if (typeof raw.notif === "boolean") restSound.notif = raw.notif;
       } catch (err) {}
     }
 
     function storeRestSound() {
-      try { localStorage.setItem(SOUND_KEY, JSON.stringify(restSound)); } catch (err) {}
+      try { localStorage.setItem(SOUND_KEY, JSON.stringify({ lv: 2, mode: restSound.mode, vol: restSound.vol, warn: restSound.warn, lock: restSound.lock, notif: restSound.notif })); } catch (err) {}
     }
 
     function inTelegramApp() {
@@ -3140,6 +3143,37 @@
 
     // --- Web Audio ---
     var audioCtx = null;
+    var audioReleaseTimer = null;
+    var audioPrimed = false;
+    var IS_IOS_AUDIO = /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+
+    // v3.11.2: la sessione audio non deve abbassare/mettere in pausa la musica (Spotify). 'ambient' = si mescola
+    // senza ducking; con il controllo multimediale sul blocco schermo (opzionale) serve 'playback'.
+    function setAudioSessionType(type) {
+      try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (err) {}
+    }
+    function audioSessionIdleType() { return IS_IOS_AUDIO ? "transient" : "ambient"; }
+    setAudioSessionType(audioSessionIdleType());
+
+    // Rilascia l'AudioContext dopo ogni suono: chiuso (ricreato al bisogno); su iOS solo sospeso, perche' non si puo' ricreare senza tocco.
+    function releaseAudio() {
+      if (audioReleaseTimer) { clearTimeout(audioReleaseTimer); audioReleaseTimer = null; }
+      var ctx = audioCtx;
+      if (!ctx) return;
+      try {
+        if (IS_IOS_AUDIO) { if (ctx.state === "running") ctx.suspend(); }
+        else { audioCtx = null; if (ctx.state !== "closed") ctx.close(); }
+      } catch (err) {}
+    }
+
+    function scheduleAudioRelease(ms) {
+      if (audioReleaseTimer) clearTimeout(audioReleaseTimer);
+      audioReleaseTimer = setTimeout(releaseAudio, Math.max(200, ms));
+    }
+
+    function restSoundMs(kind) {
+      return kind === "tapping" ? 3400 : (kind === "beep" ? 1200 : (kind === "pr" ? 900 : 400));
+    }
 
     function getAudioCtx() {
       if (audioCtx && audioCtx.state !== "closed") return audioCtx;
@@ -3162,12 +3196,18 @@
         src.connect(ctx.destination);
         src.start(0);
       } catch (err) {}
+      scheduleAudioRelease(700);
     }
 
     function installAudioUnlock() {
       ["pointerdown", "touchend", "click", "keydown"].forEach(function (name) {
         document.addEventListener(name, function () {
-          if (!audioCtx || audioCtx.state !== "running") unlockAudio();
+          if (IS_IOS_AUDIO) {
+            if (!audioCtx || audioCtx.state !== "running") unlockAudio();
+          } else if (!audioPrimed) {
+            audioPrimed = true;
+            unlockAudio();
+          }
         }, { capture: true, passive: true });
       });
     }
@@ -3408,7 +3448,10 @@
         var url = URL.createObjectURL(audioBufferToWavBlob(buf));
         var el = new Audio(url);
         el.volume = 1;
-        el.onended = function () { try { URL.revokeObjectURL(url); } catch (err) {} };
+        el.onended = function () {
+          try { URL.revokeObjectURL(url); } catch (err) {}
+          try { el.removeAttribute("src"); el.load(); } catch (err) {}
+        };
         var p = el.play();
         if (p && p.catch) p.catch(function () {});
       }).catch(function () {});
@@ -3419,13 +3462,16 @@
       var vol = restSound.vol;
       var ctx = getAudioCtx();
       if (!ctx) { playRestWavFallback(kind, vol, step); return Promise.resolve("fallback"); }
+      setAudioSessionType(audioSessionIdleType());
       function run() {
         try {
           var chain = createRestChain(ctx, vol);
           scheduleRestSound(ctx, chain, kind, ctx.currentTime + 0.03, step);
+          scheduleAudioRelease(restSoundMs(kind) + 700);
           return "webaudio";
         } catch (err) {
           playRestWavFallback(kind, vol, step);
+          scheduleAudioRelease(300);
           return "fallback";
         }
       }
@@ -3436,7 +3482,7 @@
           if (done) return;
           done = true;
           if (ctx.state === "running") resolve(run());
-          else { playRestWavFallback(kind, vol, step); resolve("fallback"); }
+          else { playRestWavFallback(kind, vol, step); scheduleAudioRelease(300); resolve("fallback"); }
         }
         try {
           var p = ctx.resume();
@@ -3485,6 +3531,10 @@
 
     function lockscreenWanted() {
       return !!restSound.lock && !inTelegramApp();
+    }
+
+    function notifWanted() {
+      return !!restSound.notif && !inTelegramApp();
     }
 
     function installMediaActions() {
@@ -3546,6 +3596,7 @@
     function restLockStart() {
       if (restLockEndTimer) { clearTimeout(restLockEndTimer); restLockEndTimer = null; }
       if (!lockscreenWanted()) return;
+      setAudioSessionType("playback");
       try {
         if (!keepEl) {
           keepEl = new Audio();
@@ -3561,25 +3612,44 @@
       restMediaUpdate(false);
     }
 
+    // Rilascio completo dell'audio focus: pausa + src rimosso + load(), Media Session azzerata (anche gli handler).
     function restLockEnd() {
       if (restLockEndTimer) { clearTimeout(restLockEndTimer); restLockEndTimer = null; }
-      try { if (keepEl) keepEl.pause(); } catch (err) {}
+      try {
+        if (keepEl) {
+          keepEl.pause();
+          keepEl.removeAttribute("src");
+          keepEl.load();
+        }
+      } catch (err) {}
+      keepEl = null;
+      if (keepUrl) { try { URL.revokeObjectURL(keepUrl); } catch (err) {} keepUrl = ""; }
       try {
         var ms = navigator.mediaSession;
-        if (ms) { ms.playbackState = "none"; ms.metadata = null; }
+        if (ms) {
+          ms.playbackState = "none";
+          ms.metadata = null;
+          if (installMediaActions.done && ms.setActionHandler) {
+            ["pause", "stop", "play", "seekforward", "nexttrack", "seekbackward", "previoustrack"].forEach(function (n) {
+              try { ms.setActionHandler(n, null); } catch (err) {}
+            });
+          }
+          installMediaActions.done = false;
+        }
       } catch (err) {}
+      setAudioSessionType(audioSessionIdleType());
     }
 
     function restNotifReady() {
-      return lockscreenWanted() && typeof Notification !== "undefined" && Notification.permission === "granted" &&
+      return notifWanted() && typeof Notification !== "undefined" && Notification.permission === "granted" &&
         typeof swReg !== "undefined" && swReg && typeof swReg.showNotification === "function";
     }
 
     function restNotifyStart() {
       if (!restNotifReady()) return;
       try {
-        swReg.showNotification("Recupero " + formatRest(restLeft), {
-          body: "Fine recupero alle " + hhmmOf(restEndAt),
+        swReg.showNotification("Recupero · fine alle " + hhmmOf(restEndAt), {
+          body: (restCtx && restCtx.ex ? restCtx.ex + (restCtx.set ? " · serie " + restCtx.set : "") : "Palestra") + " — suono a fine recupero",
           tag: "palestra-rest", icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", lang: "it",
           silent: true, renotify: false, requireInteraction: false, timestamp: Date.now(), data: { rest: true }
         });
@@ -3813,6 +3883,8 @@
       if (lockscreenWanted()) {
         if (restLockEndTimer) clearTimeout(restLockEndTimer);
         restLockEndTimer = setTimeout(restLockEnd, kind === "tapping" ? 4200 : 2600);
+      } else {
+        restLockEnd();
       }
       paintTimer();
     }
@@ -8189,9 +8261,10 @@ function gmLiteFromRecent(recent) {
         lockHtml = '<p class="muted rest-note">In Telegram il timer sul blocco schermo non è disponibile: restano suono e vibrazione. Per il blocco schermo apri Palestra come app installata sul telefono.</p>';
       } else {
         var permLabel = perm === "granted" ? "concesse" : perm === "denied" ? "bloccate dal telefono" : perm === "unsupported" ? "non supportate" : "non ancora chieste";
-        lockHtml = toggleRow("rest-lock-toggle", "Timer sul blocco schermo", "Mostra «Recupero 1:39» come controllo multimediale e avvisa a fine recupero. Mentre corre il timer può mettere in pausa la musica del telefono.", restSound.lock, false) +
+        lockHtml = toggleRow("rest-notif-toggle", "Notifica di recupero", "Mostra «Recupero · fine alle 22:07» nelle notifiche (anche a schermo bloccato) e avvisa quando finisce. Non tocca la musica del telefono.", restSound.notif, false) +
           '<p class="muted rest-note">Notifiche di fine recupero: ' + esc(permLabel) + ".</p>" +
-          (perm === "default" ? '<div class="remind-notify"><button class="secondary" type="button" data-action="notify-ask">Consenti notifiche</button></div>' : "");
+          (perm === "default" ? '<div class="remind-notify"><button class="secondary" type="button" data-action="notify-ask">Consenti notifiche</button></div>' : "") +
+          toggleRow("rest-lock-toggle", "Timer sul blocco schermo (può abbassare la musica)", "Aggiunge un controllo multimediale con il conto alla rovescia sul blocco schermo. Per farlo Android tratta Palestra come un lettore audio: mentre corre il timer può abbassare o fermare Spotify. Lascialo spento se ascolti musica in palestra.", restSound.lock, false);
       }
       return '<article class="card rest-card"><h3>Timer recupero</h3>' +
         '<p class="muted">Suono quando finisce il recupero.</p>' +
@@ -9123,7 +9196,16 @@ function gmLiteFromRecent(recent) {
       if (action === "rest-lock-toggle") {
         restSound.lock = !restSound.lock;
         storeRestSound();
-        if (!restSound.lock) { restLockEnd(); restNotifyClose(); }
+        if (!restSound.lock) restLockEnd();
+        else if (restRunning) restLockStart();
+        render(true);
+        return;
+      }
+      if (action === "rest-notif-toggle") {
+        restSound.notif = !restSound.notif;
+        storeRestSound();
+        if (!restSound.notif) { restNotifyClose(); restSwCancel(); }
+        else if (restRunning) { restNotifyStart(); restSwSchedule(); }
         render(true);
         return;
       }
@@ -9652,7 +9734,9 @@ function gmLiteFromRecent(recent) {
           restSound: restSound,
           paintRestSoundCard: paintRestSoundCard,
           getAudioCtx: getAudioCtx,
-          keepState: function () { return keepEl ? { paused: keepEl.paused, loop: keepEl.loop } : null; }
+          keepState: function () { return keepEl ? { paused: keepEl.paused, loop: keepEl.loop, hasSrc: keepEl.hasAttribute("src") } : null; },
+          audioState: function () { return { ctx: audioCtx ? audioCtx.state : "none", timer: !!audioReleaseTimer }; },
+          releaseAudio: releaseAudio
         };
       }
     } catch (err) {}
