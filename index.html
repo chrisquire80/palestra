@@ -615,6 +615,7 @@
     .timer-ring .timer-prog { fill: none; stroke: var(--chalk); stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 200ms linear; }
     .timer.is-done { border-color: var(--chalk); background: var(--done-bg); }
     .timer.is-done .timer-prog { stroke: var(--chalk); }
+    .timer.is-done [data-action="rest-minus"], .timer.is-done [data-action="rest-plus"] { display: none; }
     .timer .time {
       font-size: var(--fs-2xl);
       font-weight: 750;
@@ -623,7 +624,9 @@
       min-width: 4.2rem;
     }
     .timer .timer-actions { margin-left: auto; display: flex; gap: 6px; }
-    .timer .timer-actions button { min-width: 48px; min-height: 44px; }
+    .timer .timer-actions { gap: 4px; min-width: 0; }
+    .timer .timer-actions button { min-width: 44px; min-height: 44px; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+    .timer { gap: 10px; }
     /* ---- Gamification (v3.11) ---- */
     .gm-card { display: block; width: 100%; text-align: left; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-soft); color: var(--ink); }
     .gm-top { display: flex; align-items: baseline; gap: 8px; }
@@ -1769,7 +1772,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.11.0</span></h1>
+          <h1>Palestra <span class="ver">v3.11.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -1812,7 +1815,7 @@
         <circle class="timer-prog" id="timerRing" cx="29" cy="29" r="26"></circle>
       </svg>
       <div>
-        <p class="eyebrow">Recupero</p>
+        <p class="eyebrow" id="timerEyebrow">Recupero</p>
         <div class="time" id="timerValue">1:30</div>
       </div>
       <div class="timer-actions">
@@ -3098,6 +3101,12 @@
     var restEndTimeout = null;
     var restLockEndTimer = null;
     var restWarned = {};
+    // v3.11.1: lo stato del recupero vive anche in localStorage (endAt assoluto) e si riallinea al rientro.
+    var REST_STATE_KEY = "palestra-rest-state";
+    var REST_LATE_SOUND_MS = 120000;
+    var REST_DONE_TTL_MS = 15 * 60000;
+    var restCtx = { ex: "", set: 0 };
+    var restDoneAt = 0;
 
     function loadRestSound() {
       try {
@@ -3483,9 +3492,10 @@
       if (!ms || !ms.setActionHandler || installMediaActions.done) return;
       installMediaActions.done = true;
       function set(name, fn) { try { ms.setActionHandler(name, fn); } catch (err) {} }
-      set("pause", function () { cancelRest(); });
+      // "pause" arriva anche dal sistema (focus audio perso, rientro nell'app): non deve azzerare il recupero.
+      set("pause", function () { reassertRestLock(); });
       set("stop", function () { cancelRest(); });
-      set("play", function () { try { if (keepEl && restRunning) keepEl.play(); } catch (err) {} });
+      set("play", function () { reassertRestLock(); });
       set("seekforward", function () { adjustRunningRest(REST_STEP); });
       set("nexttrack", function () { adjustRunningRest(REST_STEP); });
       set("seekbackward", function () { adjustRunningRest(-REST_STEP); });
@@ -3501,7 +3511,7 @@
           ms.metadata = new MediaMetadata({
             title: done ? "Recupero finito — vai!" : "Recupero " + formatRest(restLeft),
             artist: "Palestra",
-            album: done ? "Prossima serie" : "Fine recupero alle " + hhmmOf(restEndAt),
+            album: done ? "Prossima serie" : restCtxLabel() + "Fine recupero alle " + hhmmOf(restEndAt),
             artwork: [
               { src: "./icons/icon-192.png", sizes: "192x192", type: "image/png" },
               { src: "./icons/icon-512.png", sizes: "512x512", type: "image/png" }
@@ -3517,6 +3527,20 @@
           });
         }
       } catch (err) {}
+    }
+
+    function restCtxLabel() {
+      if (!restCtx || !restCtx.ex) return "";
+      return restCtx.ex + (restCtx.set ? " · serie " + restCtx.set : "") + " · ";
+    }
+
+    function reassertRestLock() {
+      if (!restRunning || !lockscreenWanted()) return;
+      try {
+        if (keepEl && keepEl.paused) { var p = keepEl.play(); if (p && p.catch) p.catch(function () {}); }
+      } catch (err) {}
+      installMediaActions();
+      restMediaUpdate(false);
     }
 
     function restLockStart() {
@@ -3562,6 +3586,23 @@
       } catch (err) {}
     }
 
+    function restSwPost(msg) {
+      try {
+        var c = navigator.serviceWorker && navigator.serviceWorker.controller;
+        if (c) c.postMessage(msg);
+      } catch (err) {}
+    }
+
+    // Rete di sicurezza: se la pagina viene chiusa dal sistema, il service worker (se ancora vivo) manda la notifica di fine.
+    function restSwSchedule() {
+      if (!restRunning || !restNotifReady()) return;
+      restSwPost({ type: "REST_SCHEDULE", endAt: restEndAt });
+    }
+
+    function restSwCancel() {
+      restSwPost({ type: "REST_CANCEL" });
+    }
+
     function restNotifyClose() {
       try {
         if (typeof swReg !== "undefined" && swReg && swReg.getNotifications) {
@@ -3585,6 +3626,90 @@
       } catch (err) {}
     }
 
+    function persistRest() {
+      try {
+        if (restRunning) {
+          localStorage.setItem(REST_STATE_KEY, JSON.stringify({
+            v: 1, state: "running", endAt: restEndAt, total: restTotal, ex: restCtx.ex || "", set: restCtx.set || 0, savedAt: Date.now()
+          }));
+        } else if (restJustFinished) {
+          localStorage.setItem(REST_STATE_KEY, JSON.stringify({
+            v: 1, state: "done", doneAt: restDoneAt || Date.now(), total: restTotal, ex: restCtx.ex || "", set: restCtx.set || 0, savedAt: Date.now()
+          }));
+        } else {
+          localStorage.removeItem(REST_STATE_KEY);
+        }
+      } catch (err) {}
+    }
+
+    function readRestState() {
+      try {
+        var st = JSON.parse(localStorage.getItem(REST_STATE_KEY) || "null");
+        if (!st || typeof st !== "object") return null;
+        if (st.state === "running" && Number.isFinite(Number(st.endAt)) && Number(st.endAt) > 0) {
+          return { state: "running", endAt: Number(st.endAt), total: Math.max(1, Number(st.total) || restDefault), ex: String(st.ex || ""), set: Number(st.set) || 0 };
+        }
+        if (st.state === "done" && Number.isFinite(Number(st.doneAt))) {
+          return { state: "done", doneAt: Number(st.doneAt), total: Math.max(1, Number(st.total) || restDefault), ex: String(st.ex || ""), set: Number(st.set) || 0 };
+        }
+      } catch (err) {}
+      return null;
+    }
+
+    function armRestTimers() {
+      if (restTimer) clearInterval(restTimer);
+      restTimer = setInterval(restTick, 250);
+      scheduleRestEnd();
+    }
+
+    // Riallinea il timer con lo stato salvato: chiamata all'avvio, al rientro (visibilitychange/pageshow/focus) e da altre schede.
+    function restoreRest(source) {
+      var st = readRestState();
+      var now = Date.now();
+      if (!st) {
+        if (source === "storage" && (restRunning || restJustFinished)) {
+          stopRest(); restJustFinished = false; restLeft = 0;
+          restLockEnd(); restNotifyClose(); paintTimer();
+        }
+        return;
+      }
+      if (st.state === "done") {
+        if (now - st.doneAt > REST_DONE_TTL_MS) {
+          try { localStorage.removeItem(REST_STATE_KEY); } catch (err) {}
+          if (restJustFinished && !restRunning) { restJustFinished = false; restLeft = 0; paintTimer(); }
+          return;
+        }
+        if (!restRunning && !restJustFinished) {
+          restCtx = { ex: st.ex, set: st.set };
+          restTotal = st.total; restLeft = 0; restDoneAt = st.doneAt; restJustFinished = true;
+          restNotifyClose();
+          paintTimer();
+        }
+        return;
+      }
+      // running
+      if (restRunning && restEndAt === st.endAt) {
+        if (!restTimer) armRestTimers();
+        restTick();
+        if (restRunning) { reassertRestLock(); paintTimer(); }
+        return;
+      }
+      stopRest();
+      restCtx = { ex: st.ex, set: st.set };
+      restTotal = Math.max(st.total, 1);
+      restEndAt = st.endAt;
+      restJustFinished = false;
+      restWarned = {};
+      restRunning = true;
+      restLeft = Math.max(0, Math.ceil((st.endAt - now) / 1000));
+      if (st.endAt <= now) { finishRest(); return; }
+      paintTimer();
+      restLockStart();
+      restNotifyStart();
+      restSwSchedule();
+      armRestTimers();
+    }
+
     // --- Timer (basato su timestamp: regge anche se i timer JS vengono rallentati) ---
     function stopRest() {
       restRunning = false;
@@ -3598,6 +3723,8 @@
       restLeft = 0;
       restLockEnd();
       restNotifyClose();
+      restSwCancel();
+      persistRest();
       paintTimer();
     }
 
@@ -3607,19 +3734,21 @@
       restEndTimeout = setTimeout(restTick, Math.max(0, restEndAt - Date.now()) + 20);
     }
 
-    function startRest() {
+    function startRest(ctx) {
       stopRest();
+      restCtx = { ex: (ctx && ctx.ex) ? String(ctx.ex) : "", set: (ctx && Number(ctx.set)) || 0 };
       restLeft = restDefault;
       restTotal = restDefault;
       restEndAt = Date.now() + restDefault * 1000;
       restRunning = true;
       restJustFinished = false;
       restWarned = {};
+      persistRest();
       paintTimer();
       restLockStart();
       restNotifyStart();
-      restTimer = setInterval(restTick, 250);
-      scheduleRestEnd();
+      armRestTimers();
+      restSwSchedule();
     }
 
     function adjustRunningRest(delta) {
@@ -3629,10 +3758,12 @@
       restLeft = Math.max(1, Math.ceil((restEndAt - now) / 1000));
       restTotal = Math.max(restTotal, restLeft);
       restWarned = {};
+      persistRest();
       scheduleRestEnd();
       paintTimer();
       restMediaUpdate(false);
       restNotifyStart();
+      restSwSchedule();
     }
 
     function restTick() {
@@ -3656,9 +3787,20 @@
     }
 
     function finishRest() {
+      var late = restEndAt ? Date.now() - restEndAt : 0;
       stopRest();
       restLeft = 0;
       restJustFinished = true;
+      restDoneAt = restEndAt && late > 0 ? restEndAt : Date.now();
+      persistRest();
+      if (late > REST_LATE_SOUND_MS) {
+        // Scaduto da molto mentre l'app era via: nessun suono/vibrazione in ritardo, solo "Recupero finito".
+        restSwCancel();
+        restLockEnd();
+        restNotifyClose();
+        paintTimer();
+        return;
+      }
       var kind = restSound.mode;
       if (!prefersReducedMotion()) {
         try { if (navigator.vibrate) navigator.vibrate(restVibratePattern(kind)); } catch (err) {}
@@ -3667,6 +3809,7 @@
       if (kind !== "off") playRestSound(kind);
       restMediaUpdate(true);
       restNotifyDone();
+      restSwCancel();
       if (lockscreenWanted()) {
         if (restLockEndTimer) clearTimeout(restLockEndTimer);
         restLockEndTimer = setTimeout(restLockEnd, kind === "tapping" ? 4200 : 2600);
@@ -4250,6 +4393,8 @@ function gmLiteFromRecent(recent) {
       }
       bar.hidden = false;
       bar.className = "timer" + (restJustFinished ? " is-done" : "");
+      var eyebrowEl = document.getElementById("timerEyebrow");
+      if (eyebrowEl) eyebrowEl.textContent = restJustFinished ? "Recupero finito" : "Recupero";
       var valueEl = document.getElementById("timerValue");
       if (valueEl) valueEl.textContent = restJustFinished ? "Fatto" : formatRest(restLeft);
       var def = document.getElementById("timerDefault");
@@ -8910,7 +9055,7 @@ function gmLiteFromRecent(recent) {
           var doneEx = ensureDraft(selected)[Number(button.dataset.ex)];
           var liveItems = [];
           try { if (doneEx && doneEx.kind !== "cardio") liveItems = gmCheckLive(doneEx.name, doneSet.kg, doneSet.reps); } catch (errGm) {}
-          startRest();
+          startRest({ ex: doneEx && doneEx.name, set: Number(button.dataset.set) + 1 });
           gmCelebrateSet(doneEx && doneEx.name, liveItems);
         } else haptic(10);
         persistDrafts();
@@ -9343,9 +9488,24 @@ function gmLiteFromRecent(recent) {
     loadGmCfg();
     installAudioUnlock();
     document.addEventListener("visibilitychange", function () {
-      if (restRunning) restTick();
-      if (document.visibilityState === "visible" && restJustFinished) restNotifyClose();
+      if (document.visibilityState === "visible") {
+        restoreRest("visible");
+        if (restJustFinished) restNotifyClose();
+      } else if (restRunning) {
+        restSwSchedule();
+      }
     });
+    window.addEventListener("pageshow", function () { restoreRest("pageshow"); });
+    window.addEventListener("focus", function () { restoreRest("focus"); });
+    document.addEventListener("resume", function () { restoreRest("resume"); });
+    window.addEventListener("storage", function (event) {
+      if (event.key === REST_STATE_KEY) restoreRest("storage");
+    });
+    // Autoplay: dopo un ricaricamento il Media Session audio riparte al primo tocco.
+    document.addEventListener("pointerdown", function () {
+      if (restRunning && keepEl && keepEl.paused) reassertRestLock();
+    }, { capture: true, passive: true });
+    restoreRest("init");
     storeQueue(loadQueue());
     startReminderClock();
     applyTheme(loadThemePref());
@@ -9374,6 +9534,7 @@ function gmLiteFromRecent(recent) {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
         swReg = reg;
+        if (restRunning) { restNotifyStart(); restSwSchedule(); }
         syncUpdateBanner(reg);
         reg.update();
         if (reg.installing) applyIncomingWorker(reg, reg.installing);
@@ -9482,6 +9643,8 @@ function gmLiteFromRecent(recent) {
           playRestSound: playRestSound,
           testRestSound: testRestSound,
           startRest: startRest,
+          restoreRest: restoreRest,
+          restCtx: function () { return restCtx; },
           adjustRunningRest: adjustRunningRest,
           cancelRest: cancelRest,
           restState: function () { return { left: restLeft, total: restTotal, running: restRunning, done: restJustFinished, endAt: restEndAt }; },

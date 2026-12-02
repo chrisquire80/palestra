@@ -1,6 +1,6 @@
-/* Palestra service worker v3.11.0 */
-const APP_VERSION = 'v3.11.0';
-const CACHE = 'palestra-shell-v3.11.0';
+/* Palestra service worker v3.11.1 */
+const APP_VERSION = 'v3.11.1';
+const CACHE = 'palestra-shell-v3.11.1';
 const SHELL = [
   './',
   './index.html',
@@ -26,9 +26,62 @@ self.addEventListener('install', function (event) {
   );
 });
 
+// Rete di sicurezza del timer recupero (v3.11.1): se la pagina viene chiusa dal sistema prima della fine,
+// il service worker (finche' resta vivo) manda la notifica "Recupero finito". Parte 2,5 s dopo la fine
+// cosi' la pagina, se e' viva, notifica per prima; non fa nulla se la pagina e' visibile o ha gia' notificato.
+var restJob = null;
+
+function restJobClear() {
+  if (!restJob) return;
+  clearTimeout(restJob.timer);
+  try { restJob.resolve(); } catch (err) {}
+  restJob = null;
+}
+
+function restJobFire(job) {
+  if (restJob !== job) return Promise.resolve();
+  restJob = null;
+  return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    var i;
+    for (i = 0; i < list.length; i++) {
+      if (list[i].visibilityState === 'visible') return null;
+    }
+    return self.registration.getNotifications({ tag: 'palestra-rest' }).then(function (ns) {
+      var j;
+      for (j = 0; j < ns.length; j++) {
+        if (ns[j].data && ns[j].data.done) return null;
+      }
+      return self.registration.showNotification('Recupero finito \u2014 vai!', {
+        body: 'Tocca per tornare alla scheda.',
+        tag: 'palestra-rest', icon: './icons/icon-192.png', badge: './icons/icon-192.png', lang: 'it',
+        vibrate: [40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 60, 420],
+        renotify: true, requireInteraction: true, silent: false,
+        timestamp: Date.now(), data: { rest: true, done: true }
+      });
+    });
+  }).catch(function () {});
+}
+
 self.addEventListener('message', function (event) {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  var data = event.data || {};
+  if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+  if (data.type === 'REST_CANCEL') {
+    restJobClear();
+    return;
+  }
+  if (data.type === 'REST_SCHEDULE') {
+    var delay = Number(data.endAt) - Date.now() + 2500;
+    restJobClear();
+    if (!isFinite(delay) || delay > 285000 || delay < -60000) return;
+    var job = { timer: 0, resolve: function () {} };
+    restJob = job;
+    event.waitUntil(new Promise(function (resolve) {
+      job.resolve = resolve;
+      job.timer = setTimeout(function () { restJobFire(job).then(resolve, resolve); }, Math.max(0, delay));
+    }));
   }
 });
 
