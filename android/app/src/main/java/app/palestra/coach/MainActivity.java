@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -42,6 +43,14 @@ public class MainActivity extends Activity {
         applyTheme(prefs.getString("bg", "#0e0f0c"), prefs.getBoolean("dark", true));
         RestNotifier.ensureChannels(this);
 
+        createWebView();
+
+        ensureNotificationPermission();
+        if (savedInstanceState != null) web.restoreState(savedInstanceState);
+        else loadFromIntent(getIntent());
+    }
+
+    private void createWebView() {
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true); // solo build debug (test su emulatore)
         web = new WebView(this);
         web.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -60,6 +69,24 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new NativeBridge(this), "PalestraNative");
         web.setWebViewClient(new WebViewClient() {
+            /** Se il processo di rendering muore (poca memoria) l'app non deve chiudersi: ricrea la WebView. */
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (web != null) {
+                            ViewGroup parent = (ViewGroup) web.getParent();
+                            if (parent != null) parent.removeView(web);
+                            web.destroy();
+                            web = null;
+                        }
+                        createWebView();
+                        web.loadUrl(BuildConfig.START_URL);
+                    }
+                });
+                return true;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri u = request.getUrl();
@@ -83,9 +110,6 @@ public class MainActivity extends Activity {
             }
         });
 
-        ensureNotificationPermission();
-        if (savedInstanceState != null) web.restoreState(savedInstanceState);
-        else loadFromIntent(getIntent());
     }
 
     @Override
@@ -182,6 +206,7 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (web == null) { moveTaskToBack(true); return; }
         web.evaluateJavascript("(function(){try{return !!(window.palestraBack&&window.palestraBack())}catch(e){return false}})()",
                 new ValueCallback<String>() {
                     @Override public void onReceiveValue(String v) {

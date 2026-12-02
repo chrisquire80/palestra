@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Solo build debug: permette di provare il lato nativo da adb senza WebView. NON presente nell'APK release. -->
+        <receiver android:name=".DebugReceiver" android:exported="true" />
+    </application>
+</manifest>
