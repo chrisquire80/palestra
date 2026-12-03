@@ -32,6 +32,18 @@ del link `https://chrisquire80.github.io/palestra/#t=…` (se arriva mentre l'ap
 - Android 12+ apre i link `https` non verificati nel browser: per un App Link verificato servirebbe `/.well-known/assetlinks.json` sulla
   radice di `chrisquire80.github.io` (repo utente dedicato). Non è necessario con il flusso sopra.
 
+## Widget, serie dal blocco schermo, recupero veloce, promemoria, Health Connect (1.0.3)
+
+Il ponte è `version()` 3. Senza questi metodi (app più vecchia) la PWA non li chiama.
+
+- **Widget** «Palestra»: scheda di oggi o recupero (giorni dall’ultima sessione, oppure il conto alla rovescia se il timer è acceso), streak settimanale e livello (nome e XP, calcolati dal Log nella PWA). Si aggiorna quando apri l’app. Tieni premuta la Home → Widget → Palestra.
+- **Serie fatta** sul conto alla rovescia, solo dopo «Fatto» in scheda. Invia `saveSession` allo stesso deployment GAS (token, `requestId`). Un secondo tocco, o un tocco mentre la richiesta è in corso, non parte. Se la rete fallisce si riprova con lo stesso `requestId`. I tasti −15s / +15s / Ferma e il cronometro di sistema restano. `dryRun` c’è nel costruttore del corpo ma il tasto non lo manda.
+- **Recupero veloce**: riquadro impostazioni rapide «Recupero» e scorciatoia sull’icona «Avvia recupero». Usano la durata e il suono scelti in app. Se un recupero è già in corso non lo azzerano.
+- **Promemoria**: gli orari di Allenamento e Pesata già presenti in Impostazioni diventano allarmi `AlarmManager` (anche a app chiusa, e dopo un riavvio). Il banner «riposo troppo lungo» resta in app, non ha un orario. Su Samsung/Xiaomi il risparmio batteria può ritardarli: in Impostazioni c’è «Batteria».
+- **Health Connect**: passi di oggi, ultimo peso, frequenza cardiaca più recente; la sessione completata è un allenamento di forza (stesso id per data e scheda, così una seconda scrittura non crea un doppione). Se Health Connect non c’è, la scheda dice solo che non è disponibile.
+
+Il token del foglio resta nelle preferenze private dell’app solo finché una serie è armata o in invio, e non viene scritto nei log.
+
 ## Build
 ```
 export JAVA_HOME=<JDK 17> ANDROID_HOME=<SDK con platform 34 + build-tools 34.0.0>

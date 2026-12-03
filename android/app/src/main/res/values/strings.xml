@@ -5,4 +5,10 @@
     <string name="ch_count_desc">Conto alla rovescia del recupero, visibile anche a schermo bloccato. Nessun suono.</string>
     <string name="ch_done_name">Fine recupero</string>
     <string name="ch_done_desc">Avviso con vibrazione e suono quando il recupero finisce.</string>
+    <string name="widget_desc">Scheda di oggi o recupero, streak della settimana e livello.</string>
+    <string name="tile_label">Recupero</string>
+    <string name="shortcut_rest_short">Avvia recupero</string>
+    <string name="shortcut_rest_long">Avvia il timer di recupero</string>
+    <string name="set_done">Serie fatta</string>
+    <string name="set_logged">Serie registrata</string>
 </resources>

@@ -13,6 +13,14 @@ import android.net.Uri;
 import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
+
+import androidx.activity.result.contract.ActivityResultContract;
+import androidx.health.connect.client.PermissionController;
+
+import org.json.JSONObject;
+
+import java.lang.ref.WeakReference;
+import java.util.Set;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.RenderProcessGoneDetail;
@@ -31,8 +39,11 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
     private static final String HOST = "chrisquire80.github.io";
     private static final String PATH = "/palestra";
+    static final String ACTION_START_REST = "app.palestra.coach.START_REST";
     private static final int REQ_FILE = 41;
     private static final int REQ_NOTIF = 42;
+    private static final int REQ_HEALTH = 43;
+    private static WeakReference<MainActivity> live;
     private static final Pattern URL_IN_TEXT = Pattern.compile("https://chrisquire80\\.github\\.io/palestra[^\\s\"'<>]*");
     private static final Pattern TOKEN_IN_URL = Pattern.compile("[#?&]t=[A-Za-z0-9_%.\\-]{16,512}");
     private static final Pattern BARE_TOKEN = Pattern.compile("[A-Za-z0-9_\\-]{32,256}");
@@ -40,19 +51,23 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private SharedPreferences prefs;
+    private ActivityResultContract<Set<String>, Set<String>> healthContract;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        live = new WeakReference<>(this);
         prefs = getSharedPreferences("ui", MODE_PRIVATE);
         applyTheme(prefs.getString("bg", "#0e0f0c"), prefs.getBoolean("dark", true));
         RestNotifier.ensureChannels(this);
+        ReminderScheduler.reschedule(this);
 
         createWebView();
 
         ensureNotificationPermission();
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else loadFromIntent(getIntent());
+        handleStartRest(getIntent());
     }
 
     private void createWebView() {
@@ -128,6 +143,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         loadFromIntent(intent);
+        handleStartRest(intent);
     }
 
     /** VIEW (link dal foglio, con #t=...) o SEND (Condividi) -> carica nella WebView; altrimenti la home della PWA. */
@@ -198,7 +214,77 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
-        if (req == REQ_NOTIF) notifyPwaChanged();
+        if (req == REQ_NOTIF) {
+            notifyPwaChanged();
+            if (notifGranted() && prefs.getBoolean("startRestPending", false)) {
+                prefs.edit().remove("startRestPending").apply();
+                RestPrefs.startDefault(this);
+            }
+        }
+    }
+
+    /** Chiamabile anche senza Activity in primo piano: valuta JS se la WebView e' ancora viva. */
+    static void notifyJs(final String fn, final String raw) {
+        final MainActivity a = live == null ? null : live.get();
+        if (a == null || fn == null) return;
+        a.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (a.web == null) return;
+                String call = raw == null
+                        ? "try{window." + fn + "&&window." + fn + "()}catch(e){}"
+                        : "try{window." + fn + "&&window." + fn + "(" + JSONObject.quote(raw) + ")}catch(e){}";
+                a.web.evaluateJavascript(call, null);
+            }
+        });
+    }
+
+    private void handleStartRest(Intent intent) {
+        if (intent == null || !ACTION_START_REST.equals(intent.getAction())) return;
+        if (notifGranted()) {
+            RestPrefs.startDefault(this);
+            return;
+        }
+        prefs.edit().putBoolean("startRestPending", true).apply();
+        if (notifCanAsk()) ensureNotificationPermission();
+        else fixNotifications();
+    }
+
+    void requestHealthPermissions() {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    if (!HealthBridge.available(MainActivity.this)) return;
+                    if (healthContract == null) healthContract = PermissionController.createRequestPermissionResultContract();
+                    startActivityForResult(healthContract.createIntent(MainActivity.this, HealthBridge.permissions()), REQ_HEALTH);
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    void openBatterySettings() {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+                try { startActivity(i); } catch (ActivityNotFoundException ignored) {}
+            }
+        });
+    }
+
+    void openExactAlarmSettings() {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                Intent i;
+                if (Build.VERSION.SDK_INT >= 31) {
+                    i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                    i.setData(Uri.parse("package:" + getPackageName()));
+                } else {
+                    i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+                }
+                try { startActivity(i); } catch (ActivityNotFoundException e) {
+                    try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (ActivityNotFoundException ignored) {}
+                }
+            }
+        });
     }
 
     private void notifyPwaChanged() {
@@ -286,6 +372,13 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
+        if (req == REQ_HEALTH) {
+            try {
+                if (healthContract != null) HealthBridge.remember(this, healthContract.parseResult(res, data));
+            } catch (Exception ignored) {}
+            notifyJs("palestraHealthStatus", null);
+            return;
+        }
         if (req == REQ_FILE) {
             if (fileCallback != null) {
                 Uri[] r = res == RESULT_OK ? WebChromeClient.FileChooserParams.parseResult(res, data) : null;
@@ -315,6 +408,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        live = new WeakReference<>(this);
         if (web != null) {
             web.onResume();
             // al rientro la PWA riallinea il recupero con lo stato nativo (azioni della notifica)
@@ -330,6 +424,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (live != null && live.get() == this) live = null;
         if (web != null) {
             ((ViewGroup) web.getParent()).removeView(web);
             web.destroy();
