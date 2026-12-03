@@ -15,11 +15,13 @@ import android.os.Build;
 import android.os.Bundle;
 
 import androidx.activity.result.contract.ActivityResultContract;
+import androidx.health.connect.client.HealthConnectClient;
 import androidx.health.connect.client.PermissionController;
 
 import org.json.JSONObject;
 
 import java.lang.ref.WeakReference;
+import java.util.HashSet;
 import java.util.Set;
 import android.view.View;
 import android.view.ViewGroup;
@@ -52,6 +54,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private SharedPreferences prefs;
     private ActivityResultContract<Set<String>, Set<String>> healthContract;
+    private long healthAskedAt;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -214,6 +217,32 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
+        if (req == REQ_HEALTH) {
+            Set<String> granted = new HashSet<>();
+            boolean rationale = false;
+            if (perms != null && res != null) {
+                for (int i = 0; i < perms.length && i < res.length; i++) {
+                    if (res[i] == PackageManager.PERMISSION_GRANTED) granted.add(perms[i]);
+                    else if (shouldShowRequestPermissionRationale(perms[i])) rationale = true;
+                }
+            }
+            boolean askedBefore = prefs.getBoolean("healthAsked", false);
+            prefs.edit().putBoolean("healthAsked", true).apply();
+            HealthBridge.remember(this, granted);
+            if (!granted.isEmpty()) {
+                HealthBridge.setNotice(this, "");
+            } else if (HealthPermRoute.screenNeverShown(System.currentTimeMillis() - healthAskedAt, rationale)
+                    || (!rationale && askedBefore)) {
+                HealthBridge.setNotice(this, "Non riesco a mostrare i permessi. Li puoi concedere in Health Connect.");
+                notifyJs("palestraHealthStatus", null);
+                openHealthSettings();
+                return;
+            } else {
+                HealthBridge.setNotice(this, "Permessi non concessi. Tocca di nuovo «Collega Health Connect» per riprovare.");
+            }
+            notifyJs("palestraHealthStatus", null);
+            return;
+        }
         if (req == REQ_NOTIF) {
             notifyPwaChanged();
             if (notifGranted() && prefs.getBoolean("startRestPending", false)) {
@@ -252,13 +281,64 @@ public class MainActivity extends Activity {
     void requestHealthPermissions() {
         runOnUiThread(new Runnable() {
             @Override public void run() {
+                if (!HealthBridge.available(MainActivity.this)) {
+                    HealthBridge.setNotice(MainActivity.this, "Health Connect non è disponibile su questo telefono.");
+                    notifyJs("palestraHealthStatus", null);
+                    return;
+                }
+                boolean appResolves = false;
+                Intent appIntent = null;
                 try {
-                    if (!HealthBridge.available(MainActivity.this)) return;
                     if (healthContract == null) healthContract = PermissionController.createRequestPermissionResultContract();
-                    startActivityForResult(healthContract.createIntent(MainActivity.this, HealthBridge.permissions()), REQ_HEALTH);
-                } catch (Exception ignored) {}
+                    appIntent = healthContract.createIntent(MainActivity.this, HealthBridge.permissions());
+                    appResolves = appIntent.resolveActivity(getPackageManager()) != null;
+                } catch (Exception ignored) {
+                    appResolves = false;
+                }
+                int route = HealthPermRoute.choose(Build.VERSION.SDK_INT, appResolves);
+                if (route == HealthPermRoute.PLATFORM) {
+                    healthAskedAt = System.currentTimeMillis();
+                    try {
+                        requestPermissions(HealthBridge.permissionArray(), REQ_HEALTH);
+                    } catch (Exception e) {
+                        explainAndOpenHealthSettings();
+                    }
+                    return;
+                }
+                if (route == HealthPermRoute.APP && appIntent != null
+                        && !HealthPermRoute.UNSTARTABLE_ACTION.equals(appIntent.getAction())) {
+                    try {
+                        startActivityForResult(appIntent, REQ_HEALTH);
+                        return;
+                    } catch (ActivityNotFoundException ignored) {
+                        // sotto, impostazioni
+                    }
+                }
+                explainAndOpenHealthSettings();
             }
         });
+    }
+
+    /** La schermata permessi non parte: lo diciamo nella scheda e apriamo Health Connect. */
+    private void explainAndOpenHealthSettings() {
+        HealthBridge.setNotice(this, "Non riesco ad aprire i permessi. Li puoi concedere in Health Connect.");
+        notifyJs("palestraHealthStatus", null);
+        openHealthSettings();
+    }
+
+    private void openHealthSettings() {
+        try {
+            startActivity(HealthConnectClient.getHealthConnectManageDataIntent(this));
+            return;
+        } catch (Exception ignored) {}
+        try {
+            Intent i = new Intent(HealthConnectClient.getHealthConnectSettingsAction());
+            if (Build.VERSION.SDK_INT < 34) i.setPackage("com.google.android.apps.healthdata");
+            startActivity(i);
+        } catch (Exception ignored) {
+            HealthBridge.setNotice(this, "Health Connect non si apre da Palestra. Aprilo dal telefono e consenti passi, peso, frequenza cardiaca e allenamenti.");
+            notifyJs("palestraHealthStatus", null);
+        }
     }
 
     void openBatterySettings() {
@@ -373,9 +453,23 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         if (req == REQ_HEALTH) {
+            Set<String> granted = new HashSet<>();
             try {
-                if (healthContract != null) HealthBridge.remember(this, healthContract.parseResult(res, data));
-            } catch (Exception ignored) {}
+                if (healthContract != null) {
+                    Set<String> parsed = healthContract.parseResult(res, data);
+                    if (parsed != null) granted.addAll(parsed);
+                }
+            } catch (Exception e) {
+                HealthBridge.setNotice(this, "Non ho letto la risposta di Health Connect. Riprova.");
+                notifyJs("palestraHealthStatus", null);
+                return;
+            }
+            HealthBridge.remember(this, granted);
+            if (granted.isEmpty()) {
+                HealthBridge.setNotice(this, "Permessi non concessi. Tocca di nuovo «Collega Health Connect» oppure attivali in Health Connect.");
+            } else {
+                HealthBridge.setNotice(this, "");
+            }
             notifyJs("palestraHealthStatus", null);
             return;
         }

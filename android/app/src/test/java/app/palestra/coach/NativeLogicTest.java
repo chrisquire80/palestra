@@ -110,4 +110,26 @@ public class NativeLogicTest {
         assertEquals(0, ReminderTimes.next(new int[]{}, 18, 30, 0));
         assertEquals(0, ReminderTimes.next(null, 18, 30, 0));
     }
+
+    @Test
+    public void healthPermissionOnAndroid14UsesPlatformRequestNotTheUnstartableIntent() {
+        assertEquals(HealthPermRoute.PLATFORM, HealthPermRoute.choose(34, true));
+        assertEquals(HealthPermRoute.PLATFORM, HealthPermRoute.choose(36, false));
+        assertEquals("androidx.activity.result.contract.action.REQUEST_PERMISSIONS", HealthPermRoute.UNSTARTABLE_ACTION);
+    }
+
+    @Test
+    public void healthPermissionBelowAndroid14UsesTheHealthConnectAppOrSettings() {
+        assertEquals(HealthPermRoute.APP, HealthPermRoute.choose(33, true));
+        assertEquals(HealthPermRoute.APP, HealthPermRoute.choose(26, true));
+        assertEquals(HealthPermRoute.SETTINGS, HealthPermRoute.choose(33, false));
+        assertEquals(HealthPermRoute.SETTINGS, HealthPermRoute.choose(28, false));
+    }
+
+    @Test
+    public void instantPermissionResultMeansTheScreenDidNotOpen() {
+        assertTrue(HealthPermRoute.screenNeverShown(40, false));
+        assertFalse(HealthPermRoute.screenNeverShown(40, true));
+        assertFalse(HealthPermRoute.screenNeverShown(2000, false));
+    }
 }
