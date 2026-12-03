@@ -943,6 +943,8 @@
     }
     .macro-split { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
     .session-actions { display: flex; gap: 8px; margin: 10px 0 0; }
+    .export-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+    .export-actions button { flex: 1 1 46%; min-height: 44px; }
     .session-actions button { flex: 1; }
     .remind-row {
       display: flex;
@@ -1553,6 +1555,10 @@
       font-weight: 800;
     }
     .chart-svg-tall { width: 100%; height: 170px; display: block; }
+    .chart-svg-load { width: 100%; height: 196px; display: block; }
+    .hc-steps { margin: 8px 0; padding-left: 1.2em; font-size: var(--fs-sm); }
+    .hc-steps li { margin: 0 0 4px; }
+    .card h4 { margin: 12px 0 4px; font-size: var(--fs-md); font-weight: 700; letter-spacing: -0.02em; }
     .muscle-rows {
       display: grid;
       gap: 6px;
@@ -1799,7 +1805,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.13.1</span></h1>
+          <h1>Palestra <span class="ver">v3.14.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -1971,6 +1977,9 @@
     var chartMuscle = "all";
     var chartPeriodMode = "month";
     var chartHeatDate = "";
+    var chartLoadMode = "tonnage";
+    var chartScroll = "";
+    var exportNote = "";
     var chartsModel = null;
     var weightDate = "";
     var weightKg = "";
@@ -3805,6 +3814,7 @@
     var healthCache = null;
     var healthReading = false;
     var sessionStartedAt = 0;
+    var lastHealthWindow = null;
 
     function markSessionStart() {
       if (sessionStartedAt) return;
@@ -4038,27 +4048,108 @@
       } catch (err) {}
     }
 
-    function nativeHealthKick() {
+    function nativeHealthKick(openStart) {
       var n = nativeV3();
       if (!n || healthReading || typeof n.healthRead !== "function" || typeof n.healthStatus !== "function") return;
       var st = null;
       try { st = JSON.parse(n.healthStatus() || "{}"); } catch (err) { return; }
-      if (!st || !st.available || !(st.steps || st.weight || st.heart)) return;
+      if (!st || !st.available || !(st.steps || st.weight || st.heart || st.workouts)) return;
+      var start = Number(openStart) || 0;
+      if (!start && lastHealthWindow && lastHealthWindow.start && Date.now() - lastHealthWindow.end < 6 * 3600 * 1000) {
+        start = lastHealthWindow.start;
+      }
       healthReading = true;
-      try { n.healthRead(); } catch (err2) { healthReading = false; return; }
+      try {
+        if (start > 0 && typeof n.healthReadWindow === "function") n.healthReadWindow(start);
+        else n.healthRead();
+      } catch (err2) { healthReading = false; return; }
       if (view === "settings") render(true);
+    }
+
+    function healthForSession(date, code) {
+      var cache = healthCache;
+      if (!cache || cache.error || !date) return null;
+      var id = "palestra-" + date + "-" + (code || "");
+      var own = null;
+      var watch = [];
+      var list = cache.workouts || [];
+      var i;
+      for (i = 0; i < list.length; i++) {
+        var w = list[i];
+        if (!w || w.date !== date) continue;
+        if (w.source === "palestra" && (w.id === id || !own)) own = w;
+        else if (w.source !== "palestra") watch.push(w);
+      }
+      var steps = null;
+      var days = cache.stepsByDay || [];
+      for (i = 0; i < days.length; i++) {
+        if (days[i] && days[i].date === date && days[i].steps != null) steps = days[i].steps;
+      }
+      var open = null;
+      if (cache.openHr && cache.openHr.n && lastHealthWindow && lastHealthWindow.date === date && lastHealthWindow.code === code) {
+        open = cache.openHr;
+      }
+      if (!own && !watch.length && steps == null && !open) return null;
+      return { own: own, watch: watch, steps: steps, open: open };
+    }
+
+    function hrPhrase(avg, max, n) {
+      if (n == null || !n || avg == null) return "";
+      return "media " + itNum(avg) + " bpm · max " + itNum(max) + " · " + n + (n === 1 ? " misura" : " misure");
+    }
+
+    function paintHealthBits(date, code) {
+      var info = healthForSession(date, code);
+      var html = "";
+      if (info) {
+        var hrAvg = null, hrMax = null, hrN = 0;
+        if (info.own && info.own.hrN) { hrAvg = info.own.hrAvg; hrMax = info.own.hrMax; hrN = info.own.hrN; }
+        else if (info.open && info.open.n) { hrAvg = info.open.avg; hrMax = info.open.max; hrN = info.open.n; }
+        var phrase = hrPhrase(hrAvg, hrMax, hrN);
+        if (phrase) html += '<p class="remind-sum">Cuore in sessione · ' + esc(phrase) + "</p>";
+        if (info.steps != null) html += '<p class="remind-sum">Passi quel giorno · <b>' + esc(itNum(info.steps)) + "</b></p>";
+        var i;
+        for (i = 0; i < info.watch.length && i < 3; i++) {
+          var w = info.watch[i];
+          var bits = (w.title || w.type || "Allenamento");
+          if (w.min) bits += " · " + w.min + " min";
+          if (w.sourceName) bits += " · " + w.sourceName;
+          var heart = hrPhrase(w.hrAvg, w.hrMax, w.hrN);
+          if (heart) bits += " · cuore " + heart;
+          html += '<p class="remind-sum">Dal watch · ' + esc(bits) + "</p>";
+        }
+      }
+      if (html) return html;
+      if (!nativeV3() || !date || date !== ((data && data.today) || "")) return "";
+      var st = null;
+      try { st = JSON.parse(nativeV3().healthStatus() || "{}"); } catch (err) { st = null; }
+      if (!st || !st.available || !st.heart) return "";
+      return '<p class="muted">Dal watch non è arrivato ancora nulla per oggi. Zepp scrive in Health Connect in ritardo: in Impostazioni tocca «Aggiorna dati».</p>';
     }
 
     window.palestraHealthResult = function (raw) {
       healthReading = false;
       try { healthCache = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { healthCache = { error: "read" }; }
-      if (view === "settings") render(true);
+      if (view === "settings" || view === "history" || view === "confirm") {
+        viewNeedsPaint[view] = true;
+        render(true);
+      }
     };
     window.palestraHealthStatus = function () {
-      if (view !== "settings") return;
+      if (view !== "settings" && view !== "history" && view !== "confirm") return;
+      viewNeedsPaint[view] = true;
       render(true);
       nativeHealthKick();
+    };
+    window.palestraExportResult = function (raw) {
+      var o = {};
+      try { o = typeof raw === "string" ? JSON.parse(raw) : (raw || {}); } catch (err) { o = {}; }
+      if (!o.ok) exportNote = "Non sono riuscito a salvare il file.";
+      else if (o.error === "legacy") exportNote = "Scegli Download o un’app dal menu: su questo Android il file si salva da lì.";
+      else if (o.shared) exportNote = "Scegli dove inviare " + (o.name || "il file") + ".";
+      else exportNote = "Salvato in Download: " + (o.name || "il file") + ".";
+      showExportNote();
     };
     window.palestraSetLogged = function () { nativeConsumeSetLog(); };
 
@@ -4977,6 +5068,13 @@ function gmLiteFromRecent(recent) {
       updateNudgeBanners();
       if (keepScroll) window.scrollTo(0, y);
       else window.scrollTo(0, 0);
+      if (chartScroll && view === "charts") {
+        var chartTarget = document.querySelector('[data-chart="' + chartScroll + '"]');
+        chartScroll = "";
+        if (chartTarget && chartTarget.scrollIntoView) {
+          setTimeout(function () { chartTarget.scrollIntoView({ block: "start" }); }, 0);
+        }
+      }
       syncTelegramBackButton();
     }
 
@@ -5145,6 +5243,7 @@ function gmLiteFromRecent(recent) {
         celebrate +
         gmConfirmHtml +
         '<div class="stat"><b>' + esc(seriesWord(summary.sets)) + '</b><span class="muted">' + esc(itNum(summary.tonnage)) + " kg di tonnellaggio</span></div>" +
+        paintHealthBits(summary && summary.date, summary && summary.code) +
         addedLine +
         '<p class="' + cls + '">' + esc(deltaSentence(summary)) + "</p>" +
         (summary.replayed ? '<p class="muted">Questo salvataggio era già nel diario: non ho aggiunto righe doppie.</p>' : "") +
@@ -5370,6 +5469,7 @@ function gmLiteFromRecent(recent) {
         "</summary>" +
         '<div class="detail">' +
           cmpBox +
+          paintHealthBits(s.date, s.code) +
           '<div class="session-ex-list">' + exRows + "</div>" +
           '<div class="session-actions">' +
             '<button class="secondary" type="button" data-action="repeat-session" data-index="' + idx + '">Ripeti questa</button>' +
@@ -5438,7 +5538,9 @@ function gmLiteFromRecent(recent) {
           "</div>";
       }
       return '<section class="history"><div class="history-top"><h2>Storico</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
-        '<div class="session-actions no-print" style="margin:0 0 12px"><button class="secondary" type="button" data-action="report">Esporta riepilogo</button></div>' +
+        '<div class="session-actions no-print" style="margin:0 0 8px"><button class="secondary" type="button" data-action="report">Esporta riepilogo</button></div>' +
+        exportActionsHtml() +
+        '<p class="muted no-print">Il CSV si apre in Excel in italiano: separatore punto e virgola, decimali con la virgola. Il PDF è lo storico delle serie, non solo il mese del riepilogo. Sono le sessioni presenti in app.</p>' +
         (errorText ? '<p class="alert">' + esc(errorText) + "</p>" : "") +
         toolbar +
         '<div id="historyList">' + paintHistoryList() + "</div></section>";
@@ -5473,6 +5575,554 @@ function gmLiteFromRecent(recent) {
         '<text x="' + pad + '" y="14" fill="' + cssVar("--chart-label", "#b4af9f") + '" font-size="10">' + esc(itDate(first.date)) + "</text>" +
         '<text x="' + (w - pad) + '" y="14" fill="' + cssVar("--chart-label", "#b4af9f") + '" font-size="10" text-anchor="end">' + esc(itNum(last.y)) + "</text>" +
         "</svg>";
+    }
+
+    function shortDm(iso) {
+      var p = String(iso || "").split("-");
+      if (p.length < 3) return "";
+      return String(Number(p[2])) + "/" + String(Number(p[1]));
+    }
+
+    function isoToItSlash(iso) {
+      var p = String(iso || "").split("-");
+      if (p.length !== 3) return iso || "";
+      return p[2] + "/" + p[1] + "/" + p[0];
+    }
+
+    function buildWeightLoadWeeks(model) {
+      var today = (model && model.today) || todayIso();
+      var startWeek = isoWeekKey(today);
+      var weeks = [];
+      var byWeek = {};
+      var i;
+      for (i = 15; i >= 0; i--) {
+        var wk = addDaysIso(startWeek, -7 * i);
+        var row = { week: wk, label: shortDm(wk), kg: null, ma7: null, tonnage: 0, e1rm: null, trained: false, weighed: false, carried: false };
+        weeks.push(row);
+        byWeek[wk] = row;
+      }
+      ((data && data.recent) || []).forEach(function (s) {
+        if (!s || !s.date) return;
+        var w = byWeek[isoWeekKey(s.date)];
+        if (!w) return;
+        w.tonnage = Math.round((w.tonnage + (Number(s.tonnage) || 0)) * 10) / 10;
+        if ((Number(s.tonnage) || 0) > 0 || (Number(s.sets) || 0) > 0) w.trained = true;
+      });
+      ((model && model.weightSeries) || []).forEach(function (p) {
+        var w = byWeek[isoWeekKey(p.date)];
+        if (!w) return;
+        w.kg = p.kg;
+        w.ma7 = p.ma7;
+        w.weighed = true;
+      });
+      var seen = false;
+      var lastMa = null;
+      weeks.forEach(function (w) {
+        if (w.weighed) { lastMa = w.ma7; seen = true; }
+        else if (seen && lastMa != null) { w.ma7 = lastMa; w.carried = true; }
+      });
+      var exName = chartExercise;
+      var pts = (model && model.e1rmByEx && exName && model.e1rmByEx[exName]) || [];
+      pts.forEach(function (p) {
+        var w = byWeek[isoWeekKey(p.date)];
+        if (!w || p.e1rm == null) return;
+        if (w.e1rm == null || p.e1rm > w.e1rm) w.e1rm = p.e1rm;
+      });
+      var first = 0;
+      while (first < weeks.length - 1 && !weeks[first].weighed && !weeks[first].trained && weeks[first].ma7 == null && weeks[first].e1rm == null) first++;
+      return weeks.slice(first);
+    }
+
+    function weightLoadSentence(weeks, mode) {
+      var wPts = [];
+      var lPts = [];
+      var i;
+      var seenLoad = false;
+      var lastLoad = -1;
+      for (i = 0; i < weeks.length; i++) {
+        if (weeks[i].weighed && weeks[i].ma7 != null) wPts.push({ date: weeks[i].week, y: weeks[i].ma7 });
+        if (mode === "e1rm") {
+          if (weeks[i].e1rm != null) lastLoad = i;
+        } else if (weeks[i].trained || weeks[i].tonnage > 0) lastLoad = i;
+      }
+      for (i = 0; i < weeks.length; i++) {
+        if (mode === "e1rm") {
+          if (weeks[i].e1rm != null) lPts.push({ date: weeks[i].week, y: weeks[i].e1rm });
+        } else {
+          if (weeks[i].trained || weeks[i].tonnage > 0 || weeks[i].weighed) seenLoad = true;
+          // La settimana in corso, ancora a zero, non deve appiattire la tendenza.
+          if (!seenLoad || i > lastLoad) continue;
+          lPts.push({ date: weeks[i].week, y: weeks[i].tonnage || 0 });
+        }
+      }
+      var rw = linearRegression(wPts);
+      var rl = linearRegression(lPts);
+      if (!rw || !rl || wPts.length < 3 || lPts.length < 3) {
+        return "Servono almeno tre settimane con una pesata e con dei carichi per leggere se si muovono insieme.";
+      }
+      var meanL = 0;
+      for (i = 0; i < lPts.length; i++) meanL += lPts[i].y;
+      meanL = lPts.length ? meanL / lPts.length : 0;
+      var lDead = mode === "e1rm" ? 0.15 : Math.max(40, meanL * 0.01);
+      function word(slope, dead) {
+        if (Math.abs(slope) < dead) return "resta stabile";
+        return slope > 0 ? "sale" : "scende";
+      }
+      function clause(slope, dead, unit) {
+        var w = word(slope, dead);
+        if (w === "resta stabile") return w;
+        var v = Math.round(Math.abs(slope) * 10) / 10;
+        return w + " (" + (slope > 0 ? "+" : "−") + itNum(v) + " " + unit + ")";
+      }
+      var loadName = mode === "e1rm" ? "l’1RM stimato" : "il tonnellaggio settimanale";
+      return "Nello stesso periodo la media del peso " + clause(rw.slopePerWeek, 0.05, "kg a settimana") + " e " + loadName + " " + clause(rl.slopePerWeek, lDead, "kg a settimana") + ".";
+    }
+
+    function svgWeightAndLoad(weeks, mode) {
+      if (!weeks || !weeks.length) return "";
+      var loadKey = mode === "e1rm" ? "e1rm" : "tonnage";
+      var weightVals = [];
+      var loadVals = [];
+      var i;
+      for (i = 0; i < weeks.length; i++) {
+        if (weeks[i].ma7 != null) weightVals.push(weeks[i].ma7);
+        var lv = weeks[i][loadKey];
+        if (lv != null && isFinite(lv) && lv > 0) loadVals.push(lv);
+      }
+      if (!weightVals.length && !loadVals.length) return "";
+      var w = 320, h = 188, padL = 34, padR = 38, padT = 16, padB = 26;
+      var plotW = w - padL - padR;
+      var plotH = h - padT - padB;
+      var wMin = weightVals.length ? weightVals[0] : 0;
+      var wMax = wMin;
+      for (i = 0; i < weightVals.length; i++) {
+        if (weightVals[i] < wMin) wMin = weightVals[i];
+        if (weightVals[i] > wMax) wMax = weightVals[i];
+      }
+      if (!weightVals.length || wMin === wMax) { wMin -= 0.5; wMax += 0.5; }
+      else {
+        var padKg = (wMax - wMin) * 0.18;
+        wMin -= padKg;
+        wMax += padKg;
+      }
+      var lMax = 0;
+      for (i = 0; i < loadVals.length; i++) if (loadVals[i] > lMax) lMax = loadVals[i];
+      if (lMax <= 0) lMax = 1;
+      lMax *= 1.18;
+      function X(idx) {
+        if (weeks.length === 1) return padL + plotW / 2;
+        return padL + (idx / (weeks.length - 1)) * plotW;
+      }
+      function Yw(v) { return padT + (1 - (v - wMin) / (wMax - wMin)) * plotH; }
+      var weightColor = cssVar("--chalk-text", "#2f6b10");
+      var loadColor = cssVar("--chart-4", "#a16207");
+      var labelColor = cssVar("--chart-label", "#5a5448");
+      var lineColor = cssVar("--line", "rgba(0,0,0,0.12)");
+      var parts = [];
+      var baseY = padT + plotH;
+      parts.push('<line x1="' + padL + '" y1="' + baseY.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + baseY.toFixed(1) + '" stroke="' + lineColor + '"></line>');
+      var slot = plotW / Math.max(1, weeks.length);
+      var barW = Math.min(14, Math.max(5, slot * 0.42));
+      for (i = 0; i < weeks.length; i++) {
+        var val = weeks[i][loadKey];
+        if (val == null || !(val > 0)) continue;
+        var bh = (val / lMax) * plotH;
+        var x = X(i) - barW / 2;
+        var y = baseY - bh;
+        parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, bh).toFixed(1) + '" rx="2" fill="' + loadColor + '"></rect>');
+      }
+      var d = "";
+      var started = false;
+      var dots = "";
+      for (i = 0; i < weeks.length; i++) {
+        if (weeks[i].ma7 == null) continue;
+        var px = X(i).toFixed(1);
+        var py = Yw(weeks[i].ma7).toFixed(1);
+        d += (started ? " L" : "M") + px + " " + py;
+        started = true;
+        dots += '<circle cx="' + px + '" cy="' + py + '" r="' + (weeks[i].weighed ? "3.1" : "1.8") + '" fill="' + weightColor + '"></circle>';
+      }
+      if (started) parts.push('<path d="' + d + '" fill="none" stroke="' + weightColor + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>');
+      parts.push(dots);
+      if (weightVals.length) {
+        parts.push('<text x="' + (padL - 4) + '" y="' + (padT + 8) + '" text-anchor="end" fill="' + labelColor + '" font-size="8.5">' + esc(itNum(Math.round(wMax * 10) / 10)) + "</text>");
+        parts.push('<text x="' + (padL - 4) + '" y="' + (baseY) + '" text-anchor="end" fill="' + labelColor + '" font-size="8.5">' + esc(itNum(Math.round(wMin * 10) / 10)) + "</text>");
+      }
+      if (loadVals.length) {
+        var lTop = mode === "e1rm" ? itNum(Math.round(lMax * 10) / 10) : itNum(Math.round(lMax));
+        parts.push('<text x="' + (w - padR + 4) + '" y="' + (padT + 8) + '" fill="' + labelColor + '" font-size="8.5">' + esc(lTop) + "</text>");
+      }
+      var step = weeks.length > 10 ? 3 : 2;
+      for (i = 0; i < weeks.length; i++) {
+        if (i % step !== 0 && i !== weeks.length - 1) continue;
+        parts.push('<text x="' + X(i).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="middle" fill="' + labelColor + '" font-size="8.5">' + esc(weeks[i].label) + "</text>");
+      }
+      var aria = mode === "e1rm" ? "Peso corporeo e 1RM stimato nelle stesse settimane" : "Peso corporeo e tonnellaggio nelle stesse settimane";
+      return '<svg class="chart-svg-load" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + aria + '">' + parts.join("") + "</svg>";
+    }
+
+    function csvNum(n) {
+      if (n == null || n === "" || !isFinite(Number(n))) return "";
+      var x = Math.round(Number(n) * 100) / 100;
+      return String(x).replace(".", ",");
+    }
+
+    function csvCell(value) {
+      var s = value == null ? "" : String(value);
+      if (/^[=+\-@]/.test(s)) s = "'" + s;
+      if (/[";\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    }
+
+    function historyExportRows() {
+      var sessions = ((data && data.recent) || []).slice().sort(function (a, b) {
+        var byDate = String(a.date || "").localeCompare(String(b.date || ""));
+        if (byDate) return byDate;
+        return String(a.code || "").localeCompare(String(b.code || ""));
+      });
+      var rows = [];
+      sessions.forEach(function (s) {
+        var any = false;
+        (s.items || []).forEach(function (ex) {
+          (ex.sets || []).forEach(function (set, idx) {
+            any = true;
+            var reps = set.reps;
+            var kg = set.kg;
+            var vol = null;
+            if (reps != null && kg != null && isFinite(Number(reps)) && isFinite(Number(kg)) && Number(reps) > 0 && Number(kg) > 0) {
+              vol = Math.round(Number(reps) * Number(kg) * 10) / 10;
+            }
+            rows.push({
+              date: s.date || "",
+              code: s.code || "",
+              exercise: ex.name || "",
+              serie: set.serie || (idx + 1),
+              reps: reps,
+              kg: kg,
+              rir: set.rir || "",
+              note: set.note || "",
+              volume: vol
+            });
+          });
+        });
+        if (!any) {
+          rows.push({
+            date: s.date || "", code: s.code || "", exercise: "", serie: "",
+            reps: "", kg: "", rir: "", note: "", volume: s.tonnage != null ? s.tonnage : ""
+          });
+        }
+      });
+      return { sessions: sessions, rows: rows };
+    }
+
+    function buildHistoryCsv(packed) {
+      var lines = ["Data;Scheda;Esercizio;Serie;Ripetizioni;Kg;RIR;Nota;Volume (kg)"];
+      (packed.rows || []).forEach(function (r) {
+        lines.push([
+          csvCell(isoToItSlash(r.date)),
+          csvCell(r.code),
+          csvCell(r.exercise),
+          csvCell(r.serie === "" ? "" : String(r.serie)),
+          csvCell(csvNum(r.reps)),
+          csvCell(csvNum(r.kg)),
+          csvCell(r.rir),
+          csvCell(r.note),
+          csvCell(csvNum(r.volume))
+        ].join(";"));
+      });
+      return "\uFEFF" + lines.join("\r\n") + "\r\n";
+    }
+
+    var PDF_WIN = {
+      "\u20ac": 0x80, "\u201a": 0x82, "\u201e": 0x84, "\u2026": 0x85, "\u2020": 0x86, "\u2021": 0x87,
+      "\u02c6": 0x88, "\u2030": 0x89, "\u0160": 0x8a, "\u2039": 0x8b, "\u0152": 0x8c, "\u017d": 0x8e,
+      "\u2018": 0x91, "\u2019": 0x92, "\u201c": 0x93, "\u201d": 0x94, "\u2022": 0x95, "\u2013": 0x96, "\u2014": 0x97,
+      "\u02dc": 0x98, "\u2122": 0x99, "\u0161": 0x9a, "\u203a": 0x9b, "\u0153": 0x9c, "\u017e": 0x9e, "\u0178": 0x9f
+    };
+
+    function pdfLiteral(text) {
+      var s = String(text == null ? "" : text);
+      var out = "(";
+      var i, c, b;
+      for (i = 0; i < s.length; i++) {
+        c = s.charCodeAt(i);
+        if (c === 0x28 || c === 0x29 || c === 0x5c) { out += "\\" + s.charAt(i); continue; }
+        if (c >= 32 && c <= 126) { out += s.charAt(i); continue; }
+        b = c <= 255 ? c : PDF_WIN[s.charAt(i)];
+        if (b == null) {
+          if (c === 0x00e0) b = 0xe0;
+          else if (c === 0x00e8) b = 0xe8;
+          else if (c === 0x00e9) b = 0xe9;
+          else if (c === 0x00ec) b = 0xec;
+          else if (c === 0x00f2) b = 0xf2;
+          else if (c === 0x00f9) b = 0xf9;
+          else if (c === 0x00c0) b = 0xc0;
+          else if (c === 0x00c8) b = 0xc8;
+          else if (c === 0x00c9) b = 0xc9;
+          else if (c === 0x00cc) b = 0xcc;
+          else if (c === 0x00d2) b = 0xd2;
+          else if (c === 0x00d9) b = 0xd9;
+          else if (c === 0x00b0) b = 0xb0;
+          else if (c === 0x00b7) b = 0xb7;
+          else if (c === 0x00ab) b = 0xab;
+          else if (c === 0x00bb) b = 0xbb;
+          else if (c === 0x00a0) b = 0xa0;
+          else b = 0x3f;
+        }
+        out += "\\" + b.toString(8).padStart(3, "0");
+      }
+      return out + ")";
+    }
+
+    function pdfWrap(text, maxChars) {
+      var words = String(text || "").split(/\s+/);
+      var lines = [];
+      var cur = "";
+      var i, next;
+      for (i = 0; i < words.length; i++) {
+        if (!words[i]) continue;
+        next = cur ? cur + " " + words[i] : words[i];
+        if (next.length > maxChars && cur) { lines.push(cur); cur = words[i]; }
+        else cur = next;
+      }
+      if (cur) lines.push(cur);
+      return lines.length ? lines : [""];
+    }
+
+    function buildHistoryPdf(packed) {
+      var pages = [];
+      var page = [];
+      var y = 800;
+      function newPage(continued) {
+        page = [];
+        pages.push(page);
+        y = 800;
+        if (continued) {
+          page.push({ font: "F1", size: 9, x: 40, y: y, text: "Palestra — storico (continua)" });
+          y -= 16;
+        }
+      }
+      function ensure(need) {
+        if (y - need < 48) newPage(true);
+      }
+      function write(font, size, text, indent) {
+        var lines = pdfWrap(text, size >= 12 ? 68 : 92);
+        var i;
+        for (i = 0; i < lines.length; i++) {
+          ensure(size + 5);
+          page.push({ font: font, size: size, x: 40 + (indent || 0), y: y, text: lines[i] });
+          y -= size + 4;
+        }
+      }
+      newPage(false);
+      write("F2", 16, "Palestra — storico allenamenti", 0);
+      y -= 2;
+      var stamp = isoToItSlash((data && data.today) || isoFromDate(new Date()));
+      var nSess = (packed.sessions || []).length;
+      write("F1", 10, "Generato il " + stamp + " · " + nSess + (nSess === 1 ? " sessione" : " sessioni") + " presenti in app", 0);
+      y -= 6;
+      if (!packed.rows.length) {
+        write("F1", 11, "Nessuna sessione da esportare.", 0);
+      }
+      (packed.sessions || []).forEach(function (s) {
+        y -= 4;
+        var head = isoToItSlash(s.date) + " · Scheda " + (s.code || "—");
+        if (s.sets != null) head += " · " + s.sets + (Number(s.sets) === 1 ? " serie" : " serie");
+        if (s.tonnage != null && s.tonnage !== "") head += " · " + String(s.tonnage).replace(".", ",") + " kg";
+        write("F2", 11, head, 0);
+        var any = false;
+        (s.items || []).forEach(function (ex) {
+          any = true;
+          write("F2", 10, ex.name || "Esercizio", 8);
+          (ex.sets || []).forEach(function (set, idx) {
+            var reps = set.reps != null && set.reps !== "" ? String(set.reps).replace(".", ",") : "";
+            var kg = set.kg != null && set.kg !== "" ? String(set.kg).replace(".", ",") : "";
+            var line = String(set.serie || (idx + 1));
+            if (reps && kg) line += " · " + reps + " x " + kg + " kg";
+            else if (reps) line += " · " + reps + " rip";
+            else if (kg) line += " · " + kg + " kg";
+            if (set.rir) line += " · RIR " + set.rir;
+            if (set.note) line += " · " + set.note;
+            write("F1", 9, line, 16);
+          });
+        });
+        if (!any) write("F1", 9, "Nessun dettaglio delle serie in memoria.", 8);
+      });
+      var weights = ((data && data.weights) || []).slice().sort(function (a, b) {
+        return String(a.date || "").localeCompare(String(b.date || ""));
+      });
+      if (weights.length) {
+        y -= 8;
+        write("F2", 12, "Peso", 0);
+        weights.forEach(function (w) {
+          var line = isoToItSlash(w.date) + " · " + (w.kg != null ? String(w.kg).replace(".", ",") + " kg" : "—");
+          if (w.note) line += " · " + w.note;
+          write("F1", 9, line, 0);
+        });
+      }
+      var streams = pages.map(function (items) {
+        return items.map(function (it) {
+          return "BT\n/" + it.font + " " + it.size + " Tf\n1 0 0 1 " + it.x + " " + it.y + " Tm\n" + pdfLiteral(it.text) + " Tj\nET";
+        }).join("\n") + "\n";
+      });
+      return assemblePdf(streams);
+    }
+
+    function assemblePdf(streams) {
+      var n = streams.length || 1;
+      if (!streams.length) streams = ["BT\n/F1 12 Tf\n1 0 0 1 40 800 Tm\n(Nessuna sessione) Tj\nET\n"];
+      var out = "%PDF-1.4\n";
+      var offsets = [];
+      var next = 1;
+      function add(body) {
+        var id = next++;
+        offsets[id] = out.length;
+        out += id + " 0 obj\n" + body + "\nendobj\n";
+        return id;
+      }
+      add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+      add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+      var kids = [];
+      var i;
+      for (i = 0; i < n; i++) kids.push((6 + i * 2) + " 0 R");
+      add("<< /Type /Pages /Count " + n + " /Kids [" + kids.join(" ") + "] >>");
+      add("<< /Type /Catalog /Pages 3 0 R >>");
+      for (i = 0; i < n; i++) {
+        var stream = streams[i];
+        add("<< /Length " + stream.length + " >>\nstream\n" + stream + "endstream");
+        add("<< /Type /Page /Parent 3 0 R /MediaBox [0 0 595 842] /Contents " + (5 + i * 2) + " 0 R /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> >>");
+      }
+      var startxref = out.length;
+      var size = next;
+      out += "xref\n0 " + size + "\n";
+      out += "0000000000 65535 f \n";
+      for (i = 1; i < size; i++) {
+        var off = String(offsets[i]);
+        while (off.length < 10) off = "0" + off;
+        out += off + " 00000 n \n";
+      }
+      out += "trailer\n<< /Size " + size + " /Root 4 0 R >>\nstartxref\n" + startxref + "\n%%EOF";
+      var bytes = new Uint8Array(out.length);
+      for (i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+      return bytes;
+    }
+
+    function encodeUtf8(str) {
+      if (window.TextEncoder) return new TextEncoder().encode(str);
+      var bin = unescape(encodeURIComponent(str));
+      var bytes = new Uint8Array(bin.length);
+      var i;
+      for (i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    function bytesToBase64(bytes) {
+      var bin = "";
+      var i;
+      var chunk = 0x8000;
+      for (i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(bin);
+    }
+
+    function showExportNote() {
+      var nodes = document.querySelectorAll("[data-export-note]");
+      if (!nodes.length) {
+        if (view === "history" || view === "report") {
+          viewNeedsPaint[view] = true;
+          render(true);
+        }
+        return;
+      }
+      var i;
+      for (i = 0; i < nodes.length; i++) {
+        nodes[i].hidden = !exportNote;
+        nodes[i].textContent = exportNote || "";
+      }
+    }
+
+    function downloadBytes(filename, mime, bytes) {
+      var blob = new Blob([bytes], { type: mime });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    }
+
+    function deliverExport(filename, mime, bytes, mode) {
+      var n = nativeV3();
+      var plainMime = String(mime || "").split(";")[0];
+      if (n && typeof n.exportFile === "function") {
+        try {
+          n.exportFile(filename, plainMime, bytesToBase64(bytes), mode === "share" ? "share" : "save");
+          exportNote = mode === "share" ? "Apro la condivisione…" : "Salvo in Download…";
+          showExportNote();
+          return;
+        } catch (err) {}
+      }
+      if (mode === "share" && typeof navigator.share === "function" && typeof File === "function") {
+        try {
+          var file = new File([bytes], filename, { type: plainMime });
+          var can = true;
+          if (typeof navigator.canShare === "function") can = navigator.canShare({ files: [file] });
+          if (can) {
+            navigator.share({ files: [file], title: "Storico Palestra" }).then(function () {
+              exportNote = "File condiviso.";
+              showExportNote();
+            }).catch(function (err2) {
+              if (err2 && err2.name === "AbortError") return;
+              downloadBytes(filename, plainMime, bytes);
+              exportNote = "Download avviato: " + filename + ".";
+              showExportNote();
+            });
+            return;
+          }
+        } catch (err3) {}
+      }
+      downloadBytes(filename, plainMime, bytes);
+      if (nativeRest() && !(n && typeof n.exportFile === "function")) {
+        exportNote = "Se il file non arriva, aggiorna l’app Android alla 1.0.5. Nel browser il download parte da solo.";
+      } else {
+        exportNote = "Download avviato: " + filename + ".";
+      }
+      showExportNote();
+    }
+
+    function exportHistory(kind, mode) {
+      var packed = historyExportRows();
+      if (!packed.rows.length) {
+        exportNote = "Non c’è ancora uno storico da esportare.";
+        showExportNote();
+        return;
+      }
+      var day = (data && data.today) || isoFromDate(new Date());
+      var filename = "palestra-storico-" + day + (kind === "pdf" ? ".pdf" : ".csv");
+      var mime = kind === "pdf" ? "application/pdf" : "text/csv";
+      var bytes = kind === "pdf" ? buildHistoryPdf(packed) : encodeUtf8(buildHistoryCsv(packed));
+      deliverExport(filename, mime, bytes, mode);
+    }
+
+    function exportActionsHtml() {
+      return '<div class="export-actions no-print">' +
+        '<button class="secondary" type="button" data-action="export-csv">Scarica CSV</button>' +
+        '<button class="secondary" type="button" data-action="export-pdf">Scarica PDF</button>' +
+        '<button class="ghost" type="button" data-action="share-csv">Condividi CSV</button>' +
+        '<button class="ghost" type="button" data-action="share-pdf">Condividi PDF</button>' +
+        '</div>' +
+        '<p data-export-note class="muted"' + (exportNote ? "" : " hidden") + ">" + esc(exportNote) + "</p>";
+    }
+
+    function printHelpText() {
+      var n = nativeV3();
+      if (n && typeof n.printPage === "function") {
+        return "Tocca «Stampa / Salva come PDF»: si apre la stampa di Android, dove puoi salvare il PDF del mese o inviarlo.";
+      }
+      return "Per il PDF del mese: tocca «Stampa / Salva come PDF» e, in Chrome, scegli «Salva come PDF» come stampante.";
     }
 
     var MUSCLE_COLOR_TOKENS = [
@@ -6250,6 +6900,10 @@ function gmLiteFromRecent(recent) {
         "</article>";
 
       // 2 & 6. Selectable exercise: 1RM trend + Strength/Weight ratio + classic load/volume
+      if (chartLoadMode === "e1rm") {
+        var e1names = Object.keys(model.e1rmByEx || {});
+        if (e1names.length && e1names.indexOf(chartExercise) === -1) chartExercise = e1names[0];
+      }
       var exList = history.slice().sort(function (a, b) {
         var ae = (model.e1rmByEx[a.name] || []).length > 0 ? 0 : 1;
         var be = (model.e1rmByEx[b.name] || []).length > 0 ? 0 : 1;
@@ -6329,8 +6983,47 @@ function gmLiteFromRecent(recent) {
       }
       var bodyNutritionCard = '<article class="card chart-card"><h3>Peso, calorie e macro</h3>' + weightBlock + nutBlock + "</article>";
 
+      var loadMode = chartLoadMode === "e1rm" ? "e1rm" : "tonnage";
+      var loadWeeks = buildWeightLoadWeeks(model);
+      var loadNames = Object.keys(model.e1rmByEx || {});
+      var loadPills = '<div class="chart-pills" role="group" aria-label="Carico da confrontare col peso">' +
+        '<button type="button" data-action="chart-load" data-mode="tonnage"' + (loadMode === "tonnage" ? ' class="is-on" aria-pressed="true"' : ' aria-pressed="false"') + ">Tonnellaggio</button>" +
+        '<button type="button" data-action="chart-load" data-mode="e1rm"' + (loadMode === "e1rm" ? ' class="is-on" aria-pressed="true"' : ' aria-pressed="false"') + ">1RM stimato</button></div>";
+      var loadSelect = "";
+      if (loadMode === "e1rm") {
+        var loadOpts = loadNames.map(function (name) {
+          return '<option value="' + esc(name) + '"' + (name === chartExercise ? " selected" : "") + ">" + esc(name) + "</option>";
+        }).join("");
+        loadSelect = loadOpts
+          ? '<label class="date">Esercizio per l’1RM<select id="chartLoadExercise">' + loadOpts + "</select></label>"
+          : '<p class="muted">Ancora nessun esercizio con carico per l’1RM stimato.</p>';
+      }
+      var hasWeight = !!(model.weightSeries && model.weightSeries.length);
+      var hasLoad = loadWeeks.some(function (w) { return loadMode === "e1rm" ? w.e1rm != null : w.trained; });
+      var loadChart = svgWeightAndLoad(loadWeeks, loadMode);
+      var loadBody;
+      if (!hasWeight && !hasLoad) {
+        loadBody = '<div class="chart-empty"><p>Servono delle pesate e delle sessioni con carico, nelle stesse settimane.</p>' +
+          '<button class="secondary" type="button" data-action="go-weight-log">Registra peso</button></div>';
+      } else {
+        var loadSub = "Ogni colonna è una settimana. La linea è la media mobile a 7 giorni (pallino grande sulla pesata; se manca, tengo l’ultima). ";
+        loadSub += loadMode === "e1rm"
+          ? "Le barre sono l’1RM stimato più alto della settimana" + (chartExercise ? " per " + chartExercise : "") + "."
+          : "Le barre sono il tonnellaggio: chili per ripetizioni.";
+        if (!hasWeight) loadSub += " Manca il peso: senza pesate non si vede se sale o scende insieme ai carichi.";
+        if (!hasLoad) loadSub += loadMode === "e1rm" ? " Questo esercizio non ha 1RM in queste settimane." : " In queste settimane non c’è tonnellaggio.";
+        loadBody = loadPills + loadSelect + '<p class="chart-sub">' + esc(loadSub) + "</p>" +
+          (loadChart || "") +
+          '<p class="chart-sub">' + esc(weightLoadSentence(loadWeeks, loadMode)) + "</p>" +
+          '<div class="chart-legend">' +
+            '<span><span class="swatch" style="background:' + cssVar("--chalk-text", "#2f6b10") + '"></span>Peso (media 7 giorni)</span>' +
+            '<span><span class="swatch" style="background:' + cssVar("--chart-4", "#a16207") + '"></span>' + (loadMode === "e1rm" ? "1RM stimato" : "Tonnellaggio") + "</span>" +
+          "</div>";
+      }
+      var loadCard = '<article class="card chart-card" data-chart="weight-load"><h3>Peso e carichi</h3>' + loadBody + "</article>";
+
       return '<section class="history charts-view"><div class="history-top"><h2>Grafici</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
-        cmpCard + heatCard + muscleCard + exCard + ratioCard + bodyNutritionCard + "</section>";
+        cmpCard + heatCard + muscleCard + exCard + ratioCard + loadCard + bodyNutritionCard + "</section>";
     }
 
     function weekdayNameIt(iso) {
@@ -6656,7 +7349,9 @@ function gmLiteFromRecent(recent) {
     function paintWeightLog() {
       var weights = (data && data.weights) || [];
       var points = weights.map(function (item) { return { date: item.date, kg: item.kg }; });
-      var chart = points.length ? '<article class="card chart-card"><h3>Andamento del peso</h3>' + svgChart(points, "kg", cssVar("--chalk-text", "#d4f05a")) + "</article>" : emptyState("Ancora nessun peso", "Registra il primo peso per vedere l’andamento.");
+      var chart = points.length ? '<article class="card chart-card"><h3>Andamento del peso</h3>' + svgChart(points, "kg", cssVar("--chalk-text", "#2f6b10")) +
+        '<p class="muted">Qui ci sono le pesate. In Grafici, «Peso e carichi» le mette accanto al tonnellaggio (o all’1RM) delle stesse settimane. La media mobile a 7 giorni resta nel grafico Peso, calorie e macro.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="weight-load">Peso e carichi</button></div></article>' : emptyState("Ancora nessun peso", "Registra il primo peso per vedere l’andamento.");
       var rows = weights.slice().reverse().slice(0, 12).map(function (item) {
         return "<div><span>" + esc(itDate(item.date)) + "</span><span>" + (item.kg != null ? esc(itNum(item.kg)) + " kg" : "—") + (item.note ? " · " + esc(item.note) : "") + "</span></div>";
       }).join("");
@@ -8739,23 +9434,52 @@ function gmLiteFromRecent(recent) {
       var st = null;
       try { st = JSON.parse(n.healthStatus() || "{}"); } catch (err) { st = null; }
       if (!st || !st.available) {
-        return '<article class="card"><h3>Health Connect</h3><p class="muted">Non disponibile su questo telefono. Palestra continua come prima.</p></article>';
+        return '<article class="card"><h3>Health Connect</h3><p class="muted">Non disponibile su questo telefono. Senza Health Connect, Palestra non può leggere ciò che l’app Zepp scrive dall’Amazfit. Il resto dell’app continua come prima.</p></article>';
       }
-      var granted = !!(st.steps || st.weight || st.heart || st.exercise);
+      var granted = !!(st.steps || st.weight || st.heart || st.workouts || st.exercise);
       var lines = "";
       if (healthReading) lines += '<p class="muted">Leggo i dati…</p>';
       else if (healthCache && !healthCache.error) {
         if (healthCache.steps != null) lines += '<p class="remind-sum">Passi oggi · <b>' + esc(itNum(healthCache.steps)) + "</b></p>";
         if (healthCache.weightKg != null) lines += '<p class="remind-sum">Peso · <b>' + esc(itNum(healthCache.weightKg)) + " kg</b></p>";
         if (healthCache.hr != null) lines += '<p class="remind-sum">Frequenza cardiaca · <b>' + esc(itNum(healthCache.hr)) + " bpm</b></p>";
+        if (healthCache.weightKg != null) {
+          lines += '<div class="session-actions"><button class="ghost" type="button" data-action="use-health-weight">Usa questo peso</button></div>';
+        }
+        var watch = (healthCache.workouts || []).filter(function (w) { return w && w.source !== "palestra"; });
+        if (watch.length) {
+          lines += "<h4>Allenamenti arrivati da altre app</h4>";
+          watch.slice(0, 8).forEach(function (w) {
+            var bits = (w.title || w.type || "Allenamento");
+            if (w.date) bits = itDateShort(w.date) + " · " + bits;
+            if (w.min) bits += " · " + w.min + " min";
+            if (w.sourceName) bits += " · " + w.sourceName;
+            var heart = hrPhrase(w.hrAvg, w.hrMax, w.hrN);
+            if (heart) bits += " · cuore " + heart;
+            lines += '<p class="remind-sum">' + esc(bits) + "</p>";
+          });
+        } else if (st.workouts) {
+          lines += '<p class="muted">Nessun allenamento di un’altra app negli ultimi 21 giorni. Quando Zepp sincronizza una corsa o un allenamento, compare qui. Le sessioni scritte da Palestra restano nello Storico.</p>';
+        }
         if (!lines) lines = '<p class="muted">Nessun dato da mostrare, per ora.</p>';
       } else if (healthCache && healthCache.error) {
         lines = '<p class="muted">Non riesco a leggere ora.</p>';
       }
+      if (granted && st.heart && !st.workouts) {
+        lines += '<p class="muted">Per vedere gli allenamenti del watch serve anche il permesso di lettura. Tocca «Aggiorna i permessi».</p>';
+      }
       var last = st.lastOk ? '<p class="muted">Ultima sessione scritta in Health Connect.</p>' : "";
       var notice = st.notice ? '<p class="alert">' + esc(st.notice) + "</p>" : "";
       return '<article class="card"><h3>Health Connect</h3>' +
-        '<p class="muted">Legge passi, peso e frequenza cardiaca. Quando completi una sessione la scrive come allenamento. Se non concedi i permessi, l’app continua senza.</p>' +
+        '<p class="muted">Palestra non parla con l’Amazfit. Legge solo ciò che l’app Zepp ha già scritto in Health Connect. Zepp scrive e non legge: il collegamento è a senso unico. Quando completi una sessione, Palestra la scrive come allenamento di forza.</p>' +
+        "<h4>Amazfit con l’app Zepp</h4>" +
+        '<ol class="hc-steps">' +
+          "<li>Aggiorna Zepp dal Play Store.</li>" +
+          "<li>In Zepp: Profilo, Collegamento account di terze parti, Health Connect, Sincronizza con Health Connect.</li>" +
+          "<li>Consenti almeno passi, frequenza cardiaca, peso e allenamenti.</li>" +
+          "<li>Qui tocca «Collega Health Connect» e consenti la lettura, compresi gli allenamenti.</li>" +
+        "</ol>" +
+        '<p class="muted">I dati non sono in tempo reale. Zepp li scrive dopo essere andata in secondo piano, spesso non prima di 15 minuti. Poi tocca «Aggiorna dati». Il cuore della sessione e i passi di quel giorno compaiono nello Storico.</p>' +
         notice + lines + last +
         '<div class="remind-notify"><button class="secondary" type="button" data-action="health-ask">' + (granted ? "Aggiorna i permessi" : "Collega Health Connect") + "</button>" +
         (granted ? '<button class="ghost" type="button" data-action="health-read">Aggiorna dati</button>' : "") +
@@ -8906,8 +9630,10 @@ function gmLiteFromRecent(recent) {
         (adh.done === 0 ? '<p class="muted">Se non hai usato «Segna fatto» in questo mese, l’aderenza risulta vuota.</p>' : "");
       return '<section class="history"><div class="history-top no-print"><h2>Riepilogo</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         '<div class="no-print form-grid" style="margin-bottom:16px"><label>Mese<input type="month" id="reportMonth" value="' + esc(reportMonth) + '"></label>' +
-        '<p class="limit-note">Per salvare il PDF: tocca «Stampa / Salva come PDF» e, in Chrome, scegli «Salva come PDF» come stampante.</p>' +
-        '<button class="primary" type="button" data-action="print-report">Stampa / Salva come PDF</button></div>' +
+        '<p class="limit-note">' + esc(printHelpText()) + " Il CSV e il PDF qui sotto sono tutto lo storico presente in app, non solo questo mese.</p>" +
+        '<button class="primary" type="button" data-action="print-report">Stampa / Salva come PDF</button>' +
+        exportActionsHtml() +
+        "</div>" +
         "<h2>Riepilogo " + esc(label) + "</h2>" +
         '<div class="report-block"><h3>Sessioni</h3>' + sessionRows + "</div>" +
         '<div class="report-block"><h3>Nuovi record di carico</h3>' + prBody + "</div>" +
@@ -9292,7 +10018,7 @@ function gmLiteFromRecent(recent) {
       if (input.id === "weightDate") { weightDate = input.value; return; }
       if (input.id === "weightKg") { weightKg = input.value; return; }
       if (input.id === "weightNote") { weightNote = input.value; return; }
-      if (input.id === "chartExercise") { chartExercise = input.value; viewNeedsPaint.charts = true; render(true); return; }
+      if (input.id === "chartExercise" || input.id === "chartLoadExercise") { chartExercise = input.value; viewNeedsPaint.charts = true; render(true); return; }
       if (input.id === "historySearch") {
         historyQuery = input.value || "";
         var listEl = document.getElementById("historyList");
@@ -9375,7 +10101,44 @@ function gmLiteFromRecent(recent) {
         if (!reportMonth) reportMonth = monthValueRome();
         view = "report"; errorText = ""; render(); return;
       }
-      if (action === "print-report") { window.print(); return; }
+      if (action === "print-report") {
+        var nPrint = nativeV3();
+        if (nPrint && typeof nPrint.printPage === "function") {
+          try { nPrint.printPage(); return; } catch (errPrint) {}
+        }
+        window.print();
+        return;
+      }
+      if (action === "export-csv") { exportHistory("csv", "save"); return; }
+      if (action === "export-pdf") { exportHistory("pdf", "save"); return; }
+      if (action === "share-csv") { exportHistory("csv", "share"); return; }
+      if (action === "share-pdf") { exportHistory("pdf", "share"); return; }
+      if (action === "weight-load") {
+        view = "charts";
+        chartScroll = "weight-load";
+        viewNeedsPaint.charts = true;
+        errorText = "";
+        render();
+        return;
+      }
+      if (action === "chart-load") {
+        chartLoadMode = button.getAttribute("data-mode") === "e1rm" ? "e1rm" : "tonnage";
+        viewNeedsPaint.charts = true;
+        render(true);
+        return;
+      }
+      if (action === "use-health-weight") {
+        if (healthCache && healthCache.weightKg != null) {
+          weightKg = String(healthCache.weightKg).replace(".", ",");
+          if (data && data.today) weightDate = data.today;
+          weightSub = "peso";
+          view = "weight";
+          viewNeedsPaint.weight = true;
+          errorText = "";
+          render();
+        }
+        return;
+      }
       if (action === "notify-ask") { requestReminderPermission(); return; }
       if (action === "reminders-ics") { downloadRemindersIcs(); return; }
       if (action === "calendar-sync") {
@@ -9507,7 +10270,7 @@ function gmLiteFromRecent(recent) {
         detailReturnView = "history"; view = "record-detail"; viewNeedsPaint["record-detail"] = true;
         haptic(10); render(); return;
       }
-      if (action === "history") { view = "history"; errorText = ""; render(); return; }
+      if (action === "history") { view = "history"; errorText = ""; render(); nativeHealthKick(); return; }
       if (action === "charts") { view = "charts"; errorText = ""; render(); return; }
       if (action === "chart-period") {
         chartPeriodMode = button.getAttribute("data-mode") === "4w" ? "4w" : "month";
@@ -9910,8 +10673,12 @@ function gmLiteFromRecent(recent) {
         editorNotice = "";
       }
       if (isComplete) {
+        markSessionStart();
+        lastHealthWindow = { start: sessionStartedAt || (Date.now() - 45 * 60 * 1000), end: Date.now(), date: dateValue, code: savedCode };
         nativeWriteExercise(savedCode, dateValue, sentStats);
+        var hrStart = lastHealthWindow.start;
         clearSessionStart();
+        nativeHealthKick(hrStart);
       }
       requestId = "";
       view = "confirm";
@@ -10290,7 +11057,13 @@ function gmLiteFromRecent(recent) {
           getAudioCtx: getAudioCtx,
           keepState: function () { return keepEl ? { paused: keepEl.paused, loop: keepEl.loop, hasSrc: keepEl.hasAttribute("src") } : null; },
           audioState: function () { return { ctx: audioCtx ? audioCtx.state : "none", timer: !!audioReleaseTimer }; },
-          releaseAudio: releaseAudio
+          releaseAudio: releaseAudio,
+          historyExportRows: historyExportRows,
+          buildHistoryCsv: buildHistoryCsv,
+          buildHistoryPdf: buildHistoryPdf,
+          buildWeightLoadWeeks: buildWeightLoadWeeks,
+          weightLoadSentence: weightLoadSentence,
+          pdfLiteral: pdfLiteral
         };
       }
     } catch (err) {}

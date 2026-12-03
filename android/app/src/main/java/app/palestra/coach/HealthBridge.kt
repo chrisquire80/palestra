@@ -13,6 +13,7 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
@@ -20,7 +21,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * Lettura di passi, peso e frequenza cardiaca e scrittura della sessione.
+ * Lettura di passi, peso, frequenza cardiaca e allenamenti gia' scritti in Health Connect
+ * (per esempio da Zepp) e scrittura della sessione di Palestra.
+ * Non c'e' un collegamento diretto con l'orologio: se Zepp non ha scritto nulla, la risposta e' vuota.
  * Se Health Connect non c'e', ogni metodo risponde in modo vuoto e non lancia.
  */
 object HealthBridge {
@@ -37,6 +40,9 @@ object HealthBridge {
     val READ_HEART: String = HealthPermission.getReadPermission(HeartRateRecord::class)
 
     @JvmField
+    val READ_EXERCISE: String = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+
+    @JvmField
     val WRITE_EXERCISE: String = HealthPermission.getWritePermission(ExerciseSessionRecord::class)
 
     @Volatile
@@ -46,7 +52,7 @@ object HealthBridge {
     private var grantsAt: Long = 0
 
     @JvmStatic
-    fun permissions(): Set<String> = setOf(READ_STEPS, READ_WEIGHT, READ_HEART, WRITE_EXERCISE)
+    fun permissions(): Set<String> = setOf(READ_STEPS, READ_WEIGHT, READ_HEART, READ_EXERCISE, WRITE_EXERCISE)
 
     @JvmStatic
     fun permissionArray(): Array<String> = permissions().toTypedArray()
@@ -91,6 +97,7 @@ object HealthBridge {
         o.put("steps", g?.contains(READ_STEPS) == true)
         o.put("weight", g?.contains(READ_WEIGHT) == true)
         o.put("heart", g?.contains(READ_HEART) == true)
+        o.put("workouts", g?.contains(READ_EXERCISE) == true)
         o.put("exercise", g?.contains(WRITE_EXERCISE) == true)
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         o.put("lastWrite", p.getLong("lastWrite", 0))
@@ -117,7 +124,15 @@ object HealthBridge {
     }
 
     @JvmStatic
-    fun readJson(ctx: Context): String {
+    fun readJson(ctx: Context): String = readJson(ctx, 0L)
+
+    /**
+     * @param openStart inizio della sessione appena chiusa, in millisecondi. 0 se non c'e'.
+     * Se e' maggiore di zero, aggiunge la frequenza in quell'intervallo fino a ora,
+     * anche prima che l'allenamento scritto da Palestra sia di nuovo leggibile.
+     */
+    @JvmStatic
+    fun readJson(ctx: Context, openStart: Long): String {
         if (!available(ctx)) return "{\"error\":\"missing\"}"
         return try {
             val app = ctx.applicationContext
@@ -130,61 +145,245 @@ object HealthBridge {
             val start = today.atStartOfDay(zone).toInstant()
             val end = today.plusDays(1).atStartOfDay(zone).toInstant()
             if (got.contains(READ_STEPS)) {
-                val agg = runBlocking {
-                    withTimeout(8000) {
-                        client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(start, end)))
+                try {
+                    val agg = runBlocking {
+                        withTimeout(8000) {
+                            client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(start, end)))
+                        }
                     }
-                }
-                val steps = agg[StepsRecord.COUNT_TOTAL]
-                if (steps != null) out.put("steps", steps.toLong())
+                    val steps = agg[StepsRecord.COUNT_TOTAL]
+                    if (steps != null) out.put("steps", steps.toLong())
+                } catch (t: Throwable) { /* i passi di oggi restano assenti */ }
             }
             if (got.contains(READ_WEIGHT)) {
-                val page = runBlocking {
-                    withTimeout(8000) {
-                        client.readRecords(
-                            ReadRecordsRequest(
-                                WeightRecord::class,
-                                TimeRangeFilter.before(Instant.now()),
-                                emptySet(),
-                                false,
-                                1,
-                                null
+                try {
+                    val page = runBlocking {
+                        withTimeout(8000) {
+                            client.readRecords(
+                                ReadRecordsRequest(WeightRecord::class, TimeRangeFilter.before(Instant.now()), emptySet(), false, 1, null)
                             )
-                        )
+                        }
                     }
-                }
-                val rec = page.records.firstOrNull()
-                if (rec != null) {
-                    out.put("weightKg", Math.round(rec.weight.inKilograms * 10.0) / 10.0)
-                    out.put("weightAt", rec.time.toEpochMilli())
-                }
+                    val rec = page.records.firstOrNull()
+                    if (rec != null) {
+                        out.put("weightKg", Math.round(rec.weight.inKilograms * 10.0) / 10.0)
+                        out.put("weightAt", rec.time.toEpochMilli())
+                    }
+                } catch (t: Throwable) { /* il peso resta assente */ }
             }
             if (got.contains(READ_HEART)) {
-                val page = runBlocking {
-                    withTimeout(8000) {
-                        client.readRecords(
-                            ReadRecordsRequest(
-                                HeartRateRecord::class,
-                                TimeRangeFilter.before(Instant.now()),
-                                emptySet(),
-                                false,
-                                1,
-                                null
+                try {
+                    val page = runBlocking {
+                        withTimeout(8000) {
+                            client.readRecords(
+                                ReadRecordsRequest(HeartRateRecord::class, TimeRangeFilter.before(Instant.now()), emptySet(), false, 1, null)
                             )
-                        )
+                        }
                     }
-                }
-                val rec = page.records.firstOrNull()
-                val sample = rec?.samples?.lastOrNull()
-                if (sample != null) {
-                    out.put("hr", sample.beatsPerMinute)
-                    out.put("hrAt", sample.time.toEpochMilli())
+                    val sample = page.records.firstOrNull()?.samples?.lastOrNull()
+                    if (sample != null) {
+                        out.put("hr", sample.beatsPerMinute)
+                        out.put("hrAt", sample.time.toEpochMilli())
+                    }
+                } catch (t: Throwable) { /* la frequenza piu' recente resta assente */ }
+            }
+            val windowStart = today.minusDays(20).atStartOfDay(zone).toInstant()
+            val now = Instant.now()
+            val samples = if (got.contains(READ_HEART)) readHeartSamples(client, windowStart, now) else emptyList()
+            if (got.contains(READ_EXERCISE)) appendWorkouts(app, client, windowStart, now, samples, out)
+            if (got.contains(READ_STEPS)) appendStepsByDay(client, windowStart, end, out)
+            if (openStart > 0L && openStart < now.toEpochMilli()) {
+                val stats = HealthMath.hrStats(samplesIn(samples, openStart, now.toEpochMilli()))
+                if (stats != null) {
+                    val hr = JSONObject()
+                    hr.put("min", stats[0])
+                    hr.put("max", stats[1])
+                    hr.put("avg", stats[2])
+                    hr.put("n", stats[3])
+                    out.put("openHr", hr)
                 }
             }
             out.toString()
         } catch (t: Throwable) {
             "{\"error\":\"read\"}"
         }
+    }
+
+    private fun readHeartSamples(client: HealthConnectClient, start: Instant, end: Instant): List<Pair<Long, Long>> {
+        val out = ArrayList<Pair<Long, Long>>()
+        try {
+            var token: String? = null
+            var pages = 0
+            while (pages < 4) {
+                val pageToken = token
+                val page = runBlocking {
+                    withTimeout(6000) {
+                        client.readRecords(
+                            ReadRecordsRequest(HeartRateRecord::class, TimeRangeFilter.between(start, end), emptySet(), true, 1000, pageToken)
+                        )
+                    }
+                }
+                for (rec in page.records) {
+                    for (sample in rec.samples) {
+                        out.add(sample.time.toEpochMilli() to sample.beatsPerMinute.toLong())
+                    }
+                }
+                token = page.pageToken
+                pages++
+                if (token.isNullOrEmpty()) break
+            }
+        } catch (t: Throwable) { /* senza campioni gli allenamenti restano senza cuore */ }
+        return out
+    }
+
+    private fun samplesIn(samples: List<Pair<Long, Long>>, start: Long, end: Long): LongArray {
+        val picked = ArrayList<Long>()
+        for (s in samples) {
+            if (s.first in start..end) picked.add(s.second)
+        }
+        return picked.toLongArray()
+    }
+
+    private fun appendWorkouts(
+        app: Context,
+        client: HealthConnectClient,
+        start: Instant,
+        end: Instant,
+        samples: List<Pair<Long, Long>>,
+        out: JSONObject
+    ) {
+        try {
+            val page = runBlocking {
+                withTimeout(8000) {
+                    client.readRecords(
+                        ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.between(start, end), emptySet(), false, 40, null)
+                    )
+                }
+            }
+            val arr = JSONArray()
+            for (rec in page.records) {
+                val o = JSONObject()
+                val clientId = rec.metadata.clientRecordId ?: ""
+                val pkg = rec.metadata.dataOrigin.packageName
+                val ours = pkg == "app.palestra.coach" || clientId.startsWith("palestra-")
+                var label = ""
+                if (!ours && pkg.isNotEmpty()) {
+                    try {
+                        val pm = app.packageManager
+                        label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    } catch (t: Throwable) { label = "" }
+                }
+                val zepp = !ours && (
+                    pkg.contains("huami") || pkg.contains("zepp") ||
+                        label.contains("Zepp", true) || label.contains("Amazfit", true)
+                    )
+                val source = when {
+                    ours -> "palestra"
+                    zepp -> "zepp"
+                    else -> "other"
+                }
+                val sourceName = when {
+                    ours -> "Palestra"
+                    label.isNotBlank() -> label
+                    zepp -> "Zepp"
+                    else -> "Altra app"
+                }
+                val typeLabel = exerciseLabel(rec.exerciseType)
+                val title = rec.title?.trim().orEmpty().ifEmpty { typeLabel }
+                val startMs = rec.startTime.toEpochMilli()
+                val endMs = rec.endTime.toEpochMilli()
+                o.put("id", clientId)
+                o.put("title", title.take(80))
+                o.put("type", typeLabel)
+                o.put("start", startMs)
+                o.put("end", endMs)
+                o.put("date", rec.startTime.atZone(zone).toLocalDate().toString())
+                o.put("min", ((endMs - startMs) / 60000L).toInt().coerceAtLeast(1))
+                o.put("source", source)
+                o.put("sourceName", sourceName.take(40))
+                val stats = HealthMath.hrStats(samplesIn(samples, startMs, endMs))
+                if (stats != null) {
+                    o.put("hrMin", stats[0])
+                    o.put("hrMax", stats[1])
+                    o.put("hrAvg", stats[2])
+                    o.put("hrN", stats[3])
+                }
+                arr.put(o)
+                if (arr.length() >= 40) break
+            }
+            out.put("workouts", arr)
+        } catch (t: Throwable) { /* gli allenamenti restano assenti */ }
+    }
+
+    private fun appendStepsByDay(client: HealthConnectClient, start: Instant, end: Instant, out: JSONObject) {
+        try {
+            val counts = HashMap<String, Long>()
+            var token: String? = null
+            var pages = 0
+            while (pages < 4) {
+                val pageToken = token
+                val page = runBlocking {
+                    withTimeout(6000) {
+                        client.readRecords(
+                            ReadRecordsRequest(StepsRecord::class, TimeRangeFilter.between(start, end), emptySet(), true, 1000, pageToken)
+                        )
+                    }
+                }
+                for (rec in page.records) addSteps(counts, rec)
+                token = page.pageToken
+                pages++
+                if (token.isNullOrEmpty()) break
+            }
+            val arr = JSONArray()
+            val days = counts.keys.sorted()
+            for (day in days) {
+                val row = JSONObject()
+                row.put("date", day)
+                row.put("steps", counts[day] ?: 0L)
+                arr.put(row)
+            }
+            out.put("stepsByDay", arr)
+        } catch (t: Throwable) { /* i passi per giorno restano assenti */ }
+    }
+
+    private fun addSteps(counts: MutableMap<String, Long>, rec: StepsRecord) {
+        val totalMs = rec.endTime.toEpochMilli() - rec.startTime.toEpochMilli()
+        if (totalMs <= 0L) {
+            val day = rec.startTime.atZone(zone).toLocalDate().toString()
+            counts[day] = (counts[day] ?: 0L) + rec.count
+            return
+        }
+        var cursor = rec.startTime
+        var left = rec.count
+        while (cursor.isBefore(rec.endTime)) {
+            val dayEnd = cursor.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant()
+            val sliceEnd = if (dayEnd.isBefore(rec.endTime)) dayEnd else rec.endTime
+            val slice = sliceEnd.toEpochMilli() - cursor.toEpochMilli()
+            val share = if (sliceEnd == rec.endTime) left else rec.count * slice / totalMs
+            val day = cursor.atZone(zone).toLocalDate().toString()
+            counts[day] = (counts[day] ?: 0L) + share
+            left -= share
+            cursor = sliceEnd
+        }
+    }
+
+    private fun exerciseLabel(type: Int): String = when (type) {
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "Corsa"
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "Tapis roulant"
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "Camminata"
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "Bici"
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "Cyclette"
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING -> "Forza"
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "Pesi"
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "HIIT"
+        ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL -> "Ellittica"
+        ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE -> "Vogatore"
+        ExerciseSessionRecord.EXERCISE_TYPE_ROWING -> "Canottaggio"
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL, ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "Nuoto"
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "Escursione"
+        ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "Yoga"
+        ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING, ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING_MACHINE -> "Scale"
+        else -> "Allenamento"
     }
 
     @JvmStatic

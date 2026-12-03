@@ -132,4 +132,26 @@ public class NativeLogicTest {
         assertFalse(HealthPermRoute.screenNeverShown(40, true));
         assertFalse(HealthPermRoute.screenNeverShown(2000, false));
     }
+
+    @Test
+    public void heartRateDropsZerosAndImplausibleSamples() {
+        int[] s = HealthMath.hrStats(new long[]{0, 10, 80, 100, 120, 400});
+        assertEquals(80, s[0]);
+        assertEquals(120, s[1]);
+        assertEquals(100, s[2]);
+        assertEquals(3, s[3]);
+        assertEquals(null, HealthMath.hrStats(new long[]{0, 10, 250}));
+        assertEquals(null, HealthMath.hrStats(null));
+    }
+
+    @Test
+    public void exportNameStripsPathsAndKeepsTheExtension() {
+        assertEquals("palestra-storico-2026-12-03.csv", ExportNames.safeName("palestra-storico-2026-12-03.csv"));
+        assertEquals("palestra-storico.csv", ExportNames.safeName("../palestra/storico.csv"));
+        assertEquals("palestra-storico.csv", ExportNames.safeName(""));
+        assertEquals("palestra-storico.csv", ExportNames.safeName(".htaccess"));
+        assertEquals("text/csv", ExportNames.safeMime("text/csv"));
+        assertEquals("application/pdf", ExportNames.safeMime("application/pdf"));
+        assertEquals("application/octet-stream", ExportNames.safeMime("text/html"));
+    }
 }

@@ -44,6 +44,14 @@ Il ponte è `version()` 3. Senza questi metodi (app più vecchia) la PWA non li 
 
 Il token del foglio resta nelle preferenze private dell’app solo finché una serie è armata o in invio, e non viene scritto nei log.
 
+## Storico, stampa e Amazfit (1.0.5)
+
+Il ponte è `version()` 4. La PWA v3.14.0 usa questi metodi solo se ci sono; con l’app 1.0.4 il resto continua e il download del file può non partire nella WebView.
+
+- **Stampa**: `printPage()` apre il dialogo di stampa di Android sulla pagina del riepilogo. `window.print()` nella WebView non fa nulla.
+- **File**: `exportFile(nome, mime, base64, "save"|"share")` scrive il CSV o il PDF in Download (Android 10+) oppure apre il menu di condivisione. Il contenuto non viene scritto nei log. Sotto Android 10 il salvataggio passa dal menu di condivisione.
+- **Health Connect**: oltre a passi, peso e frequenza più recente, legge gli allenamenti degli ultimi 21 giorni (quelli scritti da Zepp o da altre app) e la frequenza dentro ogni allenamento. Non c’è un collegamento diretto con l’Amazfit: se Zepp non ha scritto i dati, non compaiono. Il permesso nuovo è la lettura degli allenamenti; «Aggiorna i permessi» lo chiede insieme agli altri.
+
 ## Build
 ```
 export JAVA_HOME=<JDK 17> ANDROID_HOME=<SDK con platform 34 + build-tools 34.0.0>
