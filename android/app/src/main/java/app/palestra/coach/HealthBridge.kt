@@ -403,14 +403,15 @@ object HealthBridge {
     ) {
         val now = Instant.now()
         val nowMs = now.toEpochMilli()
-        val from = today.minusDays(16).atStartOfDay(zone).toInstant()
-        val restingPoints = if (got.contains(READ_RESTING)) readResting(client, from, now) else emptyList()
-        val hrvPoints = if (got.contains(READ_HRV)) readHrv(client, from, now) else emptyList()
+        val fromVitals = today.minusDays(16).atStartOfDay(zone).toInstant()
+        val fromSleep = today.minusDays(63).atStartOfDay(zone).toInstant()
+        val restingPoints = if (got.contains(READ_RESTING)) readResting(client, fromVitals, now) else emptyList()
+        val hrvPoints = if (got.contains(READ_HRV)) readHrv(client, fromVitals, now) else emptyList()
         val rhr = advicePair(restingPoints, nowMs)
         val hrv = advicePair(hrvPoints, nowMs)
         val vitals = SleepAdvice.Vitals(rhr.first, rhr.second, hrv.first, hrv.second)
         if (got.contains(READ_SLEEP)) {
-            val nights = SleepAdvice.nights(readSleepSpans(app, client, from, now), zone, today, 14)
+            val nights = SleepAdvice.nights(readSleepSpans(app, client, fromSleep, now), zone, today, 56)
             val todayKey = today.toString()
             var lastNight: SleepAdvice.Night? = null
             var olderNight: SleepAdvice.Night? = null
@@ -453,6 +454,14 @@ object HealthBridge {
                 sleep.put("avgMinutes", advice.avgMinutes)
                 sleep.put("compared", advice.compared)
             }
+            val nightsJson = org.json.JSONArray()
+            for (n in nights) {
+                val row = JSONObject()
+                row.put("date", n.date)
+                row.put("minutes", n.minutes)
+                nightsJson.put(row)
+            }
+            sleep.put("nights", nightsJson)
             sleep.put("count", nights.size)
             out.put("sleep", sleep)
         }

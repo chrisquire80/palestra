@@ -59,6 +59,10 @@ Il ponte è `version()` 5. La PWA v3.15.0 usa sonno e notifica di sessione solo 
 - **Sonno**: stessa richiesta permessi di prima (su Android 14+ `Activity.requestPermissions`, sotto l’intent `androidx.health.ACTION_REQUEST_PERMISSIONS`). In più legge sonno, frequenza a riposo e variabilità, se Health Connect li ha. Il confronto è con le notti recenti della stessa persona. Se Zepp non ha scritto il sonno, la scheda lo dice e non inventa numeri.
 - **Sessione**: notifica ongoing con esercizio e serie (`Panca piana, serie 3 di 4`). Durante il recupero non c’è: resta il conto alla rovescia con −15s, +15s, Ferma e «Serie fatta». Il tocco apre la scheda. Si chiude al salvataggio, a sessione finita, o dopo 6 ore senza aggiornamenti.
 
+## Sonno su più settimane (1.0.7)
+
+Il ponte resta `version()` 5. In più la lettura del sonno copre circa otto settimane e la risposta include `sleep.nights` (data e minuti). La PWA v3.16.0 le mette accanto a calorie e volume. Senza questa versione l’app ha solo la notte appena letta.
+
 ## Build
 ```
 export JAVA_HOME=<JDK 17> ANDROID_HOME=<SDK con platform 34 + build-tools 34.0.0>

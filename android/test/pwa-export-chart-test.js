@@ -97,7 +97,7 @@ const server = http.createServer((req, res) => {
   await new Promise((r) => setTimeout(r, 600));
 
   check('no page errors', errors.length === 0, errors.slice(0, 3));
-  check('version banner', (await page.$eval('h1', (el) => el.textContent)).indexOf('v3.15.0') !== -1);
+  check('version banner', (await page.$eval('h1', (el) => el.textContent)).indexOf('v3.16.0') !== -1);
 
   await page.click('[data-action="weight"]');
   await page.waitForFunction(() => document.querySelector('[data-action="view-peso"]'));

@@ -1805,7 +1805,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.15.0</span></h1>
+          <h1>Palestra <span class="ver">v3.16.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2600,7 +2600,13 @@
               });
               persistDrafts();
             }
-            if (item.payload && item.payload.complete) nativeWriteExercise(item.payload.workout, item.payload.date, null);
+            if (item.payload && item.payload.complete) {
+              nativeWriteExercise(item.payload.workout, item.payload.date, null);
+              var queuedEx = (item.payload.exercises || []).map(function (ex) {
+                return { name: ex && ex.name, skipped: false, sets: [{ done: true }] };
+              });
+              queueCalendarSession(calendarEventFromSession(item.payload.workout, item.payload.date, queuedEx, null, 0, 0, false));
+            }
           }
           if (res.state) mergeState(res.state);
           if (res.weights) {
@@ -4071,7 +4077,7 @@
         if (start > 0 && typeof n.healthReadWindow === "function") n.healthReadWindow(start);
         else n.healthRead();
       } catch (err2) { healthReading = false; return; }
-      if (view === "settings" || view === "editor") render(true);
+      if (view === "settings" || view === "editor" || view === "charts") render(true);
     }
 
     function sleepDurationIt(min) {
@@ -4193,13 +4199,13 @@
       healthReading = false;
       try { healthCache = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { healthCache = { error: "read" }; }
-      if (view === "settings" || view === "history" || view === "confirm" || view === "editor") {
+      if (view === "settings" || view === "history" || view === "confirm" || view === "editor" || view === "charts") {
         viewNeedsPaint[view] = true;
         render(true);
       }
     };
     window.palestraHealthStatus = function () {
-      if (view !== "settings" && view !== "history" && view !== "confirm" && view !== "editor") return;
+      if (view !== "settings" && view !== "history" && view !== "confirm" && view !== "editor" && view !== "charts") return;
       viewNeedsPaint[view] = true;
       render(true);
       nativeHealthKick();
@@ -6879,6 +6885,157 @@ function gmLiteFromRecent(recent) {
         "</svg>";
     }
 
+    function recoveryWeeks(sessions, nutrition, nights, today) {
+      var curr = isoWeekKey(today || "");
+      var weeks = [];
+      var map = {};
+      var i;
+      if (!curr) return weeks;
+      for (i = 7; i >= 0; i--) {
+        var key = addDaysIso(curr, -7 * i);
+        var row = {
+          week: key, volume: 0, sessions: 0,
+          kcal: 0, kcalDays: 0, planKcal: 0, planDays: 0,
+          sleepMin: 0, sleepNights: 0, avgSleep: null, avgKcal: null, avgPlan: null
+        };
+        weeks.push(row);
+        map[key] = row;
+      }
+      (sessions || []).forEach(function (s) {
+        if (!s || !s.date || !map[isoWeekKey(s.date)]) return;
+        var b = map[isoWeekKey(s.date)];
+        b.sessions += 1;
+        b.volume += Number(s.tonnage) || 0;
+      });
+      (nutrition || []).forEach(function (d) {
+        if (!d || !d.date || !d.kcal || !map[isoWeekKey(d.date)]) return;
+        var b = map[isoWeekKey(d.date)];
+        b.kcal += Number(d.kcal) || 0;
+        b.kcalDays += 1;
+        if (d.planKcal) { b.planKcal += Number(d.planKcal) || 0; b.planDays += 1; }
+      });
+      (nights || []).forEach(function (n) {
+        if (!n || !n.date || !n.minutes || !map[isoWeekKey(n.date)]) return;
+        var b = map[isoWeekKey(n.date)];
+        b.sleepMin += Number(n.minutes) || 0;
+        b.sleepNights += 1;
+      });
+      weeks.forEach(function (w) {
+        w.volume = Math.round(w.volume * 10) / 10;
+        w.avgSleep = w.sleepNights ? Math.round(w.sleepMin / w.sleepNights) : null;
+        w.avgKcal = w.kcalDays ? Math.round(w.kcal / w.kcalDays) : null;
+        w.avgPlan = w.planDays ? Math.round(w.planKcal / w.planDays) : null;
+      });
+      return weeks;
+    }
+
+    function recoverySentence(weeks) {
+      var both = (weeks || []).filter(function (w) { return w && w.avgSleep != null && w.sessions > 0; });
+      var note = " Indicazione semplice, non un consiglio medico.";
+      if (both.length < 3) {
+        return "Servono almeno tre settimane con sonno e allenamento per vedere se il recupero cambia il carico." + note;
+      }
+      var sum = 0;
+      var i;
+      for (i = 0; i < both.length; i++) sum += both[i].avgSleep;
+      var avg = sum / both.length;
+      var more = both.filter(function (w) { return w.avgSleep >= avg + 20; });
+      var less = both.filter(function (w) { return w.avgSleep <= avg - 20; });
+      if (more.length < 2 || less.length < 2) {
+        return "Il sonno di queste settimane è vicino alla tua media. Non basta per dire se ti fa recuperare meglio." + note;
+      }
+      function avgVol(arr) {
+        var s = 0;
+        var k;
+        for (k = 0; k < arr.length; k++) s += arr[k].volume || 0;
+        return s / arr.length;
+      }
+      var vMore = avgVol(more);
+      var vLess = avgVol(less);
+      var line;
+      var moreSleepHigher = vMore > vLess * 1.08 && vMore > vLess + 200;
+      if (moreSleepHigher) {
+        line = "Nelle settimane in cui hai dormito di più della tua media, hai anche sollevato di più.";
+      } else if (vLess > vMore * 1.08 && vLess > vMore + 200) {
+        line = "Nelle settimane in cui hai dormito di meno, il volume è stato più alto. Il sonno da solo non spiega il carico.";
+      } else {
+        line = "Tra le ore di sonno e il volume non vedo un legame chiaro in queste settimane.";
+      }
+      if (moreSleepHigher) {
+        var moreK = more.filter(function (w) { return w.avgKcal != null && w.avgPlan; });
+        var lessK = less.filter(function (w) { return w.avgKcal != null && w.avgPlan; });
+        if (moreK.length && lessK.length) {
+          function gap(arr) {
+            var s = 0;
+            var k;
+            for (k = 0; k < arr.length; k++) s += Math.abs(arr[k].avgKcal - arr[k].avgPlan);
+            return s / arr.length;
+          }
+          if (gap(moreK) + 80 < gap(lessK)) {
+            line += " In quelle settimane sei anche più vicino alle calorie del piano.";
+          }
+        }
+      }
+      return line + note;
+    }
+
+    function svgRecoverySleep(weeks) {
+      var w = 320, h = 148, padL = 28, padR = 8, padT = 16, padB = 22;
+      var plotW = w - padL - padR, plotH = h - padT - padB;
+      var maxH = 0;
+      var i;
+      for (i = 0; i < weeks.length; i++) {
+        var hours = weeks[i].avgSleep ? weeks[i].avgSleep / 60 : 0;
+        if (hours > maxH) maxH = hours;
+      }
+      if (maxH <= 0) return "";
+      var yMax = Math.max(4, Math.ceil(maxH + 0.5));
+      var colW = plotW / weeks.length;
+      var barW = Math.min(22, Math.max(8, colW - 6));
+      var color = cssVar("--chalk-text", "#2f6b10");
+      var labelColor = cssVar("--chart-label", "#b4af9f");
+      var bars = [];
+      bars.push('<text x="' + (padL - 4) + '" y="' + (padT + 4) + '" text-anchor="end" fill="' + labelColor + '" font-size="8.5">' + yMax + " h</text>");
+      for (i = 0; i < weeks.length; i++) {
+        var hours2 = weeks[i].avgSleep ? weeks[i].avgSleep / 60 : 0;
+        var cx = padL + i * colW + colW / 2;
+        var bh = (hours2 / yMax) * plotH;
+        var by = padT + plotH - bh;
+        if (hours2 > 0) {
+          bars.push('<rect x="' + (cx - barW / 2).toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, bh).toFixed(1) + '" rx="3" fill="' + color + '"></rect>');
+        }
+        if (i === 0 || i === weeks.length - 1 || weeks.length <= 6) {
+          bars.push('<text x="' + cx.toFixed(1) + '" y="' + (h - 6) + '" text-anchor="middle" fill="' + labelColor + '" font-size="8.5">' + esc(itDateShort(weeks[i].week)) + "</text>");
+        }
+      }
+      return '<svg class="chart" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Ore di sonno medie per settimana">' + bars.join("") + "</svg>" +
+        '<div class="chart-legend"><span><span class="swatch" style="background:' + color + '"></span>Sonno medio</span></div>';
+    }
+
+    function paintRecoveryCompare(weeks, hasNights) {
+      var sentence = recoverySentence(weeks);
+      var anySleep = (weeks || []).some(function (w) { return w.sleepNights > 0; });
+      var body;
+      if (!hasNights) {
+        body = '<div class="chart-empty"><p>Il sonno di più settimane arriva dall’app Android 1.0.7, tramite Health Connect. Con l’app precedente ho solo la notte appena letta, e non basta per un confronto.</p></div>';
+      } else if (!anySleep) {
+        body = '<div class="chart-empty"><p>Health Connect non ha notti in queste settimane. Se Zepp non le ha scritte, non le invento.</p></div>';
+      } else {
+        var lines = weeks.map(function (row) {
+          var bits = esc(itDateShort(row.week));
+          bits += row.avgSleep != null ? " · sonno " + esc(sleepDurationIt(row.avgSleep)) : " · sonno assente";
+          bits += row.avgKcal != null ? " · " + esc(itNum(row.avgKcal)) + " kcal" : "";
+          bits += row.sessions ? " · " + esc(itNum(Math.round(row.volume))) + " kg" : " · nessun allenamento";
+          return "<li>" + bits + "</li>";
+        }).join("");
+        body = svgRecoverySleep(weeks) + '<ul class="hc-steps">' + lines + "</ul>";
+      }
+      return '<article class="card chart-card" data-chart="recovery"><h3>Sonno, dieta e carico</h3>' +
+        '<p class="chart-sub">Stesse otto settimane dei grafici. L’altezza è la media delle ore di sonno. Sotto, le calorie medie dei pasti segnati e il volume sollevato. Non è il grafico del peso né quello delle calorie da sole.</p>' +
+        body +
+        '<p class="focus">' + esc(sentence) + "</p></article>";
+    }
+
     function paintCharts() {
       var history = (data && data.history) || [];
       var recent = (data && data.recent) || [];
@@ -7093,8 +7250,12 @@ function gmLiteFromRecent(recent) {
       }
       var loadCard = '<article class="card chart-card" data-chart="weight-load"><h3>Peso e carichi</h3>' + loadBody + "</article>";
 
+      var sleepNights = (healthCache && healthCache.sleep && healthCache.sleep.nights) || null;
+      var recWeeks = recoveryWeeks(recent, model.dailyNutrition, sleepNights || [], model.today);
+      var recoveryCard = paintRecoveryCompare(recWeeks, !!sleepNights);
+
       return '<section class="history charts-view"><div class="history-top"><h2>Grafici</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
-        cmpCard + heatCard + muscleCard + exCard + ratioCard + loadCard + bodyNutritionCard + "</section>";
+        cmpCard + heatCard + muscleCard + exCard + ratioCard + loadCard + bodyNutritionCard + recoveryCard + "</section>";
     }
 
     function weekdayNameIt(iso) {
@@ -9171,11 +9332,51 @@ function gmLiteFromRecent(recent) {
       return bits.join(" ");
     }
 
+    var calendarSessionPending = null;
+
+    /** Evento stabile: stesso giorno e stessa scheda aggiornano lo stesso id, non ne creano un altro. */
+    function calendarEventFromSession(code, date, list, stats, startMs, endMs, allSets) {
+      var names = [];
+      (list || []).forEach(function (ex) {
+        if (!ex || ex.skipped || !ex.name) return;
+        var used = !!allSets || (ex.sets || []).some(function (s) { return s && (s.done || s.saved || s.queued); });
+        if (used) names.push(String(ex.name));
+      });
+      var title = "Palestra · scheda " + (code || "");
+      if (names.length) title += " · " + names.slice(0, 3).join(", ");
+      if (title.length > 120) title = title.slice(0, 117) + "…";
+      var bits = [];
+      if (names.length) bits.push(names.join(", "));
+      if (stats && stats.sets) bits.push(stats.sets === 1 ? "1 serie" : stats.sets + " serie");
+      if (stats && stats.tonnage != null && isFinite(Number(stats.tonnage))) {
+        bits.push(String(stats.tonnage).replace(".", ",") + " kg");
+      }
+      var id = "palestra-" + date + "-" + code;
+      var description = bits.join("\n");
+      if (description) description += "\n";
+      description += "id:" + id;
+      var start = Number(startMs) || 0;
+      var end = Number(endMs) || 0;
+      if (!(end > start)) { start = 0; end = 0; }
+      return { id: id, date: date || "", code: code || "", title: title, description: description, start: start, end: end, removed: false };
+    }
+
+    function queueCalendarSession(event) {
+      if (!event || !event.id) return;
+      if (!(calendarSyncEnabled() || calendarSyncReady())) return;
+      calendarSessionPending = event;
+      scheduleCalendarSync();
+    }
+
     function scheduleCalendarSync() {
       if (!calendarSyncEnabled()) return;
       if (calendarSyncTimer) clearTimeout(calendarSyncTimer);
       calendarSyncTimer = setTimeout(function () {
         calendarSyncTimer = 0;
+        if (!calendarSyncEnabled()) {
+          calendarSessionPending = null;
+          return;
+        }
         pushCalendarSync(true);
       }, 700);
     }
@@ -9185,9 +9386,11 @@ function gmLiteFromRecent(recent) {
       calendarSyncBusy = true;
       calendarSyncNote = enabled ? "Sincronizzo il calendario Palestra…" : "Disattivo la sincronizzazione…";
       calendarSyncNoteKind = "busy";
-      errorText = "";
       viewNeedsPaint.settings = true;
-      render(true);
+      if (view === "settings") {
+        errorText = "";
+        render(true);
+      }
       var cfg = loadReminders();
       if (!enabled) {
         cfg.calendarSync = false;
@@ -9211,16 +9414,23 @@ function gmLiteFromRecent(recent) {
           day: (cfg.weighIn && cfg.weighIn.day) || 1
         }
       };
+      if (calendarSessionPending) {
+        payload.session = calendarSessionPending;
+        calendarSessionPending = null;
+      }
       function finish(res, err) {
         calendarSyncBusy = false;
         if (err) {
           calendarSyncNote = (err && err.message) || "Sincronizzazione calendario non riuscita.";
           calendarSyncNoteKind = "err";
-          errorText = calendarSyncNote;
+          if (view === "settings") errorText = calendarSyncNote;
+          if (payload.session) {
+            try { enqueue({ action: "syncCalendar", requestId: payload.requestId, payload: payload, queuedAt: Date.now() }); } catch (errQ) {}
+          }
         } else if (!res) {
           calendarSyncNote = "Nessuna risposta dal foglio.";
           calendarSyncNoteKind = "err";
-          errorText = calendarSyncNote;
+          if (view === "settings") errorText = calendarSyncNote;
         } else {
           applyCalendarStatus(res, enabled);
           if (!res.ready && enabled) {
@@ -9231,7 +9441,7 @@ function gmLiteFromRecent(recent) {
           var failed = res.ok === false || res.needsAuth || (enabled && !res.ready);
           calendarSyncNote = calendarSyncSummary(res, enabled);
           calendarSyncNoteKind = failed ? "err" : "ok";
-          errorText = failed ? calendarSyncNote : "";
+          if (view === "settings") errorText = failed ? calendarSyncNote : "";
         }
         viewNeedsPaint.settings = true;
         if (view === "settings") render(true);
@@ -9240,7 +9450,7 @@ function gmLiteFromRecent(recent) {
         calendarSyncBusy = false;
         calendarSyncNote = "Sei offline. La preferenza è salvata sul telefono; la sincronizzazione partirà quando torna la rete.";
         calendarSyncNoteKind = "err";
-        errorText = calendarSyncNote;
+        if (view === "settings") errorText = calendarSyncNote;
         try {
           enqueue({ action: "syncCalendar", requestId: payload.requestId, payload: payload, queuedAt: Date.now() });
         } catch (err) {}
@@ -9267,7 +9477,8 @@ function gmLiteFromRecent(recent) {
         live = '<p class="calendar-banner ' + (calendarSyncNoteKind === "ok" ? "is-ok" : "is-err") + '" role="status" aria-live="polite">' + esc(calendarSyncNote) + "</p>";
       }
       return '<article class="card calendar-card"><h3>Google Calendar</h3>' +
-        '<p class="muted">Crea un calendario secondario «Palestra» e ci scrive gli allenamenti salvati e i promemoria attivi, con un avviso 10 minuti prima. Non serve importare un file .ics; il calendario principale resta pulito.</p>' +
+        '<p class="muted">Crea un calendario secondario «Palestra» e ci scrive gli allenamenti salvati e i promemoria attivi, con un avviso 10 minuti prima. Non serve importare un file .ics; il calendario principale resta pulito. A sessione completata l’evento si aggiorna: stesso giorno e stessa scheda non vengono scritti due volte. Una modifica della sessione aggiorna lo stesso evento.</p>' +
+        '<p class="muted">La copia settimanale su Drive non parte da qui. Si aggiunge una volta nello script del foglio, con un promemoria settimanale: salva il CSV dello storico nella cartella «Palestra» anche a app chiusa. Finché non è attivata, non viene scritto nessun file.</p>' +
         '<div class="remind-head"><h4>Sincronizza</h4>' +
         '<button class="seg-btn' + (ready || pending ? " is-on" : "") + '" type="button" data-action="calendar-sync" aria-pressed="' + (ready ? "true" : "false") + '"' + toggleDisabled + '>' +
         (ready ? "Attivo" : (pending ? "In attesa" : "Spento")) + "</button></div>" +
@@ -9975,6 +10186,7 @@ function gmLiteFromRecent(recent) {
           return;
         }
         if (res.state) mergeState(res.state);
+        queueCalendarSession(calendarEventFromSession(editSession.code, editSession.date, editDraft, null, 0, 0, true));
         editSession = null; editDraft = null; view = "history";
         errorText = res.replayed ? "Questa modifica era già stata salvata." : "Sessione aggiornata.";
         render();
@@ -10019,6 +10231,7 @@ function gmLiteFromRecent(recent) {
           return;
         }
         if (res.state) mergeState(res.state);
+        queueCalendarSession({ id: "palestra-" + session.date + "-" + session.code, date: session.date, code: session.code, removed: true, title: "", description: "", start: 0, end: 0 });
         editSession = null; editDraft = null; view = "history";
         errorText = res.replayed ? "Questa sessione era già stata tolta." : "";
         render();
@@ -10424,7 +10637,7 @@ function gmLiteFromRecent(recent) {
         haptic(10); render(); return;
       }
       if (action === "history") { view = "history"; errorText = ""; render(); nativeHealthKick(); return; }
-      if (action === "charts") { view = "charts"; errorText = ""; render(); return; }
+      if (action === "charts") { view = "charts"; errorText = ""; render(); nativeHealthKick(); return; }
       if (action === "chart-period") {
         chartPeriodMode = button.getAttribute("data-mode") === "4w" ? "4w" : "month";
         viewNeedsPaint.charts = true;
@@ -10828,6 +11041,7 @@ function gmLiteFromRecent(recent) {
       if (isComplete) {
         markSessionStart();
         lastHealthWindow = { start: sessionStartedAt || (Date.now() - 45 * 60 * 1000), end: Date.now(), date: dateValue, code: savedCode };
+        queueCalendarSession(calendarEventFromSession(savedCode, dateValue, list, sentStats, lastHealthWindow.start, lastHealthWindow.end, false));
         nativeWriteExercise(savedCode, dateValue, sentStats);
         var hrStart = lastHealthWindow.start;
         clearSessionStart();
