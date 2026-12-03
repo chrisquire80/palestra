@@ -26,7 +26,7 @@ public class HealthRationaleActivity extends Activity {
 
         TextView title = text("Perché Palestra chiede Health Connect", 22, 0xFFD4F05A, outfit);
         title.setTypeface(outfit, Typeface.BOLD);
-        TextView body = text("Palestra legge i passi, l’ultimo peso, la frequenza cardiaca e gli allenamenti che altre app hanno già scritto in Health Connect — per esempio Zepp, l’app dell’Amazfit — e scrive la sessione che salvi come allenamento di forza. Non si collega all’orologio. I dati restano sul telefono. Se non concedi i permessi, l’app continua a funzionare senza.", 16, 0xFFF6F3EA, outfit);
+        TextView body = text("Palestra legge i passi, l’ultimo peso, la frequenza cardiaca, il sonno, la frequenza a riposo, la variabilità cardiaca e gli allenamenti che altre app hanno già scritto in Health Connect — per esempio Zepp, l’app dell’Amazfit — e scrive la sessione che salvi come allenamento di forza. Non si collega all’orologio. Se Zepp non ha scritto il sonno, Palestra non lo inventa. I dati restano sul telefono. Se non concedi i permessi, l’app continua a funzionare senza.", 16, 0xFFF6F3EA, outfit);
         body.setLineSpacing(dp(4), 1f);
 
         root.addView(title);

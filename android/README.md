@@ -52,6 +52,13 @@ Il ponte è `version()` 4. La PWA v3.14.0 usa questi metodi solo se ci sono; con
 - **File**: `exportFile(nome, mime, base64, "save"|"share")` scrive il CSV o il PDF in Download (Android 10+) oppure apre il menu di condivisione. Il contenuto non viene scritto nei log. Sotto Android 10 il salvataggio passa dal menu di condivisione.
 - **Health Connect**: oltre a passi, peso e frequenza più recente, legge gli allenamenti degli ultimi 21 giorni (quelli scritti da Zepp o da altre app) e la frequenza dentro ogni allenamento. Non c’è un collegamento diretto con l’Amazfit: se Zepp non ha scritto i dati, non compaiono. Il permesso nuovo è la lettura degli allenamenti; «Aggiorna i permessi» lo chiede insieme agli altri.
 
+## Sonno e sessione in corso (1.0.6)
+
+Il ponte è `version()` 5. La PWA v3.15.0 usa sonno e notifica di sessione solo se il ponte è almeno 5; con l’app 1.0.5 il resto continua.
+
+- **Sonno**: stessa richiesta permessi di prima (su Android 14+ `Activity.requestPermissions`, sotto l’intent `androidx.health.ACTION_REQUEST_PERMISSIONS`). In più legge sonno, frequenza a riposo e variabilità, se Health Connect li ha. Il confronto è con le notti recenti della stessa persona. Se Zepp non ha scritto il sonno, la scheda lo dice e non inventa numeri.
+- **Sessione**: notifica ongoing con esercizio e serie (`Panca piana, serie 3 di 4`). Durante il recupero non c’è: resta il conto alla rovescia con −15s, +15s, Ferma e «Serie fatta». Il tocco apre la scheda. Si chiude al salvataggio, a sessione finita, o dopo 6 ore senza aggiornamenti.
+
 ## Build
 ```
 export JAVA_HOME=<JDK 17> ANDROID_HOME=<SDK con platform 34 + build-tools 34.0.0>

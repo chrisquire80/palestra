@@ -10,7 +10,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 4;
+    static final int API_VERSION = 5;
     private final MainActivity activity;
     private final Context app;
 
@@ -133,6 +133,16 @@ final class NativeBridge {
                 MainActivity.notifyJs("palestraHealthResult", HealthBridge.readJson(app, start));
             }
         }, "hc-read").start();
+    }
+
+    /**
+     * Sessione in corso: esercizio e serie. Durante il recupero la notifica non si somma al conto alla rovescia.
+     * Nessun token.
+     */
+    @JavascriptInterface
+    public void setSession(String json) {
+        if (json != null && json.contains("\"active\":true")) activity.ensureNotificationPermission();
+        SessionNotifier.apply(app, json);
     }
 
     @JavascriptInterface

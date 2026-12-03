@@ -1805,7 +1805,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.14.0</span></h1>
+          <h1>Palestra <span class="ver">v3.15.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3811,6 +3811,14 @@
       return n;
     }
 
+    // Ponte v5 (app Android 1.0.6): sonno e notifica della sessione. Con un ponte piu' vecchio non si chiamano.
+    function nativeV5() {
+      var n = nativeV3();
+      if (!n) return null;
+      try { if (Number(n.version()) < 5) return null; } catch (err) { return null; }
+      return n;
+    }
+
     var healthCache = null;
     var healthReading = false;
     var sessionStartedAt = 0;
@@ -4053,7 +4061,7 @@
       if (!n || healthReading || typeof n.healthRead !== "function" || typeof n.healthStatus !== "function") return;
       var st = null;
       try { st = JSON.parse(n.healthStatus() || "{}"); } catch (err) { return; }
-      if (!st || !st.available || !(st.steps || st.weight || st.heart || st.workouts)) return;
+      if (!st || !st.available || !(st.steps || st.weight || st.heart || st.workouts || st.sleep || st.resting || st.hrv)) return;
       var start = Number(openStart) || 0;
       if (!start && lastHealthWindow && lastHealthWindow.start && Date.now() - lastHealthWindow.end < 6 * 3600 * 1000) {
         start = lastHealthWindow.start;
@@ -4063,7 +4071,61 @@
         if (start > 0 && typeof n.healthReadWindow === "function") n.healthReadWindow(start);
         else n.healthRead();
       } catch (err2) { healthReading = false; return; }
-      if (view === "settings") render(true);
+      if (view === "settings" || view === "editor") render(true);
+    }
+
+    function sleepDurationIt(min) {
+      min = Math.max(0, Math.round(Number(min) || 0));
+      var h = Math.floor(min / 60);
+      var m = min % 60;
+      if (!h) return m === 1 ? "1 minuto" : m + " minuti";
+      var hs = h === 1 ? "1 ora" : h + " ore";
+      if (!m) return hs;
+      return hs + " e " + (m === 1 ? "1 minuto" : m + " minuti");
+    }
+
+    function sessionSnapshot() {
+      if (!data || !selected || !drafts[selected]) return { active: false };
+      var list = drafts[selected];
+      var started = false;
+      var current = null;
+      var pendingSave = false;
+      var anyOpen = false;
+      var lastName = "";
+      var i;
+      var j;
+      for (i = 0; i < list.length; i++) {
+        var ex = list[i];
+        if (!ex || ex.skipped) continue;
+        var sets = ex.sets || [];
+        if (sets.length) lastName = String(ex.name || "");
+        for (j = 0; j < sets.length; j++) {
+          var s = sets[j];
+          var locked = !!(s && (s.saved || s.queued));
+          var done = !!(s && (s.done || locked));
+          if (done) started = true;
+          if (!locked) {
+            anyOpen = true;
+            if (done) pendingSave = true;
+            else if (!current) current = { name: String(ex.name || ""), set: j + 1, of: sets.length };
+          }
+        }
+      }
+      if (!started || !anyOpen) return { active: false };
+      if (!current && pendingSave) return { active: true, exercise: lastName, set: 0, of: 0, save: true };
+      if (!current) return { active: false };
+      return { active: true, exercise: current.name, set: current.set, of: current.of, save: false };
+    }
+
+    var sessionSnapSent = "";
+    function nativeSyncSession() {
+      var n = nativeV5();
+      if (!n || typeof n.setSession !== "function" || !data) return;
+      var raw = "";
+      try { raw = JSON.stringify(sessionSnapshot()); } catch (err) { return; }
+      if (raw === sessionSnapSent) return;
+      sessionSnapSent = raw;
+      try { n.setSession(raw); } catch (err2) { sessionSnapSent = ""; }
     }
 
     function healthForSession(date, code) {
@@ -4131,16 +4193,24 @@
       healthReading = false;
       try { healthCache = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { healthCache = { error: "read" }; }
-      if (view === "settings" || view === "history" || view === "confirm") {
+      if (view === "settings" || view === "history" || view === "confirm" || view === "editor") {
         viewNeedsPaint[view] = true;
         render(true);
       }
     };
     window.palestraHealthStatus = function () {
-      if (view !== "settings" && view !== "history" && view !== "confirm") return;
+      if (view !== "settings" && view !== "history" && view !== "confirm" && view !== "editor") return;
       viewNeedsPaint[view] = true;
       render(true);
       nativeHealthKick();
+    };
+    window.palestraOpenSession = function () {
+      if (!data || view === "editor") return;
+      view = "editor";
+      errorText = "";
+      prs = [];
+      viewNeedsPaint.editor = true;
+      render();
     };
     window.palestraExportResult = function (raw) {
       var o = {};
@@ -5076,6 +5146,7 @@ function gmLiteFromRecent(recent) {
         }
       }
       syncTelegramBackButton();
+      nativeSyncSession();
     }
 
     function syncNav() {
@@ -5148,7 +5219,7 @@ function gmLiteFromRecent(recent) {
       else if (allSaved) saveLabel = saveSt.queued ? "In coda…" : "Sessione salvata ✓";
       else if (saveSt.unsavedDone > 0 && saveSt.unsavedUndone > 0) saveLabel = "Salva fatti (" + saveSt.unsavedDone + ")";
       else if (saveSt.unsavedDone > 0 && saveSt.saved > 0) saveLabel = "Completa (" + saveSt.unsavedDone + ")";
-      return '<section class="editor">' + paintGmToday() + '<div class="date-row"><label class="date">Data<input type="date" id="sessionDate" value="' + esc(dateValue) + '"></label></div>' +
+        return '<section class="editor">' + paintGmToday() + paintRecoveryCard() + '<div class="date-row"><label class="date">Data<input type="date" id="sessionDate" value="' + esc(dateValue) + '"></label></div>' +
         restRow +
         '<div class="choices">' + choices + "</div>" +
         '<p class="focus">' + esc(workout ? workout.focus : "") + "</p>" +
@@ -9403,6 +9474,7 @@ function gmLiteFromRecent(recent) {
         var nProblem = nativeNotifProblem(nInfo);
         lockHtml = '<p class="muted rest-note">App Android: il conto alla rovescia del recupero è nativo, sul blocco schermo, con −15s/+15s/Ferma. Suono e vibrazione partono a fine recupero e non abbassano la musica.</p>' +
           (nativeV3() ? '<p class="muted rest-note">Se hai appena toccato «Fatto», sul blocco schermo c’è anche «Serie fatta»: scrive quella serie nel foglio. Un secondo tocco non la duplica.</p>' : '') +
+          (nativeV5() ? '<p class="muted rest-note">Mentre la sessione è aperta, una notifica dice l’esercizio e la serie, per esempio «Panca piana, serie 3 di 4». Durante il recupero resta solo il conto alla rovescia. Si chiude quando salvi o finisci.</p>' : '') +
           (nInfo ? '<p class="muted rest-note">' + esc(nProblem || "Notifiche del conto alla rovescia: attive.") + "</p>" +
             '<div class="remind-notify"><button class="secondary" type="button" data-action="native-test-countdown">Prova sul blocco schermo (20 s)</button>' +
             '<button class="ghost" type="button" data-action="native-notif-fix">Impostazioni notifiche</button></div>' +
@@ -9428,6 +9500,81 @@ function gmLiteFromRecent(recent) {
         "</div></article>";
     }
 
+    function sleepFromLine(from) {
+      if (from === "zepp") return "Scritto da Zepp in Health Connect.";
+      if (from === "other") return "Arrivato da un’altra app in Health Connect.";
+      if (from === "mixed") return "Zepp e un’altra app hanno scritto la stessa notte: ne mostro una, senza sommarle.";
+      return "";
+    }
+
+    function recoveryVitals(cache) {
+      if (!cache || cache.error) return "";
+      var html = "";
+      var week = 7 * 24 * 3600 * 1000;
+      var now = Date.now();
+      if (cache.restingHr != null && cache.restingHrAt && now - cache.restingHrAt < week) {
+        html += '<p class="remind-sum">Frequenza a riposo · <b>' + esc(itNum(cache.restingHr)) + " bpm</b></p>";
+      }
+      if (cache.hrv != null && cache.hrvAt && now - cache.hrvAt < week) {
+        html += '<p class="remind-sum">Variabilità cardiaca · <b>' + esc(itNum(cache.hrv)) + " ms</b></p>";
+      }
+      return html;
+    }
+
+    function recoveryBody(st) {
+      if (!st || (!st.sleep && !st.resting && !st.hrv)) {
+        return '<p class="muted">Il sonno non è ancora consentito. In Impostazioni tocca «Aggiorna i permessi» e attiva il sonno. Senza quel permesso Palestra non può leggerlo.</p>';
+      }
+      if (!healthCache) return '<p class="muted">Leggo il sonno…</p>';
+      if (healthCache.error) return '<p class="muted">Non riesco a leggere il sonno ora. Tocca «Aggiorna dati».</p>';
+      var html = "";
+      var sleep = healthCache.sleep || null;
+      if (st.sleep) {
+        if (!sleep) html += '<p class="muted">Leggo il sonno…</p>';
+        else if (sleep.last && sleep.last.minutes != null) {
+          html += '<p class="remind-sum">Stanotte · <b>' + esc(sleepDurationIt(sleep.last.minutes)) + "</b></p>";
+          if (sleep.last.stages) {
+            var bits = [];
+            if (sleep.last.deep) bits.push("Profondo " + sleepDurationIt(sleep.last.deep));
+            if (sleep.last.rem) bits.push("REM " + sleepDurationIt(sleep.last.rem));
+            if (sleep.last.light) bits.push("Leggero " + sleepDurationIt(sleep.last.light));
+            if (sleep.last.awake) bits.push("Sveglio " + sleepDurationIt(sleep.last.awake));
+            if (bits.length) html += '<p class="remind-sum">' + esc(bits.join(" · ")) + "</p>";
+          }
+          var fromLine = sleepFromLine(sleep.last.from);
+          if (fromLine) html += '<p class="muted">' + esc(fromLine) + "</p>";
+          if (sleep.advice) {
+            html += '<p class="focus">' + esc(sleep.advice) + "</p>";
+            html += '<p class="muted">Indicazione semplice, non un consiglio medico.</p>';
+          }
+        } else if (sleep.older && sleep.older.date) {
+          html += '<p class="muted">Il sonno di stanotte non è ancora in Health Connect. L’ultima notte scritta è del ' +
+            esc(itDateShort(sleep.older.date)) + " (" + esc(sleepDurationIt(sleep.older.minutes)) +
+            "). Zepp a volte scrive in ritardo. Palestra non inventa questi dati.</p>";
+        } else {
+          html += '<p class="muted">In Health Connect non c’è sonno degli ultimi 14 giorni. Se l’Amazfit lo registra, in Zepp controlla Profilo, Collegamento account di terze parti, Health Connect, e attiva il sonno. Palestra non inventa questi dati.</p>';
+        }
+      } else {
+        html += '<p class="muted">Il sonno non è ancora consentito. In Impostazioni tocca «Aggiorna i permessi» e attiva il sonno.</p>';
+      }
+      html += recoveryVitals(healthCache);
+      return html;
+    }
+
+    function paintRecoveryCard() {
+      if (!nativeV5()) return "";
+      var n = nativeV5();
+      var st = null;
+      try { st = JSON.parse(n.healthStatus() || "{}"); } catch (err) { st = null; }
+      if (!st || !st.available) return "";
+      var any = !!(st.steps || st.weight || st.heart || st.workouts || st.exercise || st.sleep || st.resting || st.hrv);
+      var body = any
+        ? recoveryBody(st)
+        : '<p class="muted">Per il sonno dell’Amazfit, in Impostazioni tocca «Collega Health Connect» e consenti il sonno. Palestra legge solo ciò che Zepp ha già scritto.</p>';
+      if (!body) return "";
+      return '<article class="card"><h3>Sonno e recupero</h3>' + body + "</article>";
+    }
+
     function paintHealthCard() {
       var n = nativeV3();
       if (!n || typeof n.healthStatus !== "function") return "";
@@ -9436,7 +9583,7 @@ function gmLiteFromRecent(recent) {
       if (!st || !st.available) {
         return '<article class="card"><h3>Health Connect</h3><p class="muted">Non disponibile su questo telefono. Senza Health Connect, Palestra non può leggere ciò che l’app Zepp scrive dall’Amazfit. Il resto dell’app continua come prima.</p></article>';
       }
-      var granted = !!(st.steps || st.weight || st.heart || st.workouts || st.exercise);
+      var granted = !!(st.steps || st.weight || st.heart || st.workouts || st.exercise || st.sleep || st.resting || st.hrv);
       var lines = "";
       if (healthReading) lines += '<p class="muted">Leggo i dati…</p>';
       else if (healthCache && !healthCache.error) {
@@ -9476,10 +9623,14 @@ function gmLiteFromRecent(recent) {
         '<ol class="hc-steps">' +
           "<li>Aggiorna Zepp dal Play Store.</li>" +
           "<li>In Zepp: Profilo, Collegamento account di terze parti, Health Connect, Sincronizza con Health Connect.</li>" +
-          "<li>Consenti almeno passi, frequenza cardiaca, peso e allenamenti.</li>" +
-          "<li>Qui tocca «Collega Health Connect» e consenti la lettura, compresi gli allenamenti.</li>" +
+          (nativeV5()
+            ? "<li>Consenti almeno passi, frequenza cardiaca, peso, allenamenti e sonno.</li>" +
+              "<li>Qui tocca «Collega Health Connect» e consenti la lettura, compresi allenamenti e sonno.</li>"
+            : "<li>Consenti almeno passi, frequenza cardiaca, peso e allenamenti.</li>" +
+              "<li>Qui tocca «Collega Health Connect» e consenti la lettura, compresi gli allenamenti.</li>") +
         "</ol>" +
         '<p class="muted">I dati non sono in tempo reale. Zepp li scrive dopo essere andata in secondo piano, spesso non prima di 15 minuti. Poi tocca «Aggiorna dati». Il cuore della sessione e i passi di quel giorno compaiono nello Storico.</p>' +
+        (nativeV5() && granted ? "<h4>Sonno e recupero</h4>" + recoveryBody(st) : "") +
         notice + lines + last +
         '<div class="remind-notify"><button class="secondary" type="button" data-action="health-ask">' + (granted ? "Aggiorna i permessi" : "Collega Health Connect") + "</button>" +
         (granted ? '<button class="ghost" type="button" data-action="health-read">Aggiorna dati</button>' : "") +
@@ -10079,7 +10230,9 @@ function gmLiteFromRecent(recent) {
         if (!data) { view = "error"; render(); return; }
         view = "editor"; errorText = ""; prs = [];
         if (action === "again" || action === "continue-session") requestId = "";
-        render(); return;
+        render();
+        nativeHealthKick();
+        return;
       }
       if (action === "settings") { view = "settings"; errorText = ""; render(); refreshCalendarStatus(); refreshTelegramStatus(); nativeHealthKick(); return; }
       if (action === "theme") { applyTheme(button.getAttribute("data-theme") || "auto"); render(true); return; }
@@ -10848,6 +11001,7 @@ function gmLiteFromRecent(recent) {
       ensureFlushTimer();
       requestBackgroundSync();
       if (pendingCount) setTimeout(function () { flushQueue(); }, 4000);
+      nativeHealthKick();
     }
 
     document.body.addEventListener("submit", function (event) {
@@ -11059,6 +11213,8 @@ function gmLiteFromRecent(recent) {
           audioState: function () { return { ctx: audioCtx ? audioCtx.state : "none", timer: !!audioReleaseTimer }; },
           releaseAudio: releaseAudio,
           historyExportRows: historyExportRows,
+          sessionSnapshot: sessionSnapshot,
+          sleepDurationIt: sleepDurationIt,
           buildHistoryCsv: buildHistoryCsv,
           buildHistoryPdf: buildHistoryPdf,
           buildWeightLoadWeeks: buildWeightLoadWeeks,

@@ -10,5 +10,6 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         ReminderScheduler.reschedule(context);
         TodayWidget.updateAll(context);
+        try { SessionNotifier.render(context.getApplicationContext()); } catch (Exception ignored) {}
     }
 }

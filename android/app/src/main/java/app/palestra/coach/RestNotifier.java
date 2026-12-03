@@ -176,6 +176,7 @@ final class RestNotifier {
         scheduleAlarm(ctx, endAt);
         postCountdown(ctx, s);
         touchSurfaces(ctx);
+        SessionNotifier.onRestBoundary(ctx);
     }
 
     /** Dalle azioni della notifica: sposta la fine di deltaSec. */
@@ -202,6 +203,7 @@ final class RestNotifier {
         nm.cancel(ID_COUNT);
         nm.cancel(ID_DONE);
         touchSurfaces(ctx);
+        SessionNotifier.onRestBoundary(ctx);
     }
 
     /** Allarme scaduto: notifica di fine (alta priorita', vibrazione) + suono con audio focus transitorio. */
@@ -235,6 +237,7 @@ final class RestNotifier {
                 .setTimeoutAfter(10 * 60 * 1000L)
                 .build();
         try { nm.notify(ID_DONE, n); } catch (SecurityException ignored) {}
+        SessionNotifier.onRestBoundary(ctx);
         if (!notifOn) { // senza permesso notifiche il canale non vibra: vibra direttamente
             Vibrator v = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
             if (v != null && v.hasVibrator()) {
