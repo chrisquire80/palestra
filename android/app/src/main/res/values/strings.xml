@@ -9,6 +9,8 @@
     <string name="tile_label">Recupero</string>
     <string name="shortcut_rest_short">Avvia recupero</string>
     <string name="shortcut_rest_long">Avvia il timer di recupero</string>
+    <string name="ch_session_name">Allenamento in corso</string>
+    <string name="ch_session_desc">Esercizio e serie della sessione aperta. Nessun suono. Durante il recupero resta il conto alla rovescia.</string>
     <string name="set_done">Serie fatta</string>
     <string name="set_logged">Serie registrata</string>
 </resources>

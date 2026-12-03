@@ -3,11 +3,15 @@ package app.palestra.coach;
 import org.junit.Test;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
+import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class NativeLogicTest {
@@ -153,5 +157,131 @@ public class NativeLogicTest {
         assertEquals("text/csv", ExportNames.safeMime("text/csv"));
         assertEquals("application/pdf", ExportNames.safeMime("application/pdf"));
         assertEquals("application/octet-stream", ExportNames.safeMime("text/html"));
+    }
+
+    @Test
+    public void lastNightIgnoresADaytimeNapAndDoesNotDoubleCountZepp() {
+        ZoneId rome = ZoneId.of("Europe/Rome");
+        LocalDate today = LocalDate.of(2026, 12, 3);
+        long start = zoned(2026, 12, 2, 23, 0, rome);
+        long end = zoned(2026, 12, 3, 7, 0, rome);
+        SleepAdvice.Span zepp = new SleepAdvice.Span(start, end, 80, 90, 250, 20, true);
+        SleepAdvice.Span copy = new SleepAdvice.Span(start, end, 10, 10, 10, 10, false);
+        SleepAdvice.Span nap = new SleepAdvice.Span(zoned(2026, 12, 3, 16, 0, rome), zoned(2026, 12, 3, 16, 40, rome), -1, -1, -1, -1, true);
+        SleepAdvice.Span morningNap = new SleepAdvice.Span(zoned(2026, 12, 3, 10, 0, rome), zoned(2026, 12, 3, 11, 0, rome), -1, -1, -1, -1, true);
+        java.util.List<SleepAdvice.Night> nights = SleepAdvice.nights(Arrays.asList(zepp, copy, nap, morningNap), rome, today, 14);
+        assertEquals(1, nights.size());
+        assertEquals("2026-12-03", nights.get(0).date);
+        assertEquals(8 * 60, nights.get(0).minutes);
+        assertEquals("zepp", nights.get(0).from);
+        assertEquals(80, nights.get(0).deepMin);
+        assertEquals(90, nights.get(0).remMin);
+    }
+
+    @Test
+    public void splitNightIsSummedWhenThePiecesDoNotOverlap() {
+        ZoneId rome = ZoneId.of("Europe/Rome");
+        LocalDate today = LocalDate.of(2026, 12, 3);
+        SleepAdvice.Span first = new SleepAdvice.Span(zoned(2026, 12, 2, 23, 0, rome), zoned(2026, 12, 3, 3, 0, rome), -1, -1, -1, -1, true);
+        SleepAdvice.Span second = new SleepAdvice.Span(zoned(2026, 12, 3, 3, 20, rome), zoned(2026, 12, 3, 7, 20, rome), -1, -1, -1, -1, true);
+        java.util.List<SleepAdvice.Night> nights = SleepAdvice.nights(Arrays.asList(first, second), rome, today, 14);
+        assertEquals(1, nights.size());
+        assertEquals(8 * 60, nights.get(0).minutes);
+    }
+
+    @Test
+    public void adviceComparesLastNightWithHisOwnAverage() {
+        SleepAdvice.Result steady = SleepAdvice.advise(Arrays.asList(
+                night("2026-11-30", 420), night("2026-12-01", 420), night("2026-12-02", 420), night("2026-12-03", 420)
+        ), "2026-12-03", SleepAdvice.Vitals.NONE);
+        assertEquals("steady", steady.tone);
+        assertEquals("Stanotte hai dormito 7 ore, in linea con la tua media di 7 ore. Allenati come al solito.", steady.text);
+
+        SleepAdvice.Result easy = SleepAdvice.advise(Arrays.asList(
+                night("2026-11-30", 480), night("2026-12-01", 480), night("2026-12-02", 480), night("2026-12-03", 360)
+        ), "2026-12-03", SleepAdvice.Vitals.NONE);
+        assertEquals("easy", easy.tone);
+        assertEquals("Stanotte hai dormito 6 ore, meno della tua media di 8 ore. Oggi sembra una giornata per andarci piano.", easy.text);
+
+        SleepAdvice.Result push = SleepAdvice.advise(Arrays.asList(
+                night("2026-11-30", 420), night("2026-12-01", 420), night("2026-12-02", 420), night("2026-12-03", 480)
+        ), "2026-12-03", SleepAdvice.Vitals.NONE);
+        assertEquals("push", push.tone);
+        assertEquals("Stanotte hai dormito 8 ore, più della tua media di 7 ore. Oggi può essere una giornata per spingere, se ti senti bene.", push.text);
+    }
+
+    @Test
+    public void adviceWithoutEnoughNightsDoesNotInventAComparison() {
+        SleepAdvice.Result few = SleepAdvice.advise(Arrays.asList(night("2026-12-02", 400), night("2026-12-03", 420)), "2026-12-03", SleepAdvice.Vitals.NONE);
+        assertEquals("few", few.tone);
+        assertEquals("Stanotte hai dormito 7 ore. Non ho ancora abbastanza notti tue per un confronto.", few.text);
+        assertEquals(0, few.avgMinutes);
+        assertNull(SleepAdvice.advise(Collections.singletonList(night("2026-12-02", 480)), "2026-12-03", SleepAdvice.Vitals.NONE));
+    }
+
+    @Test
+    public void poorStagesOrHighRestingHeartRateSoftenAPush() {
+        SleepAdvice.Night last = staged("2026-12-03", 420, 20, 20);
+        SleepAdvice.Night a = staged("2026-12-02", 420, 90, 90);
+        SleepAdvice.Night b = staged("2026-12-01", 420, 90, 90);
+        SleepAdvice.Night c = staged("2026-11-30", 420, 90, 90);
+        SleepAdvice.Result stages = SleepAdvice.advise(Arrays.asList(c, b, a, last), "2026-12-03", SleepAdvice.Vitals.NONE);
+        assertEquals("easy", stages.tone);
+        assertTrue(stages.text.contains("in linea con la tua media"));
+        assertTrue(stages.text.contains("Sonno profondo e REM sotto il tuo solito."));
+        assertTrue(stages.text.endsWith("Oggi sembra una giornata per andarci piano."));
+
+        SleepAdvice.Result heart = SleepAdvice.advise(Arrays.asList(
+                night("2026-11-30", 420), night("2026-12-01", 420), night("2026-12-02", 420), night("2026-12-03", 480)
+        ), "2026-12-03", new SleepAdvice.Vitals(70, 55, 0, 0));
+        assertEquals("steady", heart.tone);
+        assertTrue(heart.text.contains("più della tua media"));
+        assertTrue(heart.text.contains("Frequenza a riposo più alta del tuo solito."));
+        assertTrue(heart.text.endsWith("Allenati come al solito."));
+    }
+
+    @Test
+    public void shortNightIsNotCalledAPushDay() {
+        SleepAdvice.Result r = SleepAdvice.advise(Arrays.asList(
+                night("2026-11-30", 280), night("2026-12-01", 280), night("2026-12-02", 280), night("2026-12-03", 330)
+        ), "2026-12-03", SleepAdvice.Vitals.NONE);
+        assertEquals("steady", r.tone);
+        assertTrue(r.text.contains("È comunque una notte corta."));
+        assertTrue(r.text.endsWith("Allenati come al solito."));
+    }
+
+    @Test
+    public void restingBaselineNeedsThreeEarlierSamples() {
+        assertEquals(50, SleepAdvice.baseline(new int[]{70, 48, 50, 52}));
+        assertEquals(0, SleepAdvice.baseline(new int[]{70, 48, 50}));
+        assertEquals(0, SleepAdvice.baseline(null));
+    }
+
+    @Test
+    public void sessionLineNamesTheSetAndStaysOffDuringRest() {
+        assertEquals("Panca piana, serie 3 di 4", SessionCopy.line("Panca piana", 3, 4, false));
+        assertEquals("Panca piana, serie fatte · tocca per salvare", SessionCopy.line("  Panca piana  ", 4, 4, true));
+        assertEquals("Tocca per salvare la sessione", SessionCopy.line("", 0, 0, true));
+        String longName = "Esercizio con un nome davvero molto lungo oltre il limite";
+        String line = SessionCopy.line(longName, 1, 3, false);
+        assertTrue(line.endsWith(", serie 1 di 3"));
+        assertTrue(line.length() < longName.length());
+        long now = 1_700_000_000_000L;
+        assertTrue(SessionCopy.ownNotification(true, false, now, now));
+        assertFalse(SessionCopy.ownNotification(true, true, now, now));
+        assertFalse(SessionCopy.ownNotification(false, false, now, now));
+        assertFalse(SessionCopy.ownNotification(true, false, now - SessionCopy.FRESH_MS - 1, now));
+    }
+
+    private static long zoned(int y, int m, int d, int h, int min, ZoneId zone) {
+        return ZonedDateTime.of(y, m, d, h, min, 0, 0, zone).toInstant().toEpochMilli();
+    }
+
+    private static SleepAdvice.Night night(String date, int minutes) {
+        return new SleepAdvice.Night(date, minutes, -1, -1, -1, -1, "zepp");
+    }
+
+    private static SleepAdvice.Night staged(String date, int minutes, int deep, int rem) {
+        return new SleepAdvice.Night(date, minutes, deep, rem, Math.max(0, minutes - deep - rem), 0, "zepp");
     }
 }

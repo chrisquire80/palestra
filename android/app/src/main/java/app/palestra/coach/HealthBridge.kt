@@ -5,6 +5,9 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Metadata
@@ -21,9 +24,10 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * Lettura di passi, peso, frequenza cardiaca e allenamenti gia' scritti in Health Connect
+ * Lettura di passi, peso, frequenza cardiaca, sonno e allenamenti gia' scritti in Health Connect
  * (per esempio da Zepp) e scrittura della sessione di Palestra.
  * Non c'e' un collegamento diretto con l'orologio: se Zepp non ha scritto nulla, la risposta e' vuota.
+ * Il sonno mancante resta assente: non viene inventato.
  * Se Health Connect non c'e', ogni metodo risponde in modo vuoto e non lancia.
  */
 object HealthBridge {
@@ -45,6 +49,15 @@ object HealthBridge {
     @JvmField
     val WRITE_EXERCISE: String = HealthPermission.getWritePermission(ExerciseSessionRecord::class)
 
+    @JvmField
+    val READ_SLEEP: String = HealthPermission.getReadPermission(SleepSessionRecord::class)
+
+    @JvmField
+    val READ_RESTING: String = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
+
+    @JvmField
+    val READ_HRV: String = HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)
+
     @Volatile
     private var grants: Set<String>? = null
 
@@ -52,7 +65,9 @@ object HealthBridge {
     private var grantsAt: Long = 0
 
     @JvmStatic
-    fun permissions(): Set<String> = setOf(READ_STEPS, READ_WEIGHT, READ_HEART, READ_EXERCISE, WRITE_EXERCISE)
+    fun permissions(): Set<String> = setOf(
+        READ_STEPS, READ_WEIGHT, READ_HEART, READ_EXERCISE, WRITE_EXERCISE, READ_SLEEP, READ_RESTING, READ_HRV
+    )
 
     @JvmStatic
     fun permissionArray(): Array<String> = permissions().toTypedArray()
@@ -99,6 +114,9 @@ object HealthBridge {
         o.put("heart", g?.contains(READ_HEART) == true)
         o.put("workouts", g?.contains(READ_EXERCISE) == true)
         o.put("exercise", g?.contains(WRITE_EXERCISE) == true)
+        o.put("sleep", g?.contains(READ_SLEEP) == true)
+        o.put("resting", g?.contains(READ_RESTING) == true)
+        o.put("hrv", g?.contains(READ_HRV) == true)
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         o.put("lastWrite", p.getLong("lastWrite", 0))
         o.put("lastOk", p.getBoolean("lastOk", false))
@@ -192,6 +210,9 @@ object HealthBridge {
             val samples = if (got.contains(READ_HEART)) readHeartSamples(client, windowStart, now) else emptyList()
             if (got.contains(READ_EXERCISE)) appendWorkouts(app, client, windowStart, now, samples, out)
             if (got.contains(READ_STEPS)) appendStepsByDay(client, windowStart, end, out)
+            if (got.contains(READ_SLEEP) || got.contains(READ_RESTING) || got.contains(READ_HRV)) {
+                appendRecovery(app, client, got, today, out)
+            }
             if (openStart > 0L && openStart < now.toEpochMilli()) {
                 val stats = HealthMath.hrStats(samplesIn(samples, openStart, now.toEpochMilli()))
                 if (stats != null) {
@@ -365,6 +386,245 @@ object HealthBridge {
             left -= share
             cursor = sliceEnd
         }
+    }
+
+    private data class InstantValue(val at: Long, val value: Int)
+
+    /**
+     * Sonno della notte (sessioni che coprono il cuore della notte), frequenza a riposo e HRV.
+     * Se un permesso c'e' ma i record no, il campo resta vuoto.
+     */
+    private fun appendRecovery(
+        app: Context,
+        client: HealthConnectClient,
+        got: Set<String>,
+        today: LocalDate,
+        out: JSONObject
+    ) {
+        val now = Instant.now()
+        val nowMs = now.toEpochMilli()
+        val fromVitals = today.minusDays(16).atStartOfDay(zone).toInstant()
+        val fromSleep = today.minusDays(63).atStartOfDay(zone).toInstant()
+        val restingPoints = if (got.contains(READ_RESTING)) readResting(client, fromVitals, now) else emptyList()
+        val hrvPoints = if (got.contains(READ_HRV)) readHrv(client, fromVitals, now) else emptyList()
+        val rhr = advicePair(restingPoints, nowMs)
+        val hrv = advicePair(hrvPoints, nowMs)
+        val vitals = SleepAdvice.Vitals(rhr.first, rhr.second, hrv.first, hrv.second)
+        if (got.contains(READ_SLEEP)) {
+            val nights = SleepAdvice.nights(readSleepSpans(app, client, fromSleep, now), zone, today, 56)
+            val todayKey = today.toString()
+            var lastNight: SleepAdvice.Night? = null
+            var olderNight: SleepAdvice.Night? = null
+            for (n in nights) {
+                val previous = olderNight
+                if (n.date == todayKey) lastNight = n
+                else if (n.date < todayKey && (previous == null || n.date > previous.date)) olderNight = n
+            }
+            val last = lastNight
+            val older = olderNight
+            val sleep = JSONObject()
+            if (last != null) {
+                val o = JSONObject()
+                o.put("date", last.date)
+                o.put("minutes", last.minutes)
+                o.put("from", last.from)
+                if (last.deepMin >= 0) {
+                    o.put("stages", true)
+                    o.put("deep", last.deepMin)
+                    o.put("rem", last.remMin)
+                    o.put("light", last.lightMin)
+                    o.put("awake", last.awakeMin)
+                } else {
+                    o.put("stages", false)
+                }
+                sleep.put("last", o)
+            } else {
+                sleep.put("last", JSONObject.NULL)
+            }
+            if (last == null && older != null) {
+                val o = JSONObject()
+                o.put("date", older.date)
+                o.put("minutes", older.minutes)
+                sleep.put("older", o)
+            }
+            val advice = if (last != null) SleepAdvice.advise(nights, todayKey, vitals) else null
+            if (advice != null) {
+                sleep.put("advice", advice.text)
+                sleep.put("tone", advice.tone)
+                sleep.put("avgMinutes", advice.avgMinutes)
+                sleep.put("compared", advice.compared)
+            }
+            val nightsJson = org.json.JSONArray()
+            for (n in nights) {
+                val row = JSONObject()
+                row.put("date", n.date)
+                row.put("minutes", n.minutes)
+                nightsJson.put(row)
+            }
+            sleep.put("nights", nightsJson)
+            sleep.put("count", nights.size)
+            out.put("sleep", sleep)
+        }
+        val showRhr = recentPoint(restingPoints, nowMs)
+        if (showRhr != null) {
+            out.put("restingHr", showRhr.value)
+            out.put("restingHrAt", showRhr.at)
+        }
+        val showHrv = recentPoint(hrvPoints, nowMs)
+        if (showHrv != null) {
+            out.put("hrv", showHrv.value)
+            out.put("hrvAt", showHrv.at)
+        }
+    }
+
+    /** Coppia (ultimo, media delle precedenti) solo se l'ultimo valore ha meno di 36 ore. */
+    private fun advicePair(points: List<InstantValue>, nowMs: Long): Pair<Int, Int> {
+        if (points.isEmpty()) return 0 to 0
+        val sorted = points.sortedByDescending { it.at }
+        val latest = sorted[0]
+        if (nowMs - latest.at > 36L * 60L * 60L * 1000L) return 0 to 0
+        val values = IntArray(sorted.size) { sorted[it].value }
+        return latest.value to SleepAdvice.baseline(values)
+    }
+
+    private fun recentPoint(points: List<InstantValue>, nowMs: Long): InstantValue? {
+        val latest = points.maxByOrNull { it.at } ?: return null
+        if (nowMs - latest.at > 7L * 24L * 60L * 60L * 1000L) return null
+        return latest
+    }
+
+    private fun readSleepSpans(app: Context, client: HealthConnectClient, start: Instant, end: Instant): List<SleepAdvice.Span> {
+        val out = ArrayList<SleepAdvice.Span>()
+        try {
+            var token: String? = null
+            var pages = 0
+            while (pages < 3) {
+                val pageToken = token
+                val page = runBlocking {
+                    withTimeout(6000) {
+                        client.readRecords(
+                            ReadRecordsRequest(
+                                SleepSessionRecord::class,
+                                TimeRangeFilter.between(start, end),
+                                emptySet(),
+                                true,
+                                200,
+                                pageToken
+                            )
+                        )
+                    }
+                }
+                for (rec in page.records) {
+                    try {
+                        val span = spanOf(app, rec)
+                        if (span != null) out.add(span)
+                    } catch (t: Throwable) { /* una sessione illeggibile non cancella le altre */ }
+                }
+                token = page.pageToken
+                pages++
+                if (token.isNullOrEmpty()) break
+            }
+        } catch (t: Throwable) { /* il sonno resta assente */ }
+        return out
+    }
+
+    private fun spanOf(app: Context, rec: SleepSessionRecord): SleepAdvice.Span? {
+        val start = rec.startTime.toEpochMilli()
+        val end = rec.endTime.toEpochMilli()
+        if (end <= start) return null
+        var deep = 0
+        var rem = 0
+        var light = 0
+        var awake = 0
+        var breakdown = false
+        for (stage in rec.stages ?: emptyList()) {
+            val ms = stage.endTime.toEpochMilli() - stage.startTime.toEpochMilli()
+            if (ms <= 0L) continue
+            val min = Math.round(ms / 60000.0).toInt()
+            when (stage.stage) {
+                SleepSessionRecord.STAGE_TYPE_DEEP -> {
+                    deep += min
+                    breakdown = true
+                }
+                SleepSessionRecord.STAGE_TYPE_REM -> {
+                    rem += min
+                    breakdown = true
+                }
+                SleepSessionRecord.STAGE_TYPE_LIGHT -> {
+                    light += min
+                    breakdown = true
+                }
+                SleepSessionRecord.STAGE_TYPE_SLEEPING -> light += min
+                SleepSessionRecord.STAGE_TYPE_AWAKE,
+                SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
+                SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> awake += min
+                else -> {}
+            }
+        }
+        val pkg = rec.metadata.dataOrigin.packageName
+        var label = ""
+        if (pkg.isNotEmpty()) {
+            try {
+                val pm = app.packageManager
+                label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            } catch (t: Throwable) {
+                label = ""
+            }
+        }
+        val zepp = pkg.contains("huami") || pkg.contains("zepp") ||
+            label.contains("Zepp", true) || label.contains("Amazfit", true)
+        return if (breakdown) SleepAdvice.Span(start, end, deep, rem, light, awake, zepp)
+        else SleepAdvice.Span(start, end, -1, -1, -1, -1, zepp)
+    }
+
+    private fun readResting(client: HealthConnectClient, start: Instant, end: Instant): List<InstantValue> {
+        val out = ArrayList<InstantValue>()
+        try {
+            val page = runBlocking {
+                withTimeout(6000) {
+                    client.readRecords(
+                        ReadRecordsRequest(
+                            RestingHeartRateRecord::class,
+                            TimeRangeFilter.between(start, end),
+                            emptySet(),
+                            false,
+                            100,
+                            null
+                        )
+                    )
+                }
+            }
+            for (rec in page.records) {
+                val bpm = rec.beatsPerMinute
+                if (bpm in 35L..110L) out.add(InstantValue(rec.time.toEpochMilli(), bpm.toInt()))
+            }
+        } catch (t: Throwable) { /* la frequenza a riposo resta assente */ }
+        return out
+    }
+
+    private fun readHrv(client: HealthConnectClient, start: Instant, end: Instant): List<InstantValue> {
+        val out = ArrayList<InstantValue>()
+        try {
+            val page = runBlocking {
+                withTimeout(6000) {
+                    client.readRecords(
+                        ReadRecordsRequest(
+                            HeartRateVariabilityRmssdRecord::class,
+                            TimeRangeFilter.between(start, end),
+                            emptySet(),
+                            false,
+                            100,
+                            null
+                        )
+                    )
+                }
+            }
+            for (rec in page.records) {
+                val ms = rec.heartRateVariabilityMillis
+                if (ms in 5.0..200.0) out.add(InstantValue(rec.time.toEpochMilli(), Math.round(ms).toInt()))
+            }
+        } catch (t: Throwable) { /* la variabilita' resta assente */ }
+        return out
     }
 
     private fun exerciseLabel(type: Int): String = when (type) {

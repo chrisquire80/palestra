@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "chrisquire80.github.io";
     private static final String PATH = "/palestra";
     static final String ACTION_START_REST = "app.palestra.coach.START_REST";
+    static final String EXTRA_OPEN_SESSION = "openSession";
     private static final int REQ_FILE = 41;
     private static final int REQ_NOTIF = 42;
     private static final int REQ_HEALTH = 43;
@@ -118,6 +119,11 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageFinished(WebView view, String url) {
+                if (url != null && url.contains("chrisquire80.github.io/palestra")) maybeOpenSession(getIntent());
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri u = request.getUrl();
                 if (isAppUrl(u)) return false;
@@ -154,6 +160,14 @@ public class MainActivity extends Activity {
         setIntent(intent);
         loadFromIntent(intent);
         handleStartRest(intent);
+        if (web != null && web.getUrl() != null) maybeOpenSession(intent);
+    }
+
+    /** Tap sulla notifica di sessione: la PWA torna alla scheda aperta. */
+    private void maybeOpenSession(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_OPEN_SESSION, false) || web == null) return;
+        intent.removeExtra(EXTRA_OPEN_SESSION);
+        web.evaluateJavascript("try{window.palestraOpenSession&&window.palestraOpenSession()}catch(e){}", null);
     }
 
     /** VIEW (link dal foglio, con #t=...) o SEND (Condividi) -> carica nella WebView; altrimenti la home della PWA. */
@@ -343,7 +357,7 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT < 34) i.setPackage("com.google.android.apps.healthdata");
             startActivity(i);
         } catch (Exception ignored) {
-            HealthBridge.setNotice(this, "Health Connect non si apre da Palestra. Aprilo dal telefono e consenti passi, peso, frequenza cardiaca, lettura degli allenamenti e scrittura della sessione.");
+            HealthBridge.setNotice(this, "Health Connect non si apre da Palestra. Aprilo dal telefono e consenti passi, peso, frequenza cardiaca, sonno, lettura degli allenamenti e scrittura della sessione.");
             notifyJs("palestraHealthStatus", null);
         }
     }
