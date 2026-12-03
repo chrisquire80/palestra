@@ -49,6 +49,9 @@ object HealthBridge {
     fun permissions(): Set<String> = setOf(READ_STEPS, READ_WEIGHT, READ_HEART, WRITE_EXERCISE)
 
     @JvmStatic
+    fun permissionArray(): Array<String> = permissions().toTypedArray()
+
+    @JvmStatic
     fun available(ctx: Context): Boolean = try {
         HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
     } catch (t: Throwable) {
@@ -56,9 +59,17 @@ object HealthBridge {
     }
 
     @JvmStatic
-    fun remember(@Suppress("UNUSED_PARAMETER") ctx: Context, granted: Set<String>?) {
+    fun remember(ctx: Context, granted: Set<String>?) {
         grants = granted ?: emptySet()
         grantsAt = System.currentTimeMillis()
+        if (grants?.isNotEmpty() == true) setNotice(ctx, "")
+    }
+
+    @JvmStatic
+    fun setNotice(ctx: Context, notice: String?) {
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("notice", notice ?: "")
+            .apply()
     }
 
     @JvmStatic
@@ -84,6 +95,8 @@ object HealthBridge {
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         o.put("lastWrite", p.getLong("lastWrite", 0))
         o.put("lastOk", p.getBoolean("lastOk", false))
+        val notice = p.getString("notice", "") ?: ""
+        if (notice.isNotEmpty()) o.put("notice", notice)
         if (ok && System.currentTimeMillis() - grantsAt > 60_000) refreshGrants(ctx.applicationContext)
         return o.toString()
     }

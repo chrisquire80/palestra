@@ -1799,7 +1799,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.13.0</span></h1>
+          <h1>Palestra <span class="ver">v3.13.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -8753,9 +8753,10 @@ function gmLiteFromRecent(recent) {
         lines = '<p class="muted">Non riesco a leggere ora.</p>';
       }
       var last = st.lastOk ? '<p class="muted">Ultima sessione scritta in Health Connect.</p>' : "";
+      var notice = st.notice ? '<p class="alert">' + esc(st.notice) + "</p>" : "";
       return '<article class="card"><h3>Health Connect</h3>' +
         '<p class="muted">Legge passi, peso e frequenza cardiaca. Quando completi una sessione la scrive come allenamento. Se non concedi i permessi, l’app continua senza.</p>' +
-        lines + last +
+        notice + lines + last +
         '<div class="remind-notify"><button class="secondary" type="button" data-action="health-ask">' + (granted ? "Aggiorna i permessi" : "Collega Health Connect") + "</button>" +
         (granted ? '<button class="ghost" type="button" data-action="health-read">Aggiorna dati</button>' : "") +
         "</div></article>";
