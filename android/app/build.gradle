@@ -64,7 +64,7 @@ android {
 
 dependencies {
     // 1.1.0 stabile richiede compileSdk 36 e AGP 8.9. alpha07 resta su compileSdk 34, come il resto del progetto.
-    implementation 'androidx.core:core:1.12.1'
+    implementation 'androidx.core:core:1.12.0'
     implementation 'androidx.health.connect:connect-client:1.1.0-alpha07'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
     testImplementation 'junit:junit:4.13.2'
