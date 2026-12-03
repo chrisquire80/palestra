@@ -91,10 +91,13 @@ final class RestNotifier {
     static Notification buildCountdown(Context ctx, RestState s) {
         long now = System.currentTimeMillis();
         String title = s.label.isEmpty() ? "Recupero" : "Recupero · " + s.label;
+        SetLog.Face face = SetLog.face(ctx);
+        boolean showLoad = SetDoneCopy.visible(face.status);
         Notification.Builder b = new Notification.Builder(ctx, CH_COUNT)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle(title)
-                .setContentText("Fine alle " + hhmm(s.endAt))
+                .setContentText(CountdownDetail.line(hhmm(s.endAt),
+                        showLoad ? face.reps : "", showLoad ? face.kg : "", showLoad ? face.rir : ""))
                 .setWhen(s.endAt)
                 .setShowWhen(true)
                 .setUsesChronometer(true)
@@ -119,6 +122,8 @@ final class RestNotifier {
         // e DecoratedCustomViewStyle non e' fra gli stili promossi. Dopo «Fatto» il cronometro spariva dal blocco schermo.
         // I tasti restano tre (MAX_ACTION_BUTTONS). Un'azione contestuale non aggiunge il quarto: su una notifica
         // promossa getContextualActions() e' vuoto. «Serie fatta» e' la notifica ID_SET.
+        // Niente barra: ProgressStyle e' API 36, assente da compileSdk 34, e sia quella sia setProgress
+        // fissano un numero che il sistema non fa avanzare. Il cronometro invece scorre da solo.
         return b.build();
     }
 
@@ -135,9 +140,9 @@ final class RestNotifier {
     }
 
     /**
-     * Notifica non promossa, con il solo tasto «Serie fatta». Importanza DEFAULT e visibilita' pubblica,
-     * cosi' compare sul blocco schermo accanto al cronometro senza occupare il chip. Non e' ongoing:
-     * un ongoing non promosso su Android 16 resta nella tendina.
+     * Notifica non promossa. Il tocco sul corpo registra la serie (stesso broadcast del tasto),
+     * finche' non e' gia' registrata: allora apre l'app. Importanza DEFAULT, senza promozione,
+     * cosi' non ruba il chip del cronometro. Non e' ongoing: un ongoing non promosso su Android 16 resta nella tendina.
      */
     private static void postSetDone(Context ctx) {
         SetLog.Face face = SetLog.face(ctx);
@@ -147,20 +152,21 @@ final class RestNotifier {
         }
         ensureChannels(ctx);
         boolean logged = SetDoneCopy.logged(face.status);
+        boolean tapWrites = SetDoneCopy.tappable(face.status);
         Notification.Builder b = new Notification.Builder(ctx, CH_SET)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle(ctx.getString(logged ? R.string.set_logged : R.string.set_done))
-                .setContentText(SetDoneCopy.text(face.name, face.serie))
+                .setContentText(SetDoneCopy.text(face.name, face.serie, face.status))
                 .setOngoing(false)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(false)
                 .setCategory(Notification.CATEGORY_STATUS)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setColor(ctx.getColor(R.color.notif_accent))
-                .setContentIntent(openApp(ctx))
+                .setContentIntent(tapWrites ? receiverIntent(ctx, ACTION_SET_DONE, 14) : openApp(ctx))
                 .setShowWhen(false)
                 .setTimeoutAfter(SET_DONE_TIMEOUT_MS);
-        if (SetDoneCopy.tappable(face.status)) {
+        if (tapWrites) {
             b.addAction(action(ctx, R.drawable.ic_action_done, ctx.getString(R.string.set_done), ACTION_SET_DONE, 14));
         }
         if (SetDoneCopy.requestsPromotion()) {

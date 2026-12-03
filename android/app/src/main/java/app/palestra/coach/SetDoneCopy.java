@@ -28,12 +28,25 @@ public final class SetDoneCopy {
         return SetLogMachine.OK.equals(status);
     }
 
-    public static String text(String name, int serie) {
+    /**
+     * Riga della notifica. Se la serie non e' ancora registrata il testo inizia con l'invito al tocco:
+     * il corpo della notifica, non solo il tasto nascosto nell'espansione, manda saveSession.
+     */
+    public static String text(String name, int serie, String status) {
+        String who = who(name, serie);
+        if (logged(status)) return who.isEmpty() ? "Serie registrata" : who;
+        String hint = SetLogMachine.SENDING.equals(status) ? "Registro…"
+                : SetLogMachine.ERROR.equals(status) ? "Tocca per riprovare"
+                : "Tocca per registrare";
+        return who.isEmpty() ? hint : hint + " · " + who;
+    }
+
+    static String who(String name, int serie) {
         String n = name == null ? "" : name.trim();
         if (n.length() > 40) n = n.substring(0, 40).trim();
         if (serie > 0 && !n.isEmpty()) return n + " · serie " + serie;
         if (!n.isEmpty()) return n;
         if (serie > 0) return "Serie " + serie;
-        return "Registra la serie nel diario";
+        return "";
     }
 }

@@ -284,12 +284,28 @@ public class NativeLogicTest {
         assertTrue(SetDoneCopy.visible(SetLogMachine.OK));
         assertFalse(SetDoneCopy.tappable(SetLogMachine.OK));
         assertTrue(SetDoneCopy.logged(SetLogMachine.OK));
-        assertEquals("Panca piana · serie 2", SetDoneCopy.text("  Panca piana  ", 2));
-        assertEquals("Registra la serie nel diario", SetDoneCopy.text("  ", 0));
+        assertEquals("Tocca per registrare · Panca piana · serie 2", SetDoneCopy.text("  Panca piana  ", 2, SetLogMachine.ARMED));
+        assertEquals("Tocca per registrare", SetDoneCopy.text("  ", 0, SetLogMachine.ARMED));
+        assertEquals("Tocca per riprovare · Panca piana · serie 2", SetDoneCopy.text("Panca piana", 2, SetLogMachine.ERROR));
+        assertEquals("Registro… · Panca piana · serie 2", SetDoneCopy.text("Panca piana", 2, SetLogMachine.SENDING));
+        assertEquals("Panca piana · serie 2", SetDoneCopy.text("Panca piana", 2, SetLogMachine.OK));
+        assertFalse(SetDoneCopy.text("Panca piana", 2, SetLogMachine.OK).contains("Tocca"));
         String longName = "Esercizio con un nome davvero molto lungo oltre il limite";
-        assertTrue(SetDoneCopy.text(longName, 1).startsWith("Esercizio"));
-        assertTrue(SetDoneCopy.text(longName, 1).endsWith(" · serie 1"));
-        assertTrue(SetDoneCopy.text(longName, 1).length() < longName.length());
+        String shown = SetDoneCopy.text(longName, 1, SetLogMachine.ARMED);
+        assertTrue(shown.startsWith("Tocca per registrare · Esercizio"));
+        assertTrue(shown.endsWith(" · serie 1"));
+        assertFalse(shown.contains(longName));
+    }
+
+    @Test
+    public void countdownLineAddsLoadWhenTheSetHasIt() {
+        assertEquals("Fine alle 22:28", CountdownDetail.line("22:28", "", "", ""));
+        assertEquals("Fine alle 22:28", CountdownDetail.line("22:28", "  ", null, ""));
+        assertEquals("Fine alle 22:28 · 60 kg × 8", CountdownDetail.line("22:28", "8", "60", ""));
+        assertEquals("Fine alle 22:28 · 62,5 kg × 8 · RIR 2", CountdownDetail.line("22:28", "8", "62.5", "2"));
+        assertEquals("Fine alle 22:28 · 8 rip", CountdownDetail.line("22:28", "8", "", ""));
+        assertEquals("Fine alle 22:28 · 60 kg", CountdownDetail.line("22:28", "", "60", ""));
+        assertEquals("Fine alle 22:28 · RIR 2", CountdownDetail.line("22:28", "", "", "2"));
     }
 
     @Test

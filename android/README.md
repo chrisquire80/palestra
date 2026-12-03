@@ -65,6 +65,14 @@ Dalla 1.0.3, con una serie armata, il conto alla rovescia usava `setCustomConten
 
 Il conto alla rovescia è di nuovo sempre lo stile standard, con il cronometro di sistema (`setUsesChronometer` + `setChronometerCountDown`) e solo −15s, +15s, Ferma, e chiede la promozione anche quando la serie è armata. Un quarto tasto sulla stessa notifica non viene disegnato (massimo tre) e un’azione contestuale non compare proprio quando la notifica è promossa. «Serie fatta» è una notifica a parte, importanza DEFAULT, visibilità pubblica, senza promozione e senza RemoteViews: il chip del cronometro resta al recupero. Il tocco è lo stesso `saveSession` (token, `requestId`, niente doppioni). ±15s aggiorna solo il cronometro, così se chiudi «Serie fatta» non torna da sola. Si chiude a fine recupero, con Ferma, o dopo tre ore se il processo muore.
 
+## Dettaglio e tocco (1.0.9)
+
+La seconda riga del conto alla rovescia resta «Fine alle HH:mm». Se la serie armata ha kg, ripetizioni o RIR, si aggiungono sulla stessa riga (`60 kg × 8 · RIR 2`). Senza quei valori la riga non cambia. Il cronometro di sistema resta in cima.
+
+«Serie fatta» si registra anche toccando la notifica, non solo il tasto che compare espandendola. Il testo lo dice («Tocca per registrare»). A serie già registrata il tocco apre l’app e non scrive. Il tasto «Serie fatta» resta, sullo stesso invio. Nessuna promozione: il chip resta al cronometro.
+
+Niente barra di progresso. `Notification.ProgressStyle` è API 36 e non c’è nel compileSdk 34; il progresso è un intero che l’app deve riscrivere, il sistema non lo fa avanzare. `setProgress` del Builder è lo stesso scatto fisso. Una barra ferma tra un ±15s e l’altro sarebbe sbagliata. Il cronometro scorre da solo.
+
 ## Sonno su più settimane (1.0.7)
 
 Il ponte resta `version()` 5. In più la lettura del sonno copre circa otto settimane e la risposta include `sleep.nights` (data e minuti). La PWA v3.16.0 le mette accanto a calorie e volume. Senza questa versione l’app ha solo la notte appena letta.
