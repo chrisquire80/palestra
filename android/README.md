@@ -15,6 +15,14 @@ che non tocca la musica (nessun audio silenzioso, nessuna Media Session).
   la durata del suono, poi `abandonAudioFocusRequest`: Spotify torna a volume pieno.
 - Lo stato (`SharedPreferences`) sopravvive alla morte del processo; la PWA lo riallinea quando torna in primo piano.
 
+## Countdown sul blocco schermo (1.0.2)
+- Canale `palestra_rest_count_v2` con importanza DEFAULT (muto, senza vibrazione): il v1 era LOW e molti telefoni nascondono le
+  notifiche «silenziose» dal blocco schermo. L'importanza di un canale non si cambia dopo la creazione: il vecchio canale viene eliminato.
+- Android 16 (QPR1+): la notifica chiede il trattamento «aggiornamento in tempo reale» (`android.requestPromotedOngoing`, permesso
+  `POST_PROMOTED_NOTIFICATIONS`): in evidenza sul blocco schermo e chip con il cronometro nella barra di stato.
+- Ponte: `notifStatus()` (notifiche attive, canale, blocco schermo, aggiornamenti in tempo reale), `fixNotifications()`, `testCountdown()`.
+  La PWA (v3.12.2) mostra un avviso se il telefono nasconde il countdown e in Impostazioni c'è «Prova sul blocco schermo (20 s)».
+
 ## Configurazione del token (dalla 1.0.1)
 Al primo avvio la PWA (v3.12.1+) mostra una schermata di benvenuto con tre passi: **Apri il foglio** (scheda App) → copia la cella con il
 link → **Incolla dagli appunti**. In alternativa c'è il campo «incolla il link a mano». Funzionano anche **Condividi → Palestra** e l'apertura

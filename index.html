@@ -1799,7 +1799,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.12.1</span></h1>
+          <h1>Palestra <span class="ver">v3.12.2</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -1812,6 +1812,10 @@
     </header>
     <div id="setupBanner" class="banner" hidden>
       <p>Per configurare l’app, apri dal telefono il link che trovi nel foglio Google, nella scheda App.</p>
+    </div>
+    <div id="nativeNotifBanner" class="banner" hidden role="status">
+      <p id="nativeNotifText"></p>
+      <button class="ghost" type="button" data-action="native-notif-fix">Sistema</button>
     </div>
     <div id="installBanner" class="banner" hidden>
       <p>Su Android, in Chrome: menu in alto a destra, poi «Installa app» o «Aggiungi alla schermata Home». Su iPhone, in Safari: Condividi, poi «Aggiungi a Home».</p>
@@ -3757,6 +3761,34 @@
       try { n[kind](restEndAt, Math.round(restTotal), restNativeLabel(), restSound.mode, restSound.vol); } catch (err) {}
     }
 
+    // Controllo notifiche dell'app Android (v3.12.2): se il telefono nasconde il countdown lo diciamo, invece di restare muti.
+    function nativeNotifInfo() {
+      try {
+        var n = window.PalestraNative;
+        if (!n || typeof n.notifStatus !== "function") return null;
+        return JSON.parse(n.notifStatus());
+      } catch (err) { return null; }
+    }
+
+    function nativeNotifProblem(info) {
+      if (!info) return "";
+      if (info.enabled === false) return "Le notifiche di Palestra sono spente: il conto alla rovescia non può comparire sul blocco schermo.";
+      if (info.channel === false) return "Il canale «Conto alla rovescia» è spento nelle notifiche di Palestra.";
+      if (info.lock === "off") return "Il telefono non mostra le notifiche sul blocco schermo.";
+      if (info.promo === "off") return "Gli «Aggiornamenti in tempo reale» di Palestra sono spenti: attivali per vedere il conto alla rovescia in evidenza sul blocco schermo.";
+      return "";
+    }
+
+    function checkNativeNotif() {
+      var banner = document.getElementById("nativeNotifBanner");
+      if (!banner) return;
+      var msg = nativeRest() ? nativeNotifProblem(nativeNotifInfo()) : "";
+      banner.hidden = !msg;
+      var t = document.getElementById("nativeNotifText");
+      if (t) t.textContent = msg;
+    }
+    window.palestraNativeChanged = checkNativeNotif;
+
     var restSavedAt = 0;
     var restNativePoll = 0;
     var restNativeSyncing = false;
@@ -3942,6 +3974,7 @@
       armRestTimers();
       restSwSchedule();
       restNativePush("startRest");
+      checkNativeNotif();
     }
 
     function adjustRunningRest(delta) {
@@ -8395,7 +8428,13 @@ function gmLiteFromRecent(recent) {
       var pct = Math.round(restSound.vol * 100);
       var lockHtml;
       if (nativeRest()) {
-        lockHtml = '<p class="muted rest-note">App Android: il conto alla rovescia del recupero è nativo, sul blocco schermo, con −15s/+15s/Ferma. Suono e vibrazione partono a fine recupero e non abbassano la musica.</p>';
+        var nInfo = nativeNotifInfo();
+        var nProblem = nativeNotifProblem(nInfo);
+        lockHtml = '<p class="muted rest-note">App Android: il conto alla rovescia del recupero è nativo, sul blocco schermo, con −15s/+15s/Ferma. Suono e vibrazione partono a fine recupero e non abbassano la musica.</p>' +
+          (nInfo ? '<p class="muted rest-note">' + esc(nProblem || "Notifiche del conto alla rovescia: attive.") + "</p>" +
+            '<div class="remind-notify"><button class="secondary" type="button" data-action="native-test-countdown">Prova sul blocco schermo (20 s)</button>' +
+            '<button class="ghost" type="button" data-action="native-notif-fix">Impostazioni notifiche</button></div>' +
+            '<p class="muted rest-note">Tocca «Prova», poi blocca lo schermo: devi vedere «Recupero · Prova» con il conto alla rovescia e i tasti −15s, +15s, Ferma.</p>' : "");
       } else if (tg) {
         lockHtml = '<p class="muted rest-note">In Telegram il timer sul blocco schermo non è disponibile: restano suono e vibrazione. Per il blocco schermo apri Palestra come app installata sul telefono.</p>';
       } else {
@@ -9211,6 +9250,8 @@ function gmLiteFromRecent(recent) {
         return;
       }
       if (action === "retry") { boot(); return; }
+      if (action === "native-notif-fix") { try { window.PalestraNative.fixNotifications(); } catch (err) {} return; }
+      if (action === "native-test-countdown") { try { window.PalestraNative.testCountdown(); } catch (err) {} setTimeout(function () { restSyncNative(); }, 400); return; }
       if (action === "cfg-paste") { cfgPaste_(); return; }
       if (action === "cfg-use") { cfgUse_(); return; }
       if (action === "flush") { flushQueue(); return; }
@@ -9729,7 +9770,7 @@ function gmLiteFromRecent(recent) {
       }
     });
     window.addEventListener("pageshow", function () { restoreRest("pageshow"); });
-    window.addEventListener("focus", function () { restoreRest("focus"); });
+    window.addEventListener("focus", function () { restoreRest("focus"); checkNativeNotif(); });
     document.addEventListener("resume", function () { restoreRest("resume"); });
     window.addEventListener("storage", function (event) {
       if (event.key === REST_STATE_KEY) restoreRest("storage");
@@ -10022,6 +10063,7 @@ function gmLiteFromRecent(recent) {
       var setup = document.getElementById("setupBanner");
       if (setup) setup.hidden = true;
       boot();
+      checkNativeNotif();
     }
 
     loadTelegramWebApp().then(function (tg) {

@@ -70,6 +70,21 @@ final class NativeBridge {
         }
     }
 
+    /** Stato notifiche per la PWA: {"enabled","perm":"granted|ask|denied","channel","lock":"on|off|unknown"}. Nessun dato personale. */
+    @JavascriptInterface
+    public String notifStatus() { return activity.notifStatusJson(); }
+
+    /** Su "Attiva": chiede il permesso se Android lo consente ancora, altrimenti apre le impostazioni notifiche di Palestra. */
+    @JavascriptInterface
+    public void fixNotifications() { activity.fixNotifications(); }
+
+    /** Prova per l'utente: countdown di 20 secondi sul blocco schermo (stessa notifica del recupero vero). */
+    @JavascriptInterface
+    public void testCountdown() {
+        activity.ensureNotificationPermission();
+        RestNotifier.start(app, System.currentTimeMillis() + 20000L, 20, "Prova", "off", 0.8f);
+    }
+
     private static String clean(String s) {
         if (s == null) return "";
         s = s.trim();

@@ -21,7 +21,10 @@ import java.util.Locale;
 final class RestNotifier {
     private RestNotifier() {}
 
-    static final String CH_COUNT = "palestra_rest_count_v1";
+    /** v2: importanza DEFAULT (ma muta, senza vibrazione) cosi' resta nella sezione principale del blocco schermo
+     *  anche quando il telefono nasconde le notifiche "silenziose" (LOW). L'importanza di un canale non si cambia dopo la creazione. */
+    static final String CH_COUNT = "palestra_rest_count_v2";
+    static final String CH_COUNT_OLD = "palestra_rest_count_v1";
     static final String CH_DONE = "palestra_rest_done_v1";
     static final int ID_COUNT = 7101;
     static final int ID_DONE = 7102;
@@ -34,7 +37,8 @@ final class RestNotifier {
 
     static void ensureChannels(Context ctx) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        NotificationChannel count = new NotificationChannel(CH_COUNT, ctx.getString(R.string.ch_count_name), NotificationManager.IMPORTANCE_LOW);
+        try { nm.deleteNotificationChannel(CH_COUNT_OLD); } catch (Exception ignored) {}
+        NotificationChannel count = new NotificationChannel(CH_COUNT, ctx.getString(R.string.ch_count_name), NotificationManager.IMPORTANCE_DEFAULT);
         count.setDescription(ctx.getString(R.string.ch_count_desc));
         count.setSound(null, null);
         count.enableVibration(false);
@@ -73,7 +77,7 @@ final class RestNotifier {
     static Notification buildCountdown(Context ctx, RestState s) {
         long now = System.currentTimeMillis();
         String title = s.label.isEmpty() ? "Recupero" : "Recupero · " + s.label;
-        return new Notification.Builder(ctx, CH_COUNT)
+        Notification.Builder b = new Notification.Builder(ctx, CH_COUNT)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle(title)
                 .setContentText("Fine alle " + hhmm(s.endAt))
@@ -91,8 +95,11 @@ final class RestNotifier {
                 .setTimeoutAfter(Math.max(5000, s.endAt - now + 30000))
                 .addAction(action(ctx, R.drawable.ic_action_minus, "−15s", ACTION_MINUS, 11))
                 .addAction(action(ctx, R.drawable.ic_action_plus, "+15s", ACTION_PLUS, 12))
-                .addAction(action(ctx, R.drawable.ic_action_stop, "Ferma", ACTION_STOP, 13))
-                .build();
+                .addAction(action(ctx, R.drawable.ic_action_stop, "Ferma", ACTION_STOP, 13));
+        // Android 16 (QPR1+): "aggiornamento in tempo reale" = in evidenza sul blocco schermo e chip con il cronometro nella barra di stato.
+        // Una notifica ongoing normale resta invece nella tendina. Le versioni precedenti ignorano l'extra.
+        b.getExtras().putBoolean("android.requestPromotedOngoing", true);
+        return b.build();
     }
 
     static void postCountdown(Context ctx, RestState s) {

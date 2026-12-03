@@ -7,7 +7,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.net.Uri;
+import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -171,12 +174,92 @@ public class MainActivity extends Activity {
         } catch (ActivityNotFoundException ignored) {}
     }
 
+    private boolean notifGranted() {
+        return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Android 13+: il dialogo si puo' mostrare solo se mai chiesto o dopo un solo rifiuto; poi serve passare dalle impostazioni. */
+    private boolean notifCanAsk() {
+        return Build.VERSION.SDK_INT >= 33 && !notifGranted()
+                && (!prefs.getBoolean("notifAsked", false) || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS));
+    }
+
     void ensureNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (notifCanAsk()) {
             runOnUiThread(new Runnable() {
-                @Override public void run() { requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF); }
+                @Override public void run() {
+                    prefs.edit().putBoolean("notifAsked", true).apply();
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+                }
             });
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req == REQ_NOTIF) notifyPwaChanged();
+    }
+
+    private void notifyPwaChanged() {
+        if (web != null) web.evaluateJavascript("try{window.palestraNativeChanged&&window.palestraNativeChanged()}catch(e){}", null);
+    }
+
+    String notifStatusJson() {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        boolean enabled = nm != null && nm.areNotificationsEnabled();
+        String perm = notifGranted() ? "granted" : (notifCanAsk() ? "ask" : "denied");
+        boolean channel = true;
+        try {
+            NotificationChannel c = nm.getNotificationChannel(RestNotifier.CH_COUNT);
+            if (c != null && c.getImportance() == NotificationManager.IMPORTANCE_NONE) channel = false;
+        } catch (Exception ignored) {}
+        String lock = "unknown";
+        try {
+            int v = Settings.Secure.getInt(getContentResolver(), "lock_screen_show_notifications", -1);
+            if (v == 0) lock = "off"; else if (v == 1) lock = "on";
+        } catch (Exception ignored) {}
+        String promo = "na"; // Android 16+: l'utente puo' spegnere gli "aggiornamenti in tempo reale" della singola app
+        if (Build.VERSION.SDK_INT >= 36) {
+            try { promo = (Boolean) NotificationManager.class.getMethod("canPostPromotedNotifications").invoke(nm) ? "on" : "off"; } catch (Exception ignored) {}
+        }
+        return "{\"enabled\":" + enabled + ",\"perm\":\"" + perm + "\",\"channel\":" + channel + ",\"lock\":\"" + lock + "\",\"promo\":\"" + promo + "\",\"sdk\":" + Build.VERSION.SDK_INT + "}";
+    }
+
+    void fixNotifications() {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (notifCanAsk()) {
+                    prefs.edit().putBoolean("notifAsked", true).apply();
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+                    return;
+                }
+                Intent i;
+                NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                boolean enabled = nm != null && nm.areNotificationsEnabled();
+                boolean chanOk = true;
+                try {
+                    NotificationChannel c = nm.getNotificationChannel(RestNotifier.CH_COUNT);
+                    chanOk = c == null || c.getImportance() != NotificationManager.IMPORTANCE_NONE;
+                } catch (Exception ignored) {}
+                if (enabled && !chanOk) {
+                    i = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, RestNotifier.CH_COUNT);
+                } else if (enabled && Build.VERSION.SDK_INT >= 36 && notifStatusJson().contains("\"promo\":\"off\"")) {
+                    i = new Intent("android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS").putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                } else if (enabled) {
+                    i = new Intent(Settings.ACTION_SETTINGS); // "notifiche sul blocco schermo" e' una voce globale
+                } else {
+                    i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                }
+                try {
+                    startActivity(i);
+                } catch (ActivityNotFoundException e) {
+                    try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (ActivityNotFoundException ignored) {}
+                }
+            }
+        });
     }
 
     private static int safeColor(String hex) {
