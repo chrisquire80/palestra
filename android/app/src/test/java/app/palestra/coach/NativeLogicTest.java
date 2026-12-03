@@ -298,6 +298,27 @@ public class NativeLogicTest {
     }
 
     @Test
+    public void widgetChronometerUsesElapsedTimeNotTheWallClock() {
+        long elapsed = 80_000_000L;
+        long now = 1_764_800_000_000L;
+        long end = now + 112_000L;
+        long base = WidgetChrono.countdownBase(elapsed, now, end);
+        assertEquals(112_000L, base - elapsed);
+        assertTrue(Math.abs(end - base) > 3_600_000L);
+        long hour = now + 3_700_000L;
+        assertEquals(3_700_000L, WidgetChrono.countdownBase(elapsed, now, hour) - elapsed);
+    }
+
+    @Test
+    public void widgetLeavesTheCountdownWhenRestEnds() {
+        long now = 1_000_000L;
+        assertTrue(WidgetChrono.showCountdown(true, now + 5_000, now));
+        assertFalse(WidgetChrono.showCountdown(false, now + 5_000, now));
+        assertFalse(WidgetChrono.showCountdown(true, now, now));
+        assertFalse(WidgetChrono.showCountdown(true, now - 1, now));
+    }
+
+    @Test
     public void countdownLineAddsLoadWhenTheSetHasIt() {
         assertEquals("Fine alle 22:28", CountdownDetail.line("22:28", "", "", ""));
         assertEquals("Fine alle 22:28", CountdownDetail.line("22:28", "  ", null, ""));
