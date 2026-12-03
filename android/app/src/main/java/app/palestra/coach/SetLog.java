@@ -1,0 +1,267 @@
+package app.palestra.coach;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.PowerManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Serie pronta per «Serie fatta» sul blocco schermo. Il token resta solo in queste preferenze
+ * private, mai nel JSON letto dalla pagina e mai nei log. La scrittura usa saveSession con lo
+ * stesso requestId anche se il tasto viene premuto due volte.
+ */
+final class SetLog {
+    private static final String PREFS = "setlog";
+    private static final Object LOCK = new Object();
+
+    private SetLog() {}
+
+    static void arm(Context ctx, String json, String token) {
+        if (json == null || token == null || token.isEmpty()) return;
+        try {
+            JSONObject o = new JSONObject(json);
+            String requestId = o.optString("requestId", "");
+            String clientId = o.optString("clientId", "");
+            String date = o.optString("date", "");
+            String workout = o.optString("workout", "");
+            String name = clip(o.optString("name", ""), 80);
+            int serie = o.optInt("serie", 0);
+            if (!requestId.matches("[A-Za-z0-9._:-]{8,80}")) return;
+            if (!clientId.matches("[A-Za-z0-9._:-]{4,40}")) return;
+            if (!date.matches("\\d{4}-\\d{2}-\\d{2}")) return;
+            if (workout.isEmpty() || workout.length() > 8 || serie < 1 || serie > 99) return;
+            if (name.isEmpty()) return;
+            synchronized (LOCK) {
+                SharedPreferences p = prefs(ctx);
+                if (SENDING(p) && System.currentTimeMillis() - p.getLong("p_sending", 0) < SetLogMachine.SENDING_STALE_MS) {
+                    return;
+                }
+                p.edit()
+                        .putString("p_request", requestId)
+                        .putString("p_client", clientId)
+                        .putString("p_date", date)
+                        .putString("p_workout", workout)
+                        .putString("p_name", name)
+                        .putInt("p_serie", serie)
+                        .putString("p_reps", clip(o.optString("reps", ""), 24))
+                        .putString("p_kg", clip(o.optString("kg", ""), 24))
+                        .putString("p_rir", clip(o.optString("rir", ""), 24))
+                        .putString("p_note", clip(o.optString("note", ""), 300))
+                        .putInt("p_goal", Math.max(0, Math.min(7, o.optInt("weeklyGoal", 0))))
+                        .putString("p_status", SetLogMachine.ARMED)
+                        .putLong("p_sending", 0)
+                        .putString("p_token", token)
+                        .apply();
+            }
+            RestNotifier.refresh(ctx);
+        } catch (Exception ignored) {}
+    }
+
+    /** Toglie la serie armata se non c'e' gia' una scrittura in corso. */
+    static boolean release(Context ctx, String clientId) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(ctx);
+            if (clientId == null || !clientId.equals(p.getString("p_client", ""))) return true;
+            if (SENDING(p) && System.currentTimeMillis() - p.getLong("p_sending", 0) < SetLogMachine.SENDING_STALE_MS) {
+                return false;
+            }
+            clearPending(p);
+            RestNotifier.refresh(ctx);
+            return true;
+        }
+    }
+
+    static void clearArmed(Context ctx) {
+        boolean tell = false;
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(ctx);
+            String st = p.getString("p_status", SetLogMachine.NONE);
+            if (SetLogMachine.SENDING.equals(st)) return;
+            if (SetLogMachine.ERROR.equals(st)) {
+                movePendingToDone(p, "error", false, p.getString("p_error", "Registrazione non riuscita"));
+                tell = true;
+            } else if (SetLogMachine.OK.equals(st)) {
+                tell = true;
+            }
+            if (!SetLogMachine.NONE.equals(st)) clearPending(p);
+        }
+        if (tell) MainActivity.notifyJs("palestraSetLogged", null);
+    }
+
+    static boolean showButton(Context ctx) {
+        String st = prefs(ctx).getString("p_status", SetLogMachine.NONE);
+        return SetLogMachine.ARMED.equals(st) || SetLogMachine.SENDING.equals(st)
+                || SetLogMachine.OK.equals(st) || SetLogMachine.ERROR.equals(st);
+    }
+
+    static boolean buttonLogged(Context ctx) {
+        return SetLogMachine.OK.equals(prefs(ctx).getString("p_status", ""));
+    }
+
+    static String statusJson(Context ctx) {
+        synchronized (LOCK) {
+            try {
+                SharedPreferences p = prefs(ctx);
+                JSONObject root = new JSONObject();
+                String st = p.getString("p_status", SetLogMachine.NONE);
+                if (!SetLogMachine.NONE.equals(st) && !p.getString("p_client", "").isEmpty()) {
+                    root.put("pending", pendingJson(p));
+                }
+                root.put("done", new JSONArray(p.getString("done", "[]")));
+                return root.toString();
+            } catch (Exception e) {
+                return "{\"done\":[]}";
+            }
+        }
+    }
+
+    static void ack(Context ctx, String clientId) {
+        if (clientId == null || clientId.isEmpty()) return;
+        synchronized (LOCK) {
+            try {
+                SharedPreferences p = prefs(ctx);
+                JSONArray src = new JSONArray(p.getString("done", "[]"));
+                JSONArray next = new JSONArray();
+                for (int i = 0; i < src.length(); i++) {
+                    JSONObject o = src.optJSONObject(i);
+                    if (o == null || clientId.equals(o.optString("clientId"))) continue;
+                    next.put(o);
+                }
+                p.edit().putString("done", next.toString()).apply();
+                if (clientId.equals(p.getString("p_client", "")) && SetLogMachine.OK.equals(p.getString("p_status", ""))) {
+                    clearPending(p);
+                }
+            } catch (Exception ignored) {}
+        }
+    }
+
+    /** Dal tasto della notifica. Non parte una seconda richiesta se la prima e' riuscita o e' ancora in corso. */
+    static void onAction(Context ctx) {
+        final Context app = ctx.getApplicationContext();
+        String body;
+        String token;
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(app);
+            SetLogMachine m = machine(p);
+            if (!m.onTap(System.currentTimeMillis())) {
+                RestNotifier.refresh(app);
+                return;
+            }
+            p.edit().putString("p_status", SetLogMachine.SENDING).putLong("p_sending", m.sendingAt).apply();
+            token = p.getString("p_token", "");
+            if (token == null || token.isEmpty()) {
+                p.edit().putString("p_status", SetLogMachine.ERROR).apply();
+                movePendingToDone(p, "error", false, "Manca la configurazione");
+                RestNotifier.refresh(app);
+                MainActivity.notifyJs("palestraSetLogged", null);
+                return;
+            }
+            body = GasBodies.saveSession(token, p.getString("p_request", ""), p.getString("p_date", ""),
+                    p.getString("p_workout", ""), p.getString("p_name", ""), p.getString("p_client", ""),
+                    p.getInt("p_serie", 1), p.getString("p_reps", ""), p.getString("p_kg", ""),
+                    p.getString("p_rir", ""), p.getString("p_note", ""), p.getInt("p_goal", 0), false);
+        }
+        RestNotifier.refresh(app);
+        PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
+        PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "palestra:setlog");
+        wl.setReferenceCounted(false);
+        wl.acquire(45000L);
+        try {
+            GasClient.Reply reply = GasClient.post(body);
+            synchronized (LOCK) {
+                SharedPreferences p = prefs(app);
+                if (!SetLogMachine.SENDING.equals(p.getString("p_status", ""))) return;
+                if (reply.ok) {
+                    p.edit().putString("p_status", SetLogMachine.OK).remove("p_token").apply();
+                    movePendingToDone(p, "ok", reply.replayed, "");
+                } else {
+                    String err = reply.needsConfirm ? "Conferma nell’app" : (reply.error.isEmpty() ? "Registrazione non riuscita" : reply.error);
+                    // Resta in pending (stesso requestId) finche' il recupero e' aperto: un altro tocco riprova.
+                    // A recupero finito, clearArmed sposta l'errore nella coda che la PWA reinvia.
+                    p.edit().putString("p_status", SetLogMachine.ERROR).apply();
+                    p.edit().putString("p_error", strip(err, p.getString("p_token", ""))).apply();
+                }
+            }
+        } finally {
+            try { wl.release(); } catch (Exception ignored) {}
+            RestNotifier.refresh(app);
+            MainActivity.notifyJs("palestraSetLogged", null);
+        }
+    }
+
+    private static boolean SENDING(SharedPreferences p) {
+        return SetLogMachine.SENDING.equals(p.getString("p_status", ""));
+    }
+
+    private static SetLogMachine machine(SharedPreferences p) {
+        SetLogMachine m = new SetLogMachine();
+        m.status = p.getString("p_status", SetLogMachine.NONE);
+        m.requestId = p.getString("p_request", "");
+        m.sendingAt = p.getLong("p_sending", 0);
+        return m;
+    }
+
+    private static JSONObject pendingJson(SharedPreferences p) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("status", p.getString("p_status", SetLogMachine.NONE));
+        o.put("requestId", p.getString("p_request", ""));
+        o.put("clientId", p.getString("p_client", ""));
+        o.put("date", p.getString("p_date", ""));
+        o.put("workout", p.getString("p_workout", ""));
+        o.put("name", p.getString("p_name", ""));
+        o.put("serie", p.getInt("p_serie", 0));
+        o.put("reps", p.getString("p_reps", ""));
+        o.put("kg", p.getString("p_kg", ""));
+        o.put("rir", p.getString("p_rir", ""));
+        o.put("note", p.getString("p_note", ""));
+        o.put("weeklyGoal", p.getInt("p_goal", 0));
+        return o;
+    }
+
+    private static void movePendingToDone(SharedPreferences p, String status, boolean replayed, String error) {
+        try {
+            if (p.getString("p_client", "").isEmpty()) return;
+            JSONArray arr = new JSONArray(p.getString("done", "[]"));
+            JSONObject o = pendingJson(p);
+            o.put("status", status);
+            o.put("replayed", replayed);
+            if (error != null && !error.isEmpty()) o.put("error", error);
+            arr.put(o);
+            while (arr.length() > 20) {
+                JSONArray cut = new JSONArray();
+                for (int i = arr.length() - 20; i < arr.length(); i++) cut.put(arr.get(i));
+                arr = cut;
+            }
+            p.edit().putString("done", arr.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private static void clearPending(SharedPreferences p) {
+        p.edit()
+                .remove("p_request").remove("p_client").remove("p_date").remove("p_workout")
+                .remove("p_name").remove("p_serie").remove("p_reps").remove("p_kg")
+                .remove("p_rir").remove("p_note").remove("p_goal").remove("p_token")
+                .putString("p_status", SetLogMachine.NONE).putLong("p_sending", 0)
+                .remove("p_error")
+                .apply();
+    }
+
+    private static String strip(String msg, String token) {
+        if (msg == null) return "";
+        if (token != null && token.length() > 8) msg = msg.replace(token, "");
+        if (msg.length() > 140) msg = msg.substring(0, 140);
+        return msg;
+    }
+
+    private static String clip(String s, int max) {
+        if (s == null) return "";
+        s = s.trim();
+        return s.length() > max ? s.substring(0, max) : s;
+    }
+
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+}

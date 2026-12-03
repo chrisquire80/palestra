@@ -10,7 +10,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 2;
+    static final int API_VERSION = 3;
     private final MainActivity activity;
     private final Context app;
 
@@ -84,6 +84,69 @@ final class NativeBridge {
         activity.ensureNotificationPermission();
         RestNotifier.start(app, System.currentTimeMillis() + 20000L, 20, "Prova", "off", 0.8f);
     }
+
+    /** Istantanea per il widget (scheda, streak, livello). Nessun token. */
+    @JavascriptInterface
+    public void setCoach(String json) { WidgetSnapshot.save(app, json); }
+
+    /** Orari dei promemoria gia' scelti nella PWA. Nessun token. */
+    @JavascriptInterface
+    public void setReminders(String json) { ReminderScheduler.apply(app, json); }
+
+    /** Durata e suono usati dal riquadro e dalla scorciatoia. */
+    @JavascriptInterface
+    public void setRestPrefs(int seconds, String mode, double vol) {
+        RestPrefs.save(app, seconds, mode, (float) vol);
+    }
+
+    /**
+     * Serie da registrare con «Serie fatta». Il token e' un argomento a parte e non entra nel JSON
+     * che la pagina rilegge. Non viene scritto nei log.
+     */
+    @JavascriptInterface
+    public void armSet(String json, String token) { SetLog.arm(app, json, token); }
+
+    @JavascriptInterface
+    public void releaseSet(String clientId) { SetLog.release(app, clientId); }
+
+    @JavascriptInterface
+    public String getSetLog() { return SetLog.statusJson(app); }
+
+    @JavascriptInterface
+    public void ackSetLog(String clientId) { SetLog.ack(app, clientId); }
+
+    @JavascriptInterface
+    public String healthStatus() { return HealthBridge.statusJson(app); }
+
+    @JavascriptInterface
+    public void healthRequest() { activity.requestHealthPermissions(); }
+
+    @JavascriptInterface
+    public void healthRead() {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                MainActivity.notifyJs("palestraHealthResult", HealthBridge.readJson(app));
+            }
+        }, "hc-read").start();
+    }
+
+    @JavascriptInterface
+    public void writeExercise(String json) {
+        new Thread(new Runnable() {
+            @Override public void run() { HealthBridge.writeExercise(app, json); }
+        }, "hc-write").start();
+    }
+
+    @JavascriptInterface
+    public String alarmStatus() {
+        return "{\"exact\":" + ReminderScheduler.canExact(app) + "}";
+    }
+
+    @JavascriptInterface
+    public void openBatterySettings() { activity.openBatterySettings(); }
+
+    @JavascriptInterface
+    public void openExactAlarmSettings() { activity.openExactAlarmSettings(); }
 
     private static String clean(String s) {
         if (s == null) return "";

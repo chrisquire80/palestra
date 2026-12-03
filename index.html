@@ -1799,7 +1799,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.12.2</span></h1>
+          <h1>Palestra <span class="ver">v3.13.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2521,6 +2521,7 @@
       reconcileDraftsWithState(state);
       recordModel = null;
       invalidateViews();
+      nativePushCoach();
     }
 
     function flushQueue() {
@@ -2590,6 +2591,7 @@
               });
               persistDrafts();
             }
+            if (item.payload && item.payload.complete) nativeWriteExercise(item.payload.workout, item.payload.date, null);
           }
           if (res.state) mergeState(res.state);
           if (res.weights) {
@@ -3108,6 +3110,7 @@
 
     function storeRestDefault() {
       try { localStorage.setItem(REST_KEY, String(restDefault)); } catch (err) {}
+      nativePushCoach();
     }
 
     function adjustRestDefault(delta) {
@@ -3162,6 +3165,7 @@
 
     function storeRestSound() {
       try { localStorage.setItem(SOUND_KEY, JSON.stringify({ lv: 2, mode: restSound.mode, vol: restSound.vol, warn: restSound.warn, lock: restSound.lock, notif: restSound.notif })); } catch (err) {}
+      nativePushCoach();
     }
 
     function inTelegramApp() {
@@ -3789,6 +3793,275 @@
     }
     window.palestraNativeChanged = checkNativeNotif;
 
+    // Ponte v3 (app Android 1.0.3): widget, serie dal blocco schermo, promemoria, Health Connect.
+    // Con un ponte piu' vecchio (o senza app) queste funzioni non fanno nulla.
+    function nativeV3() {
+      var n = nativeRest();
+      if (!n) return null;
+      try { if (Number(n.version()) < 3) return null; } catch (err) { return null; }
+      return n;
+    }
+
+    var healthCache = null;
+    var healthReading = false;
+    var sessionStartedAt = 0;
+
+    function markSessionStart() {
+      if (sessionStartedAt) return;
+      try {
+        var saved = Number(sessionStorage.getItem("palestra-session-start") || 0);
+        if (saved > 0 && Date.now() - saved < 6 * 3600 * 1000) { sessionStartedAt = saved; return; }
+      } catch (err) {}
+      sessionStartedAt = Date.now();
+      try { sessionStorage.setItem("palestra-session-start", String(sessionStartedAt)); } catch (err2) {}
+    }
+
+    function clearSessionStart() {
+      sessionStartedAt = 0;
+      try { sessionStorage.removeItem("palestra-session-start"); } catch (err) {}
+    }
+
+    function nativePushCoach() {
+      var n = nativeV3();
+      if (!n) return;
+      try {
+        if (typeof n.setRestPrefs === "function") n.setRestPrefs(restDefault, restSound.mode, restSound.vol);
+      } catch (err) {}
+      try {
+        if (typeof n.setReminders === "function") {
+          var c = loadReminders();
+          n.setReminders(JSON.stringify({
+            training: c.training,
+            weighIn: c.weighIn,
+            stale: c.stale,
+            suggested: (data && data.suggested) || "A",
+            lastSession: lastSessionDate() || "",
+            today: (data && data.today) || ""
+          }));
+        }
+      } catch (err2) {}
+      try {
+        if (typeof n.setCoach === "function") n.setCoach(JSON.stringify(nativeCoachSnapshot()));
+      } catch (err3) {}
+    }
+
+    function nativeCoachSnapshot() {
+      var m = null;
+      try { m = gmModel(); } catch (err) { m = null; }
+      var code = (data && data.suggested) || selected || "A";
+      var workout = null;
+      try { workout = workoutOf(code); } catch (err) { workout = null; }
+      var focus = workout && workout.focus ? String(workout.focus) : "";
+      var last = "";
+      var days = null;
+      var trainedToday = false;
+      var trainingDay = false;
+      try {
+        last = lastSessionDate() || "";
+        days = data ? daysSinceLastSession(data.today) : null;
+        trainedToday = !!(last && data && last === data.today);
+        var cfg = loadReminders();
+        var dow = data && data.today ? isoWeekdayFromIso(data.today) : 0;
+        trainingDay = !!(cfg.training && cfg.training.enabled && (cfg.training.days || []).indexOf(dow) !== -1);
+      } catch (err4) {}
+      var headline = "Palestra";
+      var sub = "Apri l’app per vedere scheda, streak e livello";
+      if (data) {
+        if (trainedToday) {
+          headline = "In recupero";
+          sub = "Prossima scheda " + code;
+          if (workout && workout.previous && workout.previous.date) {
+            sub += " · dopo " + (workout.previous.code || "") + " del " + itDateShort(workout.previous.date);
+          }
+        } else if (trainingDay) {
+          headline = "Oggi · scheda " + code;
+          sub = focus || "Tocca per aprire la scheda";
+        } else if (days != null && days >= 1) {
+          headline = "Recupero · " + days + (days === 1 ? " giorno" : " giorni");
+          sub = "Prossima scheda " + code + (focus ? " · " + focus : "");
+        } else {
+          headline = "Prossima scheda " + code;
+          sub = focus || "Tocca per aprire la scheda";
+        }
+      }
+      var lv = m && m.level;
+      return {
+        headline: headline,
+        sub: sub,
+        level: lv ? lv.n : 0,
+        levelName: lv ? lv.name : "",
+        xp: lv ? lv.xp : 0,
+        streak: m && m.streak ? m.streak.weeks : 0,
+        week: m && m.week ? m.week.sessions : 0,
+        goal: m && m.week ? m.week.goal : (m ? m.goal : 0)
+      };
+    }
+
+    function nativeArmSet(exIndex, setIndex) {
+      var n = nativeV3();
+      if (!n || typeof n.armSet !== "function") return;
+      var list = ensureDraft(selected);
+      var ex = list[exIndex];
+      var set = ex && ex.sets ? ex.sets[setIndex] : null;
+      if (!ex || !set || set.saved || set.queued || !set.done) {
+        try { if (n.releaseSet) n.releaseSet(set && set.clientId || ""); } catch (err) {}
+        return;
+      }
+      if (!getToken()) return;
+      if (!set.clientId) set.clientId = newSetId();
+      if (!set.logRequestId) set.logRequestId = newRequestId();
+      persistDrafts();
+      var body = {
+        requestId: set.logRequestId,
+        clientId: set.clientId,
+        date: dateValue,
+        workout: selected,
+        name: ex.name,
+        serie: setIndex + 1,
+        reps: set.reps == null ? "" : String(set.reps),
+        kg: set.kg == null ? "" : String(set.kg),
+        rir: set.rir || "",
+        note: set.note || "",
+        weeklyGoal: gmCfg.goal || 0
+      };
+      try { n.armSet(JSON.stringify(body), getToken()); } catch (err2) {}
+    }
+
+    function nativeInflightIds() {
+      var map = {};
+      var n = nativeV3();
+      if (!n || typeof n.getSetLog !== "function") return map;
+      var pack = null;
+      try { pack = JSON.parse(n.getSetLog() || "{}"); } catch (err) { return map; }
+      var p = pack && pack.pending;
+      if (p && p.clientId && p.status === "sending") map[p.clientId] = true;
+      return map;
+    }
+
+    function markClientSaved(item) {
+      var found = false;
+      var code;
+      for (code in drafts) {
+        if (!Object.prototype.hasOwnProperty.call(drafts, code)) continue;
+        (drafts[code] || []).forEach(function (ex) {
+          (ex.sets || []).forEach(function (s) {
+            if (s.clientId && item.clientId && s.clientId === item.clientId && !s.saved) {
+              s.saved = true;
+              s.done = true;
+              s.queued = false;
+              s.queuedRequestId = "";
+              s.savedId = s.savedId || s.clientId;
+              found = true;
+            }
+          });
+        });
+      }
+      if (found) persistDrafts();
+      return found;
+    }
+
+    function enqueueSetLog(item) {
+      if (!item || !item.requestId || !item.clientId) return;
+      var payload = {
+        requestId: item.requestId,
+        date: item.date,
+        workout: item.workout,
+        partial: true,
+        complete: false,
+        confirmDuplicate: false,
+        exercises: [{
+          name: item.name,
+          skipped: false,
+          sets: [{
+            clientId: item.clientId,
+            serie: item.serie,
+            reps: item.reps == null ? "" : String(item.reps),
+            kg: item.kg == null ? "" : String(item.kg),
+            rir: item.rir || "",
+            note: item.note || ""
+          }]
+        }]
+      };
+      if (item.weeklyGoal) payload.weeklyGoal = item.weeklyGoal;
+      enqueue({ action: "saveSession", requestId: payload.requestId, payload: payload, queuedAt: Date.now() });
+      var code;
+      for (code in drafts) {
+        if (!Object.prototype.hasOwnProperty.call(drafts, code)) continue;
+        (drafts[code] || []).forEach(function (ex) {
+          (ex.sets || []).forEach(function (s) {
+            if (s.clientId === item.clientId && !s.saved) {
+              s.queued = true;
+              s.done = true;
+              s.queuedRequestId = item.requestId;
+            }
+          });
+        });
+      }
+      persistDrafts();
+    }
+
+    function nativeConsumeSetLog() {
+      var n = nativeV3();
+      if (!n || typeof n.getSetLog !== "function") return;
+      var pack = null;
+      try { pack = JSON.parse(n.getSetLog() || "{}"); } catch (err) { return; }
+      var changed = false;
+      var items = (pack && pack.done) || [];
+      var i;
+      for (i = 0; i < items.length; i++) {
+        var item = items[i];
+        if (!item || !item.clientId) continue;
+        if (item.status === "ok") changed = markClientSaved(item) || changed;
+        else if (item.status === "error") { enqueueSetLog(item); changed = true; }
+        try { if (n.ackSetLog) n.ackSetLog(item.clientId); } catch (err2) {}
+      }
+      if (changed && (view === "editor" || view === "settings")) render(true);
+    }
+
+    function nativeWriteExercise(code, date, stats) {
+      var n = nativeV3();
+      if (!n || typeof n.writeExercise !== "function" || !code || !date) return;
+      markSessionStart();
+      var end = Date.now();
+      var start = sessionStartedAt && sessionStartedAt < end ? sessionStartedAt : end - 45 * 60 * 1000;
+      if (end - start < 60 * 1000) start = end - 60 * 1000;
+      var notes = "";
+      if (stats && stats.sets) notes = seriesWord(stats.sets);
+      try {
+        n.writeExercise(JSON.stringify({
+          id: "palestra-" + date + "-" + code,
+          start: start,
+          end: end,
+          title: "Palestra · scheda " + code,
+          notes: notes
+        }));
+      } catch (err) {}
+    }
+
+    function nativeHealthKick() {
+      var n = nativeV3();
+      if (!n || healthReading || typeof n.healthRead !== "function" || typeof n.healthStatus !== "function") return;
+      var st = null;
+      try { st = JSON.parse(n.healthStatus() || "{}"); } catch (err) { return; }
+      if (!st || !st.available || !(st.steps || st.weight || st.heart)) return;
+      healthReading = true;
+      try { n.healthRead(); } catch (err2) { healthReading = false; return; }
+      if (view === "settings") render(true);
+    }
+
+    window.palestraHealthResult = function (raw) {
+      healthReading = false;
+      try { healthCache = typeof raw === "string" ? JSON.parse(raw) : raw; }
+      catch (err) { healthCache = { error: "read" }; }
+      if (view === "settings") render(true);
+    };
+    window.palestraHealthStatus = function () {
+      if (view !== "settings") return;
+      render(true);
+      nativeHealthKick();
+    };
+    window.palestraSetLogged = function () { nativeConsumeSetLog(); };
+
     var restSavedAt = 0;
     var restNativePoll = 0;
     var restNativeSyncing = false;
@@ -3887,6 +4160,7 @@
     // Riallinea il timer con lo stato salvato: chiamata all'avvio, al rientro (visibilitychange/pageshow/focus) e da altre schede.
     function restoreRest(source) {
       restSyncNative();
+      nativeConsumeSetLog();
       var st = readRestState();
       var now = Date.now();
       if (!st) {
@@ -4359,6 +4633,7 @@ function gmLiteFromRecent(recent) {
 
     function storeGmCfg() {
       try { localStorage.setItem(GM_KEY, JSON.stringify(gmCfg)); } catch (err) {}
+      nativePushCoach();
     }
 
     function gmLiteNow() {
@@ -7245,6 +7520,7 @@ function gmLiteFromRecent(recent) {
         calendarSync: !!(cfg.calendarSync)
       };
       try { localStorage.setItem(REMINDER_KEY, JSON.stringify(clean)); } catch (err) {}
+      nativePushCoach();
       return clean;
     }
 
@@ -8431,6 +8707,7 @@ function gmLiteFromRecent(recent) {
         var nInfo = nativeNotifInfo();
         var nProblem = nativeNotifProblem(nInfo);
         lockHtml = '<p class="muted rest-note">App Android: il conto alla rovescia del recupero è nativo, sul blocco schermo, con −15s/+15s/Ferma. Suono e vibrazione partono a fine recupero e non abbassano la musica.</p>' +
+          (nativeV3() ? '<p class="muted rest-note">Se hai appena toccato «Fatto», sul blocco schermo c’è anche «Serie fatta»: scrive quella serie nel foglio. Un secondo tocco non la duplica.</p>' : '') +
           (nInfo ? '<p class="muted rest-note">' + esc(nProblem || "Notifiche del conto alla rovescia: attive.") + "</p>" +
             '<div class="remind-notify"><button class="secondary" type="button" data-action="native-test-countdown">Prova sul blocco schermo (20 s)</button>' +
             '<button class="ghost" type="button" data-action="native-notif-fix">Impostazioni notifiche</button></div>' +
@@ -8456,6 +8733,52 @@ function gmLiteFromRecent(recent) {
         "</div></article>";
     }
 
+    function paintHealthCard() {
+      var n = nativeV3();
+      if (!n || typeof n.healthStatus !== "function") return "";
+      var st = null;
+      try { st = JSON.parse(n.healthStatus() || "{}"); } catch (err) { st = null; }
+      if (!st || !st.available) {
+        return '<article class="card"><h3>Health Connect</h3><p class="muted">Non disponibile su questo telefono. Palestra continua come prima.</p></article>';
+      }
+      var granted = !!(st.steps || st.weight || st.heart || st.exercise);
+      var lines = "";
+      if (healthReading) lines += '<p class="muted">Leggo i dati…</p>';
+      else if (healthCache && !healthCache.error) {
+        if (healthCache.steps != null) lines += '<p class="remind-sum">Passi oggi · <b>' + esc(itNum(healthCache.steps)) + "</b></p>";
+        if (healthCache.weightKg != null) lines += '<p class="remind-sum">Peso · <b>' + esc(itNum(healthCache.weightKg)) + " kg</b></p>";
+        if (healthCache.hr != null) lines += '<p class="remind-sum">Frequenza cardiaca · <b>' + esc(itNum(healthCache.hr)) + " bpm</b></p>";
+        if (!lines) lines = '<p class="muted">Nessun dato da mostrare, per ora.</p>';
+      } else if (healthCache && healthCache.error) {
+        lines = '<p class="muted">Non riesco a leggere ora.</p>';
+      }
+      var last = st.lastOk ? '<p class="muted">Ultima sessione scritta in Health Connect.</p>' : "";
+      return '<article class="card"><h3>Health Connect</h3>' +
+        '<p class="muted">Legge passi, peso e frequenza cardiaca. Quando completi una sessione la scrive come allenamento. Se non concedi i permessi, l’app continua senza.</p>' +
+        lines + last +
+        '<div class="remind-notify"><button class="secondary" type="button" data-action="health-ask">' + (granted ? "Aggiorna i permessi" : "Collega Health Connect") + "</button>" +
+        (granted ? '<button class="ghost" type="button" data-action="health-read">Aggiorna dati</button>' : "") +
+        "</div></article>";
+    }
+
+    function paintNativeExtras() {
+      if (!nativeV3()) return "";
+      var alarm = null;
+      try { alarm = JSON.parse(nativeV3().alarmStatus() || "{}"); } catch (err) { alarm = null; }
+      var exactNote = "";
+      if (alarm && alarm.exact === false) {
+        exactNote = '<p class="muted">Gli allarmi esatti sono spenti: i promemoria possono arrivare in ritardo.</p>' +
+          '<div class="remind-notify"><button class="secondary" type="button" data-action="native-exact">Consenti allarmi esatti</button></div>';
+      }
+      return '<article class="card"><h3>Sul telefono</h3>' +
+        '<p class="muted">Widget: tieni premuta la schermata Home, scegli Widget, poi Palestra. Mostra la scheda di oggi o il recupero, la streak e il livello.</p>' +
+        '<p class="muted">Recupero veloce: tieni premuta l’icona e tocca «Avvia recupero», oppure aggiungi il riquadro «Recupero» nelle impostazioni rapide.</p>' +
+        '<p class="muted">Allenamento e Pesata usano gli orari qui sotto e suonano anche a app chiusa. Su Samsung e Xiaomi, se arrivano in ritardo, togli il risparmio batteria per Palestra.</p>' +
+        exactNote +
+        '<div class="remind-notify"><button class="ghost" type="button" data-action="native-battery">Batteria</button></div></article>' +
+        paintHealthCard();
+    }
+
     function paintSettings() {
       var cfg = loadReminders();
       var perm = typeof Notification === "undefined" ? "non supportate" : Notification.permission;
@@ -8470,13 +8793,16 @@ function gmLiteFromRecent(recent) {
       var icsBlock = syncOn
         ? ('<div class="remind-ics calendar-fallback"><button class="secondary" type="button" data-action="reminders-ics">Scarica una copia .ics</button>' +
           '<p>La sincronizzazione è attiva sul calendario «Palestra»: non serve importare il file. Puoi comunque scaricarlo come copia di riserva.</p></div>')
-        : ('<p class="limit-note remind-intro">Le notifiche in app arrivano solo mentre Palestra è aperta. Per gli avvisi sul telefono anche a schermo spento, attiva la sincronizzazione con Google Calendar qui sopra, oppure scarica un file .ics.</p>' +
+        : ('<p class="limit-note remind-intro">' + (nativeV3()
+          ? "Sull’app Android, Allenamento e Pesata suonano all’orario scelto qui anche con l’app chiusa. Il calendario resta un’alternativa."
+          : "Le notifiche in app arrivano solo mentre Palestra è aperta. Per gli avvisi sul telefono anche a schermo spento, attiva la sincronizzazione con Google Calendar qui sopra, oppure scarica un file .ics.") + "</p>" +
           '<div class="remind-ics"><button class="secondary" type="button" data-action="reminders-ics">Scarica un file .ics</button>' +
           '<p>Apri il file e conferma l’importazione. Gli eventi si ripetono da soli, con un avviso 10 minuti prima. Se importi di nuovo lo stesso file, il calendario aggiorna gli eventi già presenti invece di crearne di doppi. I vecchi promemoria dei pasti, se li avevi già aggiunti, vanno tolti a mano.</p></div>');
       return '<section class="history"><div class="history-top"><h2>Promemoria e altro</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         '<article class="card"><h3>Tema</h3><p class="muted">Scegli come appare l’app. Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div></article>" +
         paintRestSoundCard() +
+        paintNativeExtras() +
         paintGmSettingsCard() +
         paintCalendarCard(cfg) +
         paintTelegramCard(cfg) +
@@ -9011,6 +9337,7 @@ function gmLiteFromRecent(recent) {
       if (!set || set.saved || set.queued) return;
       set[input.dataset.field] = input.value;
       persistDrafts();
+      if (set.done && !set.saved && !set.queued) nativeArmSet(Number(input.dataset.ex), Number(input.dataset.set));
     }
 
     function onClick(event) {
@@ -9027,7 +9354,7 @@ function gmLiteFromRecent(recent) {
         if (action === "again" || action === "continue-session") requestId = "";
         render(); return;
       }
-      if (action === "settings") { view = "settings"; errorText = ""; render(); refreshCalendarStatus(); refreshTelegramStatus(); return; }
+      if (action === "settings") { view = "settings"; errorText = ""; render(); refreshCalendarStatus(); refreshTelegramStatus(); nativeHealthKick(); return; }
       if (action === "theme") { applyTheme(button.getAttribute("data-theme") || "auto"); render(true); return; }
       if (action === "howto") { openHowto(button.getAttribute("data-name") || ""); return; }
       if (action === "howto-open") { return; }
@@ -9252,6 +9579,10 @@ function gmLiteFromRecent(recent) {
       if (action === "retry") { boot(); return; }
       if (action === "native-notif-fix") { try { window.PalestraNative.fixNotifications(); } catch (err) {} return; }
       if (action === "native-test-countdown") { try { window.PalestraNative.testCountdown(); } catch (err) {} setTimeout(function () { restSyncNative(); }, 400); return; }
+      if (action === "health-ask") { try { var nh = nativeV3(); if (nh && nh.healthRequest) nh.healthRequest(); } catch (errH) {} return; }
+      if (action === "health-read") { nativeHealthKick(); return; }
+      if (action === "native-battery") { try { var nb = nativeV3(); if (nb && nb.openBatterySettings) nb.openBatterySettings(); } catch (errB) {} return; }
+      if (action === "native-exact") { try { var na = nativeV3(); if (na && na.openExactAlarmSettings) na.openExactAlarmSettings(); } catch (errA) {} return; }
       if (action === "cfg-paste") { cfgPaste_(); return; }
       if (action === "cfg-use") { cfgUse_(); return; }
       if (action === "flush") { flushQueue(); return; }
@@ -9311,8 +9642,16 @@ function gmLiteFromRecent(recent) {
           var liveItems = [];
           try { if (doneEx && doneEx.kind !== "cardio") liveItems = gmCheckLive(doneEx.name, doneSet.kg, doneSet.reps); } catch (errGm) {}
           startRest({ ex: doneEx && doneEx.name, set: Number(button.dataset.set) + 1 });
+          markSessionStart();
+          nativeArmSet(Number(button.dataset.ex), Number(button.dataset.set));
           gmCelebrateSet(doneEx && doneEx.name, liveItems);
-        } else haptic(10);
+        } else {
+          haptic(10);
+          try {
+            var nRel = nativeV3();
+            if (nRel && nRel.releaseSet && doneSet.clientId) nRel.releaseSet(doneSet.clientId);
+          } catch (errRel) {}
+        }
         persistDrafts();
         render(true);
         return;
@@ -9419,6 +9758,8 @@ function gmLiteFromRecent(recent) {
 
     async function save(confirmDuplicate) {
       if (saving) return;
+      nativeConsumeSetLog();
+      var inflight = nativeInflightIds();
       var savedCode = selected;
       var list = ensureDraft(savedCode);
       var saveSt = draftSaveStats(list);
@@ -9458,6 +9799,7 @@ function gmLiteFromRecent(recent) {
         var picked = [];
         (ex.sets || []).forEach(function (set, setIdx) {
           if (set.saved || set.queued) return;
+          if (set.clientId && inflight[set.clientId]) return;
           if (onlyDone && !set.done) return;
           if (!set.clientId) set.clientId = newSetId();
           sentSets.push(set);
@@ -9472,9 +9814,22 @@ function gmLiteFromRecent(recent) {
         });
         if (picked.length) exercisesPayload.push({ name: ex.name, skipped: false, sets: picked });
       });
-      if (!exercisesPayload.length) return;
+      if (!exercisesPayload.length) {
+        if (inflight && Object.keys(inflight).length) {
+          errorText = "La serie è già in registrazione dal blocco schermo.";
+          render(true);
+        }
+        return;
+      }
+      sentSets.forEach(function (s) {
+        var nRelSave = nativeV3();
+        if (nRelSave && nRelSave.releaseSet && s.clientId) {
+          try { nRelSave.releaseSet(s.clientId); } catch (errRelSave) {}
+        }
+      });
 
       var sentStats = draftStats(exercisesPayload);
+      if (!requestId && sentSets.length === 1 && sentSets[0].logRequestId) requestId = sentSets[0].logRequestId;
       if (!requestId) requestId = newRequestId();
       saving = true;
       errorText = "";
@@ -9552,6 +9907,10 @@ function gmLiteFromRecent(recent) {
           selected = data.suggested || savedCode;
         }
         editorNotice = "";
+      }
+      if (isComplete) {
+        nativeWriteExercise(savedCode, dateValue, sentStats);
+        clearSessionStart();
       }
       requestId = "";
       view = "confirm";
@@ -9782,6 +10141,7 @@ function gmLiteFromRecent(recent) {
     restoreRest("init");
     storeQueue(loadQueue());
     startReminderClock();
+    nativePushCoach();
     applyTheme(loadThemePref());
     startThemeWatch();
 

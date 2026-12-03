@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="start_rest"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_rest"
+        android:shortcutShortLabel="@string/shortcut_rest_short"
+        android:shortcutLongLabel="@string/shortcut_rest_long">
+        <intent
+            android:action="app.palestra.coach.START_REST"
+            android:targetPackage="app.palestra.coach"
+            android:targetClass="app.palestra.coach.MainActivity" />
+    </shortcut>
+</shortcuts>

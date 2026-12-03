@@ -8,6 +8,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Icon;
+import android.widget.RemoteViews;
 import android.media.AudioAttributes;
 import android.os.Build;
 import android.os.VibrationEffect;
@@ -32,6 +33,7 @@ final class RestNotifier {
     static final String ACTION_MINUS = "app.palestra.coach.REST_MINUS";
     static final String ACTION_PLUS = "app.palestra.coach.REST_PLUS";
     static final String ACTION_STOP = "app.palestra.coach.REST_STOP";
+    static final String ACTION_SET_DONE = "app.palestra.coach.SET_DONE";
     static final long[] VIBRATE = {0, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 60, 420};
     static final int STEP_SEC = 15;
 
@@ -99,7 +101,34 @@ final class RestNotifier {
         // Android 16 (QPR1+): "aggiornamento in tempo reale" = in evidenza sul blocco schermo e chip con il cronometro nella barra di stato.
         // Una notifica ongoing normale resta invece nella tendina. Le versioni precedenti ignorano l'extra.
         b.getExtras().putBoolean("android.requestPromotedOngoing", true);
+        // Il cronometro di sistema (setUsesChronometer) e i tre tasti restano quelli di sempre.
+        // «Serie fatta» sta nel corpo, solo quando c'e' una serie armata: il blocco schermo la mostra
+        // senza togliere −15s / +15s / Ferma (il modello standard ne tiene al massimo tre).
+        if (SetLog.showButton(ctx)) {
+            RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.notification_set_done);
+            boolean logged = SetLog.buttonLogged(ctx);
+            rv.setTextViewText(R.id.set_done_btn, ctx.getString(logged ? R.string.set_logged : R.string.set_done));
+            rv.setContentDescription(R.id.set_done_btn, logged
+                    ? ctx.getString(R.string.set_logged)
+                    : "Serie fatta, registra la serie nel diario");
+            if (!logged) rv.setOnClickPendingIntent(R.id.set_done_btn, receiverIntent(ctx, ACTION_SET_DONE, 14));
+            b.setCustomContentView(rv);
+            b.setStyle(new Notification.DecoratedCustomViewStyle());
+        }
         return b.build();
+    }
+
+    /** Ripubblica il conto alla rovescia se e' ancora in corso (dopo «Serie fatta»). */
+    static void refresh(Context ctx) {
+        RestState s = RestState.load(ctx);
+        if (!s.running) return;
+        ensureChannels(ctx);
+        postCountdown(ctx, s);
+    }
+
+    private static void touchSurfaces(Context ctx) {
+        try { TodayWidget.updateAll(ctx); } catch (Exception ignored) {}
+        try { RestTileService.requestUpdate(ctx); } catch (Exception ignored) {}
     }
 
     static void postCountdown(Context ctx, RestState s) {
@@ -146,6 +175,7 @@ final class RestNotifier {
         nm.cancel(ID_DONE);
         scheduleAlarm(ctx, endAt);
         postCountdown(ctx, s);
+        touchSurfaces(ctx);
     }
 
     /** Dalle azioni della notifica: sposta la fine di deltaSec. */
@@ -158,6 +188,7 @@ final class RestNotifier {
         s.save(ctx);
         scheduleAlarm(ctx, s.endAt);
         postCountdown(ctx, s);
+        touchSurfaces(ctx);
     }
 
     static void stop(Context ctx) {
@@ -165,10 +196,12 @@ final class RestNotifier {
         s.running = false;
         s.done = false;
         s.save(ctx);
+        SetLog.clearArmed(ctx);
         cancelAlarm(ctx);
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.cancel(ID_COUNT);
         nm.cancel(ID_DONE);
+        touchSurfaces(ctx);
     }
 
     /** Allarme scaduto: notifica di fine (alta priorita', vibrazione) + suono con audio focus transitorio. */
@@ -184,7 +217,9 @@ final class RestNotifier {
         s.running = false;
         s.done = true;
         s.save(ctx);
+        SetLog.clearArmed(ctx);
         ensureChannels(ctx);
+        touchSurfaces(ctx);
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.cancel(ID_COUNT);
         boolean notifOn = nm.areNotificationsEnabled();
