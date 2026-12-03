@@ -3,6 +3,7 @@ package app.palestra.coach;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -10,9 +11,15 @@ import android.graphics.Color;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.net.Uri;
+import android.print.PrintManager;
 import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
+
+import androidx.core.content.FileProvider;
+
+import java.io.File;
 
 import androidx.activity.result.contract.ActivityResultContract;
 import androidx.health.connect.client.HealthConnectClient;
@@ -336,7 +343,7 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT < 34) i.setPackage("com.google.android.apps.healthdata");
             startActivity(i);
         } catch (Exception ignored) {
-            HealthBridge.setNotice(this, "Health Connect non si apre da Palestra. Aprilo dal telefono e consenti passi, peso, frequenza cardiaca e allenamenti.");
+            HealthBridge.setNotice(this, "Health Connect non si apre da Palestra. Aprilo dal telefono e consenti passi, peso, frequenza cardiaca, lettura degli allenamenti e scrittura della sessione.");
             notifyJs("palestraHealthStatus", null);
         }
     }
@@ -514,6 +521,90 @@ public class MainActivity extends Activity {
     protected void onPause() {
         if (web != null) web.onPause();
         super.onPause();
+    }
+
+    /** Dialogo di stampa di Android sulla pagina aperta (il riepilogo). window.print() nella WebView non fa nulla. */
+    void printPage() {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (web == null) return;
+                PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
+                if (pm == null) return;
+                String job = "Palestra";
+                pm.print(job, web.createPrintDocumentAdapter(job), null);
+            }
+        });
+    }
+
+    /**
+     * CSV o PDF gia' pronto. "save" lo mette in Download su Android 10+; "share" apre il menu di condivisione.
+     * Sotto Android 10 il salvataggio passa dallo stesso menu. Il contenuto non finisce nei log.
+     */
+    void exportFile(final String name, final String mime, final String base64, final String mode) {
+        final byte[] data;
+        try {
+            if (base64 == null || base64.length() > ExportFiles.MAX_BYTES * 2) {
+                exportResult(false, "", false, "size");
+                return;
+            }
+            data = Base64.decode(base64, Base64.DEFAULT);
+        } catch (Exception e) {
+            exportResult(false, "", false, "decode");
+            return;
+        }
+        if (data.length == 0 || data.length > ExportFiles.MAX_BYTES) {
+            exportResult(false, "", false, "size");
+            return;
+        }
+        final String safe = ExportFiles.safeName(name);
+        final String useMime = ExportFiles.safeMime(mime);
+        final boolean share = "share".equals(mode);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    final File cached = ExportFiles.writeCache(MainActivity.this, safe, data);
+                    final Uri downloads = share ? null : ExportFiles.writeDownloads(MainActivity.this, safe, useMime, data);
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (share || downloads == null) {
+                                if (!shareCached(cached, useMime, safe)) return;
+                                exportResult(true, safe, true, downloads == null && !share ? "legacy" : "");
+                            } else {
+                                exportResult(true, safe, false, "");
+                            }
+                        }
+                    });
+                } catch (Exception e) {
+                    exportResult(false, safe, share, "write");
+                }
+            }
+        }, "export").start();
+    }
+
+    private boolean shareCached(File file, String mime, String name) {
+        try {
+            Uri uri = FileProvider.getUriForFile(this, "app.palestra.coach.files", file);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType(mime);
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_SUBJECT, name);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newUri(getContentResolver(), name, uri));
+            startActivity(Intent.createChooser(send, "Condividi lo storico"));
+            return true;
+        } catch (Exception e) {
+            exportResult(false, name, true, "share");
+            return false;
+        }
+    }
+
+    void exportResult(boolean ok, String name, boolean shared, String error) {
+        String json = "{\"ok\":" + ok
+                + ",\"name\":" + JSONObject.quote(name == null ? "" : name)
+                + ",\"shared\":" + shared
+                + (error == null || error.isEmpty() ? "" : ",\"error\":" + JSONObject.quote(error))
+                + "}";
+        notifyJs("palestraExportResult", json);
     }
 
     @Override

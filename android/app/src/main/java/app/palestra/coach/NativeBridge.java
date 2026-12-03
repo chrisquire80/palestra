@@ -10,7 +10,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 3;
+    static final int API_VERSION = 4;
     private final MainActivity activity;
     private final Context app;
 
@@ -122,10 +122,15 @@ final class NativeBridge {
     public void healthRequest() { activity.requestHealthPermissions(); }
 
     @JavascriptInterface
-    public void healthRead() {
+    public void healthRead() { healthReadWindow(0); }
+
+    /** Come healthRead, e in piu' la frequenza fra startMs e ora (sessione appena chiusa). */
+    @JavascriptInterface
+    public void healthReadWindow(double startMs) {
+        final long start = startMs > 0 ? (long) startMs : 0L;
         new Thread(new Runnable() {
             @Override public void run() {
-                MainActivity.notifyJs("palestraHealthResult", HealthBridge.readJson(app));
+                MainActivity.notifyJs("palestraHealthResult", HealthBridge.readJson(app, start));
             }
         }, "hc-read").start();
     }
@@ -147,6 +152,19 @@ final class NativeBridge {
 
     @JavascriptInterface
     public void openExactAlarmSettings() { activity.openExactAlarmSettings(); }
+
+    /**
+     * Salva o condivide un file gia' costruito dalla pagina (CSV o PDF dello storico).
+     * Il contenuto non viene scritto nei log. mode: "save" (Download) o "share".
+     */
+    @JavascriptInterface
+    public void exportFile(String name, String mime, String base64, String mode) {
+        activity.exportFile(name, mime, base64, mode);
+    }
+
+    /** Stampa la pagina aperta (il riepilogo) con il dialogo di stampa di Android, che puo' salvare un PDF. */
+    @JavascriptInterface
+    public void printPage() { activity.printPage(); }
 
     private static String clean(String s) {
         if (s == null) return "";
