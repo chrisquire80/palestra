@@ -258,6 +258,41 @@ public class NativeLogicTest {
     }
 
     @Test
+    public void armedSetDoesNotChangeThePromotableCountdownShape() {
+        assertTrue(CountdownNote.shapeUsedForCountdown());
+        assertEquals(Arrays.asList("−15s", "+15s", "Ferma"), CountdownNote.actions());
+        assertEquals(CountdownNote.MAX_ACTIONS, CountdownNote.actions().size());
+        assertFalse(CountdownNote.promotable(true, false, false, "DecoratedCustomViewStyle", false, false));
+        assertFalse(CountdownNote.promotable(false, false, false, "DecoratedCustomViewStyle", false, false));
+        assertFalse(CountdownNote.promotable(false, true, false, null, false, false));
+        assertFalse(CountdownNote.promotable(false, false, true, null, false, false));
+        assertFalse(CountdownNote.promotable(false, false, false, null, true, false));
+        assertFalse(CountdownNote.promotable(false, false, false, null, false, true));
+        assertTrue(CountdownNote.promotable(false, false, false, null, false, false));
+        assertTrue(CountdownNote.promotable(false, false, false, "BigTextStyle", false, false));
+    }
+
+    @Test
+    public void setDoneStaysOffThePromotedCountdown() {
+        assertFalse(SetDoneCopy.requestsPromotion());
+        assertFalse(SetDoneCopy.visible(SetLogMachine.NONE));
+        assertFalse(SetDoneCopy.tappable(SetLogMachine.NONE));
+        assertTrue(SetDoneCopy.visible(SetLogMachine.ARMED));
+        assertTrue(SetDoneCopy.tappable(SetLogMachine.ARMED));
+        assertTrue(SetDoneCopy.tappable(SetLogMachine.SENDING));
+        assertTrue(SetDoneCopy.tappable(SetLogMachine.ERROR));
+        assertTrue(SetDoneCopy.visible(SetLogMachine.OK));
+        assertFalse(SetDoneCopy.tappable(SetLogMachine.OK));
+        assertTrue(SetDoneCopy.logged(SetLogMachine.OK));
+        assertEquals("Panca piana · serie 2", SetDoneCopy.text("  Panca piana  ", 2));
+        assertEquals("Registra la serie nel diario", SetDoneCopy.text("  ", 0));
+        String longName = "Esercizio con un nome davvero molto lungo oltre il limite";
+        assertTrue(SetDoneCopy.text(longName, 1).startsWith("Esercizio"));
+        assertTrue(SetDoneCopy.text(longName, 1).endsWith(" · serie 1"));
+        assertTrue(SetDoneCopy.text(longName, 1).length() < longName.length());
+    }
+
+    @Test
     public void sessionLineNamesTheSetAndStaysOffDuringRest() {
         assertEquals("Panca piana, serie 3 di 4", SessionCopy.line("Panca piana", 3, 4, false));
         assertEquals("Panca piana, serie fatte · tocca per salvare", SessionCopy.line("  Panca piana  ", 4, 4, true));

@@ -90,14 +90,24 @@ final class SetLog {
         if (tell) MainActivity.notifyJs("palestraSetLogged", null);
     }
 
-    static boolean showButton(Context ctx) {
-        String st = prefs(ctx).getString("p_status", SetLogMachine.NONE);
-        return SetLogMachine.ARMED.equals(st) || SetLogMachine.SENDING.equals(st)
-                || SetLogMachine.OK.equals(st) || SetLogMachine.ERROR.equals(st);
+    /** Nome e serie per la notifica. Il token non esce da queste preferenze. */
+    static Face face(Context ctx) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(ctx);
+            return new Face(p.getString("p_status", SetLogMachine.NONE), p.getString("p_name", ""), p.getInt("p_serie", 0));
+        }
     }
 
-    static boolean buttonLogged(Context ctx) {
-        return SetLogMachine.OK.equals(prefs(ctx).getString("p_status", ""));
+    static final class Face {
+        final String status;
+        final String name;
+        final int serie;
+
+        Face(String status, String name, int serie) {
+            this.status = status == null || status.isEmpty() ? SetLogMachine.NONE : status;
+            this.name = name == null ? "" : name;
+            this.serie = serie;
+        }
     }
 
     static String statusJson(Context ctx) {

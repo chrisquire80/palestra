@@ -1805,7 +1805,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.16.0</span></h1>
+          <h1>Palestra <span class="ver">v3.16.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -9685,7 +9685,7 @@ function gmLiteFromRecent(recent) {
         var nProblem = nativeNotifProblem(nInfo);
         lockHtml = '<p class="muted rest-note">App Android: il conto alla rovescia del recupero è nativo, sul blocco schermo, con −15s/+15s/Ferma. Suono e vibrazione partono a fine recupero e non abbassano la musica.</p>' +
           (nativeV3() ? '<p class="muted rest-note">Se hai appena toccato «Fatto», sul blocco schermo c’è anche «Serie fatta»: scrive quella serie nel foglio. Un secondo tocco non la duplica.</p>' : '') +
-          (nativeV5() ? '<p class="muted rest-note">Mentre la sessione è aperta, una notifica dice l’esercizio e la serie, per esempio «Panca piana, serie 3 di 4». Durante il recupero resta solo il conto alla rovescia. Si chiude quando salvi o finisci.</p>' : '') +
+          (nativeV5() ? '<p class="muted rest-note">Mentre la sessione è aperta, una notifica dice l’esercizio e la serie, per esempio «Panca piana, serie 3 di 4». Durante il recupero quella notifica si toglie e resta il conto alla rovescia, con −15s, +15s e Ferma. Si chiude quando salvi o finisci.</p>' : '') +
           (nInfo ? '<p class="muted rest-note">' + esc(nProblem || "Notifiche del conto alla rovescia: attive.") + "</p>" +
             '<div class="remind-notify"><button class="secondary" type="button" data-action="native-test-countdown">Prova sul blocco schermo (20 s)</button>' +
             '<button class="ghost" type="button" data-action="native-notif-fix">Impostazioni notifiche</button></div>' +

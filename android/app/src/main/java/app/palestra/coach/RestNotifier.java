@@ -8,7 +8,6 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Icon;
-import android.widget.RemoteViews;
 import android.media.AudioAttributes;
 import android.os.Build;
 import android.os.VibrationEffect;
@@ -27,8 +26,13 @@ final class RestNotifier {
     static final String CH_COUNT = "palestra_rest_count_v2";
     static final String CH_COUNT_OLD = "palestra_rest_count_v1";
     static final String CH_DONE = "palestra_rest_done_v1";
+    /** Canale a parte, importanza DEFAULT: cosi' il tasto sta sul blocco schermo senza diventare un secondo chip. */
+    static final String CH_SET = "palestra_set_done_v1";
     static final int ID_COUNT = 7101;
     static final int ID_DONE = 7102;
+    static final int ID_SET = 7104;
+    /** Se il processo muore la notifica non resta per sempre. Non si rinnova a ogni ±15s, cosi' chi la chiude non se la ritrova. */
+    static final long SET_DONE_TIMEOUT_MS = 3L * 60L * 60L * 1000L;
     static final String ACTION_ALARM = "app.palestra.coach.REST_ALARM";
     static final String ACTION_MINUS = "app.palestra.coach.REST_MINUS";
     static final String ACTION_PLUS = "app.palestra.coach.REST_PLUS";
@@ -56,6 +60,14 @@ final class RestNotifier {
         doneCh.setShowBadge(false);
         doneCh.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(doneCh);
+
+        NotificationChannel setCh = new NotificationChannel(CH_SET, ctx.getString(R.string.ch_set_name), NotificationManager.IMPORTANCE_DEFAULT);
+        setCh.setDescription(ctx.getString(R.string.ch_set_desc));
+        setCh.setSound(null, null);
+        setCh.enableVibration(false);
+        setCh.setShowBadge(false);
+        setCh.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(setCh);
     }
 
     private static PendingIntent receiverIntent(Context ctx, String action, int req) {
@@ -95,35 +107,76 @@ final class RestNotifier {
                 .setColor(ctx.getColor(R.color.notif_accent))
                 .setContentIntent(openApp(ctx))
                 .setTimeoutAfter(Math.max(5000, s.endAt - now + 30000))
-                .addAction(action(ctx, R.drawable.ic_action_minus, "−15s", ACTION_MINUS, 11))
-                .addAction(action(ctx, R.drawable.ic_action_plus, "+15s", ACTION_PLUS, 12))
-                .addAction(action(ctx, R.drawable.ic_action_stop, "Ferma", ACTION_STOP, 13));
+                .addAction(action(ctx, R.drawable.ic_action_minus, CountdownNote.MINUS, ACTION_MINUS, 11))
+                .addAction(action(ctx, R.drawable.ic_action_plus, CountdownNote.PLUS, ACTION_PLUS, 12))
+                .addAction(action(ctx, R.drawable.ic_action_stop, CountdownNote.STOP, ACTION_STOP, 13));
         // Android 16 (QPR1+): "aggiornamento in tempo reale" = in evidenza sul blocco schermo e chip con il cronometro nella barra di stato.
         // Una notifica ongoing normale resta invece nella tendina. Le versioni precedenti ignorano l'extra.
         b.getExtras().putBoolean("android.requestPromotedOngoing", true);
-        // Il cronometro di sistema (setUsesChronometer) e i tre tasti restano quelli di sempre.
-        // «Serie fatta» sta nel corpo, solo quando c'e' una serie armata: il blocco schermo la mostra
-        // senza togliere −15s / +15s / Ferma (il modello standard ne tiene al massimo tre).
-        if (SetLog.showButton(ctx)) {
-            RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.notification_set_done);
-            boolean logged = SetLog.buttonLogged(ctx);
-            rv.setTextViewText(R.id.set_done_btn, ctx.getString(logged ? R.string.set_logged : R.string.set_done));
-            rv.setContentDescription(R.id.set_done_btn, logged
-                    ? ctx.getString(R.string.set_logged)
-                    : "Serie fatta, registra la serie nel diario");
-            if (!logged) rv.setOnClickPendingIntent(R.id.set_done_btn, receiverIntent(ctx, ACTION_SET_DONE, 14));
-            b.setCustomContentView(rv);
-            b.setStyle(new Notification.DecoratedCustomViewStyle());
-        }
+        // Niente setStyle e niente RemoteViews, neanche solo sulla vista espansa.
+        // setCustomContentView + DecoratedCustomViewStyle (messi dalla 1.0.3 quando una serie e' armata)
+        // falliscono hasPromotableCharacteristics: containsCustomViews e' vero per content, big e heads-up,
+        // e DecoratedCustomViewStyle non e' fra gli stili promossi. Dopo «Fatto» il cronometro spariva dal blocco schermo.
+        // I tasti restano tre (MAX_ACTION_BUTTONS). Un'azione contestuale non aggiunge il quarto: su una notifica
+        // promossa getContextualActions() e' vuoto. «Serie fatta» e' la notifica ID_SET.
         return b.build();
     }
 
     /** Ripubblica il conto alla rovescia se e' ancora in corso (dopo «Serie fatta»). */
     static void refresh(Context ctx) {
         RestState s = RestState.load(ctx);
-        if (!s.running) return;
+        if (!s.running) {
+            cancelSetDone(ctx);
+            return;
+        }
         ensureChannels(ctx);
         postCountdown(ctx, s);
+        postSetDone(ctx);
+    }
+
+    /**
+     * Notifica non promossa, con il solo tasto «Serie fatta». Importanza DEFAULT e visibilita' pubblica,
+     * cosi' compare sul blocco schermo accanto al cronometro senza occupare il chip. Non e' ongoing:
+     * un ongoing non promosso su Android 16 resta nella tendina.
+     */
+    private static void postSetDone(Context ctx) {
+        SetLog.Face face = SetLog.face(ctx);
+        if (!SetDoneCopy.visible(face.status)) {
+            cancelSetDone(ctx);
+            return;
+        }
+        ensureChannels(ctx);
+        boolean logged = SetDoneCopy.logged(face.status);
+        Notification.Builder b = new Notification.Builder(ctx, CH_SET)
+                .setSmallIcon(R.drawable.ic_stat_timer)
+                .setContentTitle(ctx.getString(logged ? R.string.set_logged : R.string.set_done))
+                .setContentText(SetDoneCopy.text(face.name, face.serie))
+                .setOngoing(false)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(false)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setColor(ctx.getColor(R.color.notif_accent))
+                .setContentIntent(openApp(ctx))
+                .setShowWhen(false)
+                .setTimeoutAfter(SET_DONE_TIMEOUT_MS);
+        if (SetDoneCopy.tappable(face.status)) {
+            b.addAction(action(ctx, R.drawable.ic_action_done, ctx.getString(R.string.set_done), ACTION_SET_DONE, 14));
+        }
+        if (SetDoneCopy.requestsPromotion()) {
+            b.getExtras().putBoolean("android.requestPromotedOngoing", true);
+        }
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        try {
+            if (nm != null) nm.notify(ID_SET, b.build());
+        } catch (SecurityException ignored) {}
+    }
+
+    private static void cancelSetDone(Context ctx) {
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        try {
+            if (nm != null) nm.cancel(ID_SET);
+        } catch (Exception ignored) {}
     }
 
     private static void touchSurfaces(Context ctx) {
@@ -161,6 +214,15 @@ final class RestNotifier {
     }
 
     static void start(Context ctx, long endAt, int totalSec, String label, String mode, float vol) {
+        open(ctx, endAt, totalSec, label, mode, vol, true);
+    }
+
+    /** Riallineo dalla PWA (±15s in scheda): il cronometro si aggiorna, «Serie fatta» no. Cosi' se l'utente l'ha chiusa non torna. */
+    static void realign(Context ctx, long endAt, int totalSec, String label, String mode, float vol) {
+        open(ctx, endAt, totalSec, label, mode, vol, false);
+    }
+
+    private static void open(Context ctx, long endAt, int totalSec, String label, String mode, float vol, boolean syncSet) {
         ensureChannels(ctx);
         RestState s = new RestState();
         s.running = true;
@@ -175,6 +237,7 @@ final class RestNotifier {
         nm.cancel(ID_DONE);
         scheduleAlarm(ctx, endAt);
         postCountdown(ctx, s);
+        if (syncSet) postSetDone(ctx);
         touchSurfaces(ctx);
         SessionNotifier.onRestBoundary(ctx);
     }
@@ -202,6 +265,7 @@ final class RestNotifier {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.cancel(ID_COUNT);
         nm.cancel(ID_DONE);
+        cancelSetDone(ctx);
         touchSurfaces(ctx);
         SessionNotifier.onRestBoundary(ctx);
     }
@@ -224,6 +288,7 @@ final class RestNotifier {
         touchSurfaces(ctx);
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.cancel(ID_COUNT);
+        cancelSetDone(ctx);
         boolean notifOn = nm.areNotificationsEnabled();
         Notification n = new Notification.Builder(ctx, CH_DONE)
                 .setSmallIcon(R.drawable.ic_stat_timer)

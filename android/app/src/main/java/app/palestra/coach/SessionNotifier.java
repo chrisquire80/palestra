@@ -12,7 +12,8 @@ import org.json.JSONObject;
 
 /**
  * Notifica ongoing della sessione (esercizio e serie).
- * Mentre il recupero e' acceso non viene pubblicata: il conto alla rovescia resta l'unica notifica, con i suoi tasti.
+ * Mentre il recupero e' acceso non viene pubblicata: in evidenza resta il conto alla rovescia.
+ * «Serie fatta», se c'e' una serie armata, e' un'altra notifica e non questa.
  */
 final class SessionNotifier {
     static final String CH = "palestra_session_v1";

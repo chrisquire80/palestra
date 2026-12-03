@@ -31,7 +31,7 @@ final class NativeBridge {
     /** Stessa firma di startRest: riallinea fine/durata dopo +-15s fatti nella PWA. */
     @JavascriptInterface
     public void adjustRest(double endAtMs, int totalSec, String label, String mode, double vol) {
-        RestNotifier.start(app, (long) endAtMs, totalSec, clean(label), mode, (float) vol);
+        RestNotifier.realign(app, (long) endAtMs, totalSec, clean(label), mode, (float) vol);
     }
 
     @JavascriptInterface
