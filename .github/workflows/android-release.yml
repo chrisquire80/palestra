@@ -1,0 +1,112 @@
+name: Android Build & Release
+
+on:
+  push:
+    tags:
+      - 'android-v*'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-release.yml'
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Pubblica GitHub Release con APK firmato (richiede i secret di firma)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Configure release signing (if secrets are present)
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.PALESTRA_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PALESTRA_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PALESTRA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PALESTRA_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/palestra-release.jks"
+            cat <<EOF > "$RUNNER_TEMP/keystore.properties"
+          storeFile=$RUNNER_TEMP/palestra-release.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+            echo "PALESTRA_SIGNING_PROPS=$RUNNER_TEMP/keystore.properties" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing configurata."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Secret di firma non configurati: verra' generato un APK release non firmato per verifica."
+          fi
+
+      - name: Run unit tests
+        run: ./gradlew testReleaseUnitTest
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease
+
+      - name: Prepare APK artifact
+        id: apk
+        run: |
+          VERSION=$(grep -E "versionName\s+'" app/build.gradle | head -n1 | sed -E "s/.*'([^']+)'.*/\1/")
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            SRC="app/build/outputs/apk/release/app-release.apk"
+            DEST="$RUNNER_TEMP/palestra-${VERSION}.apk"
+          else
+            SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
+            DEST="$RUNNER_TEMP/palestra-${VERSION}-unsigned.apk"
+          fi
+          cp "$SRC" "$DEST"
+          SIZE=$(stat -c%s "$DEST")
+          SHA=$(sha256sum "$DEST" | awk '{print $1}')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "path=$DEST" >> "$GITHUB_OUTPUT"
+          echo "filename=$(basename "$DEST")" >> "$GITHUB_OUTPUT"
+          echo "APK pronto: $(basename "$DEST") (${SIZE} byte, SHA-256: ${SHA})"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.filename }}
+          path: ${{ steps.apk.outputs.path }}
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: >-
+          steps.signing.outputs.signed == 'true' &&
+          (startsWith(github.ref, 'refs/tags/android-v') || inputs.create_release == true)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-v${{ steps.apk.outputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${{ steps.apk.outputs.path }}" --clobber
+          else
+            gh release create "$TAG" "${{ steps.apk.outputs.path }}"               --title "Palestra Android ${{ steps.apk.outputs.version }}"               --generate-notes
+          fi
