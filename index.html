@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.17.2</span></h1>
+          <h1>Palestra <span class="ver">v3.17.3</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3846,10 +3846,31 @@
     var apkUpdateInfo = null;
     var apkUpdateDismissed = false;
     var apkUpdateChecking = false;
+    function isVersionNewer(remote, current) {
+      var r = String(remote || "").replace(/^android-v|^v/i, "").split(".").map(Number);
+      var c = String(current || "").replace(/^android-v|^v/i, "").split(".").map(Number);
+      var len = Math.max(r.length, c.length);
+      for (var i = 0; i < len; i++) {
+        var rv = isFinite(r[i]) ? r[i] : 0;
+        var cv = isFinite(c[i]) ? c[i] : 0;
+        if (rv !== cv) return rv > cv;
+      }
+      return false;
+    }
     window.palestraUpdateResult = function (raw) {
       apkUpdateChecking = false;
       try { apkUpdateInfo = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { apkUpdateInfo = null; }
+      try {
+        var n6v = nativeV6();
+        if (apkUpdateInfo && !apkUpdateInfo.error && n6v && typeof n6v.appVersion === "function") {
+          var liveVer = String(n6v.appVersion() || "");
+          if (liveVer) {
+            apkUpdateInfo.current = liveVer;
+            apkUpdateInfo.update = !!(apkUpdateInfo.latest && apkUpdateInfo.url && isVersionNewer(apkUpdateInfo.latest, liveVer));
+          }
+        }
+      } catch (errV) {}
       if (apkUpdateInfo && apkUpdateInfo.update && !apkUpdateDismissed) {
         viewNeedsPaint.editor = true;
       }

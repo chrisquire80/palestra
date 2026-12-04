@@ -39,7 +39,9 @@ final class UpdateChecker {
         if (!force) {
             long lastAt = p.getLong("at", 0L);
             String cached = p.getString("json", "");
-            if (lastAt > 0 && (now - lastAt) < CACHE_TTL_MS && !cached.isEmpty()) {
+            String cachedVer = p.getString("ver", "");
+            if (lastAt > 0 && (now - lastAt) < CACHE_TTL_MS && !cached.isEmpty()
+                    && BuildConfig.VERSION_NAME.equals(cachedVer)) {
                 return cached;
             }
         }
@@ -60,7 +62,7 @@ final class UpdateChecker {
             }
             String result = parseReleaseJson(sb.toString(), BuildConfig.VERSION_NAME);
             if (result != null) {
-                p.edit().putLong("at", now).putString("json", result).apply();
+                p.edit().putLong("at", now).putString("json", result).putString("ver", BuildConfig.VERSION_NAME).apply();
             }
             return result != null ? result : (force ? "{\"error\":\"network\"}" : null);
         } catch (Exception ignored) {
