@@ -345,6 +345,17 @@ public class NativeLogicTest {
         assertFalse(SessionCopy.ownNotification(true, false, now - SessionCopy.FRESH_MS - 1, now));
     }
 
+    @Test
+    public void updateCheckerComparesSemver() {
+        assertTrue(UpdateChecker.isNewer("android-v1.0.13", "1.0.12"));
+        assertTrue(UpdateChecker.isNewer("1.1.0", "1.0.12"));
+        assertTrue(UpdateChecker.isNewer("2.0.0", "1.9.9"));
+        assertFalse(UpdateChecker.isNewer("android-v1.0.12", "1.0.12"));
+        assertFalse(UpdateChecker.isNewer("1.0.11", "1.0.12"));
+        assertFalse(UpdateChecker.isNewer("invalid", "1.0.12"));
+        assertEquals("1.0.13", UpdateChecker.normalizeVersion("android-v1.0.13"));
+    }
+
     private static long zoned(int y, int m, int d, int h, int min, ZoneId zone) {
         return ZonedDateTime.of(y, m, d, h, min, 0, 0, zone).toInstant().toEpochMilli();
     }

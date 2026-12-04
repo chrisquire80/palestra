@@ -3,6 +3,12 @@ package app.palestra.coach;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.webkit.JavascriptInterface;
 
 /**
@@ -10,7 +16,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 5;
+    static final int API_VERSION = 6;
     private final MainActivity activity;
     private final Context app;
 
@@ -175,6 +181,67 @@ final class NativeBridge {
     /** Stampa la pagina aperta (il riepilogo) con il dialogo di stampa di Android, che puo' salvare un PDF. */
     @JavascriptInterface
     public void printPage() { activity.printPage(); }
+
+    /** Versione APK installata (es. "1.0.12"). */
+    @JavascriptInterface
+    public String appVersion() { return BuildConfig.VERSION_NAME; }
+
+    /** Controlla in background l'ultima release su GitHub e risponde su window.palestraUpdateResult(json). */
+    @JavascriptInterface
+    public void checkUpdate() { UpdateChecker.checkAsync(app, false); }
+
+    /** Forza un controllo immediato senza cache. */
+    @JavascriptInterface
+    public void checkUpdateNow() { UpdateChecker.checkAsync(app, true); }
+
+    /** Apre il link di download della release GitHub nel browser di sistema (solo dominio GitHub di questo repo). */
+    @JavascriptInterface
+    public void openReleaseUrl(String url) {
+        if (url == null) return;
+        String u = url.trim();
+        if (!u.startsWith("https://github.com/chrisquire80/palestra/")
+                && !u.startsWith("https://objects.githubusercontent.com/")) return;
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            app.startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * Feedback aptico nativo Android (VibrationEffect): molto piu' netto di navigator.vibrate in WebView.
+     * kind: "tick" (stepper +-kg/rep), "click" (Fatto / toggle), "heavy" / "pr" (PR o fine sessione).
+     */
+    @JavascriptInterface
+    public void haptic(String kind) {
+        try {
+            Vibrator vib = null;
+            if (Build.VERSION.SDK_INT >= 31) {
+                VibratorManager vm = (VibratorManager) app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) vib = vm.getDefaultVibrator();
+            } else {
+                vib = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (vib == null || !vib.hasVibrator()) return;
+            String k = kind == null ? "tick" : kind.trim().toLowerCase();
+            if (Build.VERSION.SDK_INT >= 29) {
+                if ("heavy".equals(k) || "pr".equals(k) || "success".equals(k)) {
+                    vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK));
+                } else if ("click".equals(k) || "medium".equals(k) || "done".equals(k)) {
+                    vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK));
+                } else {
+                    vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
+                }
+            } else {
+                if ("heavy".equals(k) || "pr".equals(k) || "success".equals(k)) {
+                    vib.vibrate(VibrationEffect.createWaveform(new long[]{0, 22, 45, 36}, -1));
+                } else if ("click".equals(k) || "medium".equals(k) || "done".equals(k)) {
+                    vib.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE));
+                } else {
+                    vib.vibrate(VibrationEffect.createOneShot(10, 80));
+                }
+            }
+        } catch (Exception ignored) {}
+    }
 
     private static String clean(String s) {
         if (s == null) return "";

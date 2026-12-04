@@ -1,0 +1,111 @@
+const assert = require("assert");
+const pe = require("../../assets/enhancements.js");
+
+function test(name, fn) {
+  fn();
+  console.log("PASS", name);
+}
+
+test("superset cycle and meta labels", () => {
+  assert.strictEqual(pe.cycleSupersetGroup(""), "A");
+  assert.strictEqual(pe.cycleSupersetGroup("A"), "B");
+  assert.strictEqual(pe.cycleSupersetGroup("B"), "C");
+  assert.strictEqual(pe.cycleSupersetGroup("C"), "");
+
+  const list = [
+    { name: "Panca", superset: "A", sets: [{ done: false }] },
+    { name: "Rematore", superset: "A", sets: [{ done: false }] },
+    { name: "Curl", superset: "", sets: [{ done: false }] },
+  ];
+  const meta = pe.supersetMeta(list);
+  assert.strictEqual(meta[0].label, "A1");
+  assert.strictEqual(meta[1].label, "A2");
+  assert.strictEqual(meta[2].label, "");
+});
+
+test("superset advances to next member before starting rest", () => {
+  const list = [
+    { name: "Panca", superset: "A", sets: [{ done: true }, { done: false }] },
+    { name: "Rematore", superset: "A", sets: [{ done: false }, { done: false }] },
+  ];
+  const r1 = pe.nextSupersetTarget(list, 0, 0);
+  assert.strictEqual(r1.isRoundEnd, false);
+  assert.strictEqual(r1.nextExIdx, 1);
+
+  list[1].sets[0].done = true;
+  const r2 = pe.nextSupersetTarget(list, 1, 0);
+  assert.strictEqual(r2.isRoundEnd, true);
+  assert.strictEqual(r2.nextExIdx, -1);
+});
+
+test("readiness traffic light evaluates sleep and training load", () => {
+  const go = pe.computeReadiness(
+    { sleep: { minutes: 480, tone: "good" }, hrv: 62 },
+    [{ date: "2026-12-01" }],
+    "2026-12-04"
+  );
+  assert.strictEqual(go.level, "go");
+
+  const deload = pe.computeReadiness(
+    { sleep: { minutes: 300, tone: "low" } },
+    [{ date: "2026-12-04" }],
+    "2026-12-04"
+  );
+  assert.strictEqual(deload.level, "deload");
+});
+
+test("deload reduces weight by 15% and drops 1 set, then reverts cleanly", () => {
+  const list = [
+    {
+      name: "Squat",
+      kind: "strength",
+      sets: [
+        { clientId: "1", kg: "100", reps: "8", done: false },
+        { clientId: "2", kg: "100", reps: "8", done: false },
+        { clientId: "3", kg: "100", reps: "8", done: false },
+      ],
+    },
+  ];
+  assert.strictEqual(pe.applyDeloadToDraft(list), true);
+  assert.strictEqual(pe.isDraftInDeload(list), true);
+  assert.strictEqual(list[0].sets.length, 2);
+  assert.strictEqual(list[0].sets[0].kg, "85");
+
+  assert.strictEqual(pe.revertDeloadFromDraft(list), true);
+  assert.strictEqual(pe.isDraftInDeload(list), false);
+  assert.strictEqual(list[0].sets.length, 3);
+  assert.strictEqual(list[0].sets[0].kg, "100");
+});
+
+test("weekly muscle volume balance counts last 7 days", () => {
+  const history = [
+    {
+      date: "2026-12-03",
+      exercises: [
+        { name: "Panca piana", muscle: "Petto", sets: [1, 2, 3, 4] },
+        { name: "Lat machine", muscle: "Dorso", sets: [1, 2, 3] },
+      ],
+    },
+    {
+      date: "2026-11-10", // older than 7 days
+      exercises: [{ name: "Squat", muscle: "Gambe", sets: [1, 2, 3, 4] }],
+    },
+  ];
+  const groups = pe.computeWeeklyMuscleVolume(history, "2026-12-04");
+  const petto = groups.find((g) => g.key === "Petto");
+  const gambe = groups.find((g) => g.key === "Gambe");
+  assert.strictEqual(petto.sets, 4);
+  assert.strictEqual(petto.status, "low");
+  assert.strictEqual(gambe.sets, 0);
+});
+
+test("live set comparison detects PR, improvement, equal, and drop", () => {
+  const ex = {
+    name: "Panca",
+    kind: "strength",
+    lastSets: [{ kg: "60", reps: "8" }],
+  };
+  assert.strictEqual(pe.liveSetComparison(ex, { kg: "62,5", reps: "8" }, 0).cls, "is-pr");
+  assert.strictEqual(pe.liveSetComparison(ex, { kg: "60", reps: "8" }, 0).cls, "is-eq");
+  assert.strictEqual(pe.liveSetComparison(ex, { kg: "55", reps: "8" }, 0).cls, "is-down");
+});
