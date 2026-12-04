@@ -198,6 +198,18 @@
             android:progress="0"
             android:progressDrawable="@drawable/widget_progress_dark" />
 
+        <ProgressBar
+            android:id="@+id/widget_week_progress_light"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="6dp"
+            android:max="100"
+            android:progress="0"
+            android:visibility="gone"
+            android:progressDrawable="@drawable/widget_progress_light" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

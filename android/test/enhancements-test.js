@@ -109,3 +109,22 @@ test("live set comparison detects PR, improvement, equal, and drop", () => {
   assert.strictEqual(pe.liveSetComparison(ex, { kg: "60", reps: "8" }, 0).cls, "is-eq");
   assert.strictEqual(pe.liveSetComparison(ex, { kg: "55", reps: "8" }, 0).cls, "is-down");
 });
+
+test("warmup ramp generates progressive sets and prevents duplicates", () => {
+  const ex = { name: "Panca", kind: "strength", sets: [{ kg: "80", reps: "8" }] };
+  const wu = pe.generateWarmupSets(ex);
+  assert.strictEqual(wu.length, 3);
+  assert.strictEqual(wu[0].kg, "40");
+  assert.strictEqual(wu[0].note, "Riscaldamento");
+  ex.sets = wu.concat(ex.sets);
+  assert.strictEqual(pe.hasWarmupSets(ex), true);
+  assert.strictEqual(pe.generateWarmupSets(ex).length, 0);
+});
+
+test("weekly muscle volume uses custom muscleLookupFn when provided", () => {
+  const history = [
+    { date: "2026-12-03", items: [{ name: "Esercizio Custom X", sets: [1, 2, 3, 4, 5] }] },
+  ];
+  const groups = pe.computeWeeklyMuscleVolume(history, "2026-12-04", () => "Schiena");
+  assert.strictEqual(groups.find((g) => g.key === "Dorso").sets, 5);
+});

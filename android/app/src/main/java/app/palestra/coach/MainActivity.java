@@ -32,6 +32,7 @@ import java.util.HashSet;
 import java.util.Set;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -70,6 +71,9 @@ public class MainActivity extends Activity {
         live = new WeakReference<>(this);
         prefs = getSharedPreferences("ui", MODE_PRIVATE);
         applyTheme(prefs.getString("bg", "#0e0f0c"), prefs.getBoolean("dark", true));
+        if (prefs.getBoolean("keep_screen_on", false)) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         RestNotifier.ensureChannels(this);
         ReminderScheduler.reschedule(this);
 
@@ -212,6 +216,20 @@ public class MainActivity extends Activity {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException ignored) {}
+    }
+
+    void setKeepScreenOn(final boolean on) {
+        prefs.edit().putBoolean("keep_screen_on", on).apply();
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+        });
+    }
+
+    boolean isKeepScreenOn() {
+        return prefs != null && prefs.getBoolean("keep_screen_on", false);
     }
 
     private boolean notifGranted() {
