@@ -15,7 +15,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Widget Home: recupero in corso oppure scheda di oggi, streak settimanale e livello. */
+/** Widget Home: recupero con controlli rapidi oppure scheda di oggi, progresso settimanale, streak e livello. */
 public class TodayWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -32,10 +32,11 @@ public class TodayWidget extends AppWidgetProvider {
     private static void update(Context ctx, AppWidgetManager mgr, int id) {
         boolean dark = (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        int bg = dark ? 0xFF1A1D16 : 0xFFFFFCF6;
         int ink = dark ? 0xFFF6F3EA : 0xFF16140F;
         int muted = dark ? 0xFFB4AF9F : 0xFF5A5448;
         int accent = dark ? 0xFFD4F05A : 0xFF2F6B10;
+        int btnInk = dark ? 0xFF14170F : 0xFFFFFFFF;
+        int stopInk = dark ? 0xFFFF9C94 : 0xFFB42318;
 
         WidgetSnapshot snap = WidgetSnapshot.load(ctx);
         RestState rest = RestState.load(ctx);
@@ -45,47 +46,74 @@ public class TodayWidget extends AppWidgetProvider {
         String headline = timing ? "Recupero" : snap.headline;
         String sub = timing ? (rest.label == null || rest.label.isEmpty() ? "In corso" : rest.label) : snap.sub;
         String level = snap.level > 0 ? ("Livello " + snap.level + " · " + snap.levelName) : "Livello";
-        String meta;
+        int goal = Math.max(snap.goal, 1);
+        int pct = snap.level > 0 ? Math.min(100, (int) Math.round(snap.week * 100.0 / goal)) : 0;
+        String goalText = snap.level > 0
+                ? (snap.week + "/" + goal + (snap.week >= goal ? " ✓" : ""))
+                : "0/" + goal;
+        String streakText;
+        String xpText;
         if (snap.level > 0) {
             String weeks = snap.streak == 1 ? "1 settimana" : (snap.streak + " settimane");
-            meta = "🔥 " + weeks + " · " + snap.week + "/" + Math.max(snap.goal, 1) + " · " + itInt(snap.xp) + " XP";
+            streakText = "🔥 " + weeks;
+            xpText = itInt(snap.xp) + " XP";
         } else {
-            meta = "Streak e XP dopo la prima sessione";
+            streakText = "Prima sessione in attesa";
+            xpText = "";
         }
 
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_today);
-        v.setInt(R.id.widget_root, "setBackgroundColor", bg);
+        v.setInt(R.id.widget_root, "setBackgroundResource", dark ? R.drawable.widget_bg_dark : R.drawable.widget_bg_light);
+        v.setInt(R.id.widget_footer, "setBackgroundResource", dark ? R.drawable.widget_footer_dark : R.drawable.widget_footer_light);
+        v.setInt(R.id.widget_rest_btn, "setBackgroundResource", dark ? R.drawable.widget_btn_dark : R.drawable.widget_btn_light);
+        int ctrlBg = dark ? R.drawable.widget_ctrl_dark : R.drawable.widget_ctrl_light;
+        v.setInt(R.id.widget_btn_minus, "setBackgroundResource", ctrlBg);
+        v.setInt(R.id.widget_btn_plus, "setBackgroundResource", ctrlBg);
+        v.setInt(R.id.widget_btn_stop, "setBackgroundResource", ctrlBg);
+
         v.setTextColor(R.id.widget_kicker, accent);
         v.setTextColor(R.id.widget_headline, ink);
         v.setTextColor(R.id.widget_sub, muted);
         v.setTextColor(R.id.widget_chrono, accent);
         v.setTextColor(R.id.widget_level, accent);
-        v.setTextColor(R.id.widget_meta, muted);
-        v.setTextColor(R.id.widget_rest_btn, accent);
+        v.setTextColor(R.id.widget_goal_badge, accent);
+        v.setTextColor(R.id.widget_streak, muted);
+        v.setTextColor(R.id.widget_xp, ink);
+        v.setTextColor(R.id.widget_rest_btn, btnInk);
+        v.setTextColor(R.id.widget_btn_minus, ink);
+        v.setTextColor(R.id.widget_btn_plus, ink);
+        v.setTextColor(R.id.widget_btn_stop, stopInk);
+
         v.setTextViewText(R.id.widget_headline, headline);
         v.setTextViewText(R.id.widget_sub, sub);
         v.setTextViewText(R.id.widget_level, level);
-        v.setTextViewText(R.id.widget_meta, meta);
+        v.setTextViewText(R.id.widget_goal_badge, goalText);
+        v.setTextViewText(R.id.widget_streak, streakText);
+        v.setTextViewText(R.id.widget_xp, xpText);
+        v.setProgressBar(R.id.widget_week_progress, 100, pct, false);
+
         if (timing) {
-            // null = DateUtils.formatElapsedTime: mm:ss, oppure h:mm:ss solo oltre l'ora.
             long base = WidgetChrono.countdownBase(SystemClock.elapsedRealtime(), now, rest.endAt);
             v.setViewVisibility(R.id.widget_chrono, View.VISIBLE);
+            v.setViewVisibility(R.id.widget_timer_controls, View.VISIBLE);
+            v.setViewVisibility(R.id.widget_rest_btn, View.GONE);
             v.setChronometer(R.id.widget_chrono, base, null, true);
             v.setChronometerCountDown(R.id.widget_chrono, true);
-            v.setTextViewText(R.id.widget_rest_btn, "■ Ferma");
-            Intent stopIntent = new Intent(ctx, RestReceiver.class).setAction(RestNotifier.ACTION_STOP);
-            PendingIntent stopPi = PendingIntent.getBroadcast(ctx, 31, stopIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            v.setOnClickPendingIntent(R.id.widget_rest_btn, stopPi);
+
+            v.setOnClickPendingIntent(R.id.widget_btn_minus, restBroadcast(ctx, 33, RestNotifier.ACTION_MINUS));
+            v.setOnClickPendingIntent(R.id.widget_btn_plus, restBroadcast(ctx, 34, RestNotifier.ACTION_PLUS));
+            v.setOnClickPendingIntent(R.id.widget_btn_stop, restBroadcast(ctx, 31, RestNotifier.ACTION_STOP));
         } else {
             v.setChronometer(R.id.widget_chrono, SystemClock.elapsedRealtime(), null, false);
             v.setViewVisibility(R.id.widget_chrono, View.GONE);
+            v.setViewVisibility(R.id.widget_timer_controls, View.GONE);
+            v.setViewVisibility(R.id.widget_rest_btn, View.VISIBLE);
             int defSec = RestPrefs.seconds(ctx);
             v.setTextViewText(R.id.widget_rest_btn, "▶ " + defSec + "s");
-            Intent startIntent = new Intent(ctx, RestReceiver.class).setAction(RestNotifier.ACTION_START_DEFAULT);
-            PendingIntent startPi = PendingIntent.getBroadcast(ctx, 32, startIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            v.setOnClickPendingIntent(R.id.widget_rest_btn, startPi);
+            v.setOnClickPendingIntent(R.id.widget_rest_btn, restBroadcast(ctx, 32, RestNotifier.ACTION_START_DEFAULT));
         }
-        String desc = headline + ". " + sub + ". " + level + ". " + meta;
+
+        String desc = headline + ". " + sub + ". " + level + ". " + streakText + " " + xpText;
         if (timing) desc = "Recupero, fine alle " + new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date(rest.endAt)) + ". " + desc;
         v.setContentDescription(R.id.widget_root, desc);
 
@@ -94,6 +122,11 @@ public class TodayWidget extends AppWidgetProvider {
         PendingIntent pi = PendingIntent.getActivity(ctx, 30, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         v.setOnClickPendingIntent(R.id.widget_root, pi);
         mgr.updateAppWidget(id, v);
+    }
+
+    private static PendingIntent restBroadcast(Context ctx, int reqCode, String action) {
+        Intent i = new Intent(ctx, RestReceiver.class).setAction(action);
+        return PendingIntent.getBroadcast(ctx, reqCode, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     static String itInt(int n) {

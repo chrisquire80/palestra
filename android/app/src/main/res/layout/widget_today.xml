@@ -5,8 +5,9 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:padding="14dp"
-    android:background="#1A1D16">
+    android:background="@drawable/widget_bg_dark">
 
+    <!-- Header: kicker + quick rest pill -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -23,35 +24,37 @@
             android:textColor="#D4F05A"
             android:textSize="11sp"
             android:textStyle="bold"
-            android:letterSpacing="0.08"
+            android:letterSpacing="0.09"
             android:fontFamily="@font/outfit" />
 
         <TextView
             android:id="@+id/widget_rest_btn"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/widget_btn_bg"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:text="▶ Recupero"
-            android:textColor="#D4F05A"
-            android:textSize="11sp"
+            android:background="@drawable/widget_btn_dark"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:text="▶ 90s"
+            android:textColor="#14170F"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:fontFamily="@font/outfit" />
     </LinearLayout>
 
+    <!-- Main status / workout headline -->
     <TextView
         android:id="@+id/widget_headline"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="6dp"
         android:text="Palestra"
         android:textColor="#F6F3EA"
-        android:textSize="18sp"
+        android:textSize="19sp"
         android:textStyle="bold"
-        android:maxLines="2"
+        android:maxLines="1"
+        android:ellipsize="end"
         android:fontFamily="@font/outfit" />
 
     <TextView
@@ -61,39 +64,167 @@
         android:layout_marginTop="2dp"
         android:text="Apri l’app per vedere scheda, streak e livello"
         android:textColor="#B4AF9F"
-        android:textSize="13sp"
+        android:textSize="12.5sp"
         android:maxLines="2"
+        android:ellipsize="end"
         android:fontFamily="@font/outfit" />
 
+    <!-- Running countdown chronometer + inline controls -->
     <Chronometer
         android:id="@+id/widget_chrono"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="4dp"
         android:textColor="#D4F05A"
-        android:textSize="20sp"
+        android:textSize="28sp"
         android:textStyle="bold"
         android:fontFamily="@font/outfit"
         android:visibility="gone" />
 
+    <LinearLayout
+        android:id="@+id/widget_timer_controls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/widget_btn_minus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/widget_ctrl_dark"
+            android:gravity="center"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:text="−15s"
+            android:textColor="#F6F3EA"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/outfit" />
+
+        <TextView
+            android:id="@+id/widget_btn_plus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginLeft="6dp"
+            android:background="@drawable/widget_ctrl_dark"
+            android:gravity="center"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:text="+15s"
+            android:textColor="#F6F3EA"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/outfit" />
+
+        <TextView
+            android:id="@+id/widget_btn_stop"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginLeft="6dp"
+            android:background="@drawable/widget_ctrl_dark"
+            android:gravity="center"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:text="■ Stop"
+            android:textColor="#FF9C94"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/outfit" />
+    </LinearLayout>
+
+    <!-- Flexible spacer anchors footer cleanly to bottom -->
     <TextView
-        android:id="@+id/widget_level"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:text="" />
+
+    <!-- Elevated footer card: Level + Weekly Progress Bar + Streak/XP -->
+    <LinearLayout
+        android:id="@+id/widget_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Livello"
-        android:textColor="#D4F05A"
-        android:textSize="14sp"
-        android:textStyle="bold"
-        android:fontFamily="@font/outfit" />
+        android:orientation="vertical"
+        android:paddingLeft="11dp"
+        android:paddingRight="11dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
+        android:background="@drawable/widget_footer_dark">
 
-    <TextView
-        android:id="@+id/widget_meta"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="Streak e XP dopo la prima sessione"
-        android:textColor="#B4AF9F"
-        android:textSize="12sp"
-        android:fontFamily="@font/outfit" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/widget_level"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Livello"
+                android:textColor="#D4F05A"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/outfit" />
+
+            <TextView
+                android:id="@+id/widget_goal_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0/2"
+                android:textColor="#D4F05A"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/outfit" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/widget_week_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="6dp"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/widget_progress_dark" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/widget_streak"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="🔥 0 settimane"
+                android:textColor="#B4AF9F"
+                android:textSize="11.5sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/outfit" />
+
+            <TextView
+                android:id="@+id/widget_xp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 XP"
+                android:textColor="#F6F3EA"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/outfit" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>
