@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.17.0</span></h1>
+          <h1>Palestra <span class="ver">v3.17.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3845,14 +3845,33 @@
 
     var apkUpdateInfo = null;
     var apkUpdateDismissed = false;
+    var apkUpdateChecking = false;
     window.palestraUpdateResult = function (raw) {
+      apkUpdateChecking = false;
       try { apkUpdateInfo = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { apkUpdateInfo = null; }
       if (apkUpdateInfo && apkUpdateInfo.update && !apkUpdateDismissed) {
         viewNeedsPaint.editor = true;
-        if (view === "editor") render(true);
       }
+      viewNeedsPaint.settings = true;
+      if (view === "editor" || view === "settings") render(true);
     };
+    function paintApkUpdateCard() {
+      var n6 = nativeV6();
+      if (!n6 || typeof n6.checkUpdateNow !== "function") return "";
+      var cur = "";
+      try { cur = typeof n6.appVersion === "function" ? String(n6.appVersion() || "") : ""; } catch (err) {}
+      var msg = "Versione installata: " + (cur || "Android") + ".";
+      if (apkUpdateChecking) msg = "Controllo su GitHub…";
+      else if (apkUpdateInfo && apkUpdateInfo.update) msg = "Nuova versione " + apkUpdateInfo.latest + " disponibile (installata: " + (apkUpdateInfo.current || cur) + ").";
+      else if (apkUpdateInfo && apkUpdateInfo.latest) msg = "Hai già l’ultima versione (" + (apkUpdateInfo.current || cur) + ").";
+      var dlBtn = (apkUpdateInfo && apkUpdateInfo.update && apkUpdateInfo.url)
+        ? '<button class="primary" type="button" data-action="apk-download">Scarica ' + esc(apkUpdateInfo.latest) + '</button>'
+        : "";
+      return '<article class="card"><h3>Aggiornamenti app Android</h3><p class="muted">' + esc(msg) + '</p>' +
+        '<div class="session-actions">' + dlBtn +
+        '<button class="secondary" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla ora</button></div></article>';
+    }
     setTimeout(function () {
       try {
         var n6 = nativeV6();
@@ -9956,6 +9975,7 @@ function gmLiteFromRecent(recent) {
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div></article>" +
         paintRestSoundCard() +
         paintNativeExtras() +
+        paintApkUpdateCard() +
         paintGmSettingsCard() +
         paintCalendarCard(cfg) +
         paintTelegramCard(cfg) +
@@ -10904,6 +10924,18 @@ function gmLiteFromRecent(recent) {
       if (action === "apk-dismiss") {
         apkUpdateDismissed = true;
         render(true);
+        return;
+      }
+      if (action === "apk-check-now") {
+        var n6c = nativeV6();
+        if (n6c && typeof n6c.checkUpdateNow === "function") {
+          apkUpdateChecking = true;
+          apkUpdateDismissed = false;
+          haptic(10);
+          viewNeedsPaint.settings = true;
+          render(true);
+          try { n6c.checkUpdateNow(); } catch (errCk) { apkUpdateChecking = false; render(true); }
+        }
         return;
       }
       if (action === "step") {
