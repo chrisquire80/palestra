@@ -16,7 +16,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 6;
+    static final int API_VERSION = 7;
     private final MainActivity activity;
     private final Context app;
 
@@ -182,9 +182,16 @@ final class NativeBridge {
     @JavascriptInterface
     public void printPage() { activity.printPage(); }
 
-    /** Versione APK installata (es. "1.0.12"). */
+    /** Versione APK installata (es. "1.0.14"). */
     @JavascriptInterface
     public String appVersion() { return BuildConfig.VERSION_NAME; }
+
+    /** Mantiene lo schermo acceso mentre l'app e' in primo piano (utile durante le serie). */
+    @JavascriptInterface
+    public void setKeepScreenOn(boolean on) { activity.setKeepScreenOn(on); }
+
+    @JavascriptInterface
+    public boolean isKeepScreenOn() { return activity.isKeepScreenOn(); }
 
     /** Controlla in background l'ultima release su GitHub e risponde su window.palestraUpdateResult(json). */
     @JavascriptInterface

@@ -263,7 +263,7 @@
     return null;
   }
 
-  function computeWeeklyMuscleVolume(historyList, todayIso) {
+  function computeWeeklyMuscleVolume(historyList, todayIso, muscleLookupFn) {
     var counts = {};
     var i;
     for (i = 0; i < MUSCLE_GROUPS.length; i++) counts[MUSCLE_GROUPS[i].key] = 0;
@@ -278,7 +278,9 @@
       for (var j = 0; j < exList.length; j++) {
         var ex = exList[j];
         if (!ex || ex.kind === "cardio") continue;
-        var grp = classifyMuscleGroup(ex.muscle, ex.name);
+        var looked = (typeof muscleLookupFn === "function" && ex.name) ? muscleLookupFn(ex.name) : "";
+        if (String(looked || "").toLowerCase() === "cardio") continue;
+        var grp = classifyMuscleGroup(looked || ex.muscle, ex.name);
         if (!grp) continue;
         var setsCount = Array.isArray(ex.sets) ? ex.sets.length : (Number(ex.sets) || 0);
         counts[grp] += setsCount;
@@ -289,6 +291,48 @@
       var sets = counts[g.key] || 0;
       var status = sets < g.min ? "low" : (sets <= g.max ? "ok" : "high");
       return { key: g.key, sets: sets, min: g.min, max: g.max, status: status };
+    });
+  }
+
+  // ---------- 3b. Generatore serie di riscaldamento (Warm-up Ramp) ----------
+  function hasWarmupSets(ex) {
+    return !!(ex && Array.isArray(ex.sets) && ex.sets.some(function (s) {
+      return s && /riscaldamento|warm/i.test(String(s.note || ""));
+    }));
+  }
+
+  function roundWarmupKg(kg, heavy) {
+    if (kg <= 0) return 0;
+    if (heavy) return Math.max(2.5, Math.round(kg / 2.5) * 2.5);
+    return Math.max(0.5, Math.round(kg * 2) / 2);
+  }
+
+  function generateWarmupSets(ex, newIdFn) {
+    if (!ex || ex.kind === "cardio" || !Array.isArray(ex.sets) || !ex.sets.length) return [];
+    if (hasWarmupSets(ex)) return [];
+    var firstKg = null;
+    for (var i = 0; i < ex.sets.length; i++) {
+      var k = toNum(ex.sets[i] && ex.sets[i].kg);
+      if (k != null && k > 0) { firstKg = k; break; }
+    }
+    if (firstKg == null || firstKg <= 0) return [];
+    var heavy = firstKg >= 20;
+    var plan = heavy
+      ? [{ pct: 0.50, reps: "8" }, { pct: 0.70, reps: "5" }, { pct: 0.85, reps: "2" }]
+      : [{ pct: 0.55, reps: "8" }, { pct: 0.75, reps: "4" }];
+    var makeId = typeof newIdFn === "function" ? newIdFn : function () { return "wu-" + Math.random().toString(36).slice(2, 9); };
+    return plan.map(function (step) {
+      return {
+        clientId: makeId(),
+        reps: step.reps,
+        kg: fmtNum(roundWarmupKg(firstKg * step.pct, heavy)),
+        rir: "",
+        note: "Riscaldamento",
+        done: false,
+        saved: false,
+        savedId: "",
+        queued: false
+      };
     });
   }
 
@@ -342,16 +386,20 @@
       '</div></div>';
   }
 
-  function renderReadinessCardHtml(readiness, deloadActive) {
+  function renderReadinessCardHtml(readiness, deloadActive, recoveryNoteHtml) {
     if (!readiness) return "";
     var cls = "readiness-card is-" + (readiness.level || "normal");
     var btnLabel = deloadActive
       ? "Modalità Scarico attiva (−15% kg / −1 serie) · Ripristina"
       : "Attiva Modalità Scarico (−15% kg / −1 serie)";
+    var noteBlock = recoveryNoteHtml
+      ? '<div class="readiness-sleep-note">' + recoveryNoteHtml + '</div>'
+      : "";
     return '<article class="card ' + cls + '">' +
       '<div class="readiness-head"><span class="readiness-pill"><span class="readiness-dot"></span>' +
       escHtml(readiness.label) + '</span></div>' +
       '<p class="readiness-reason">' + escHtml(readiness.reason) + '</p>' +
+      noteBlock +
       '<button class="deload-toggle' + (deloadActive ? " is-active" : "") + '" type="button" data-action="toggle-deload">' +
       escHtml(btnLabel) + '</button></article>';
   }
@@ -403,6 +451,8 @@
     isDraftInDeload: isDraftInDeload,
     classifyMuscleGroup: classifyMuscleGroup,
     computeWeeklyMuscleVolume: computeWeeklyMuscleVolume,
+    hasWarmupSets: hasWarmupSets,
+    generateWarmupSets: generateWarmupSets,
     liveSetComparison: liveSetComparison,
     renderUpdateBannerHtml: renderUpdateBannerHtml,
     renderReadinessCardHtml: renderReadinessCardHtml,

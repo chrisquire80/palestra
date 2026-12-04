@@ -90,7 +90,9 @@ public class TodayWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.widget_goal_badge, goalText);
         v.setTextViewText(R.id.widget_streak, streakText);
         v.setTextViewText(R.id.widget_xp, xpText);
-        v.setProgressBar(R.id.widget_week_progress, 100, pct, false);
+        v.setViewVisibility(R.id.widget_week_progress, dark ? View.VISIBLE : View.GONE);
+        v.setViewVisibility(R.id.widget_week_progress_light, dark ? View.GONE : View.VISIBLE);
+        v.setProgressBar(dark ? R.id.widget_week_progress : R.id.widget_week_progress_light, 100, pct, false);
 
         if (timing) {
             long base = WidgetChrono.countdownBase(SystemClock.elapsedRealtime(), now, rest.endAt);

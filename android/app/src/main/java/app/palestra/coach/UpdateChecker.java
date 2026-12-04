@@ -52,7 +52,7 @@ final class UpdateChecker {
             conn.setRequestProperty("Accept", "application/vnd.github+json");
             conn.setRequestProperty("User-Agent", "PalestraAndroid/" + BuildConfig.VERSION_NAME);
             int code = conn.getResponseCode();
-            if (code != 200) return null;
+            if (code != 200) return force ? "{\"error\":\"network\"}" : null;
             StringBuilder sb = new StringBuilder();
             try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
@@ -62,9 +62,9 @@ final class UpdateChecker {
             if (result != null) {
                 p.edit().putLong("at", now).putString("json", result).apply();
             }
-            return result;
+            return result != null ? result : (force ? "{\"error\":\"network\"}" : null);
         } catch (Exception ignored) {
-            return null;
+            return force ? "{\"error\":\"network\"}" : null;
         } finally {
             if (conn != null) conn.disconnect();
         }

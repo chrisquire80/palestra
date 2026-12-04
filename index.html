@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.17.1</span></h1>
+          <h1>Palestra <span class="ver">v3.17.2</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3863,14 +3863,26 @@
       try { cur = typeof n6.appVersion === "function" ? String(n6.appVersion() || "") : ""; } catch (err) {}
       var msg = "Versione installata: " + (cur || "Android") + ".";
       if (apkUpdateChecking) msg = "Controllo su GitHub…";
+      else if (apkUpdateInfo && apkUpdateInfo.error) msg = "Impossibile contattare GitHub. Controlla la connessione e riprova.";
       else if (apkUpdateInfo && apkUpdateInfo.update) msg = "Nuova versione " + apkUpdateInfo.latest + " disponibile (installata: " + (apkUpdateInfo.current || cur) + ").";
       else if (apkUpdateInfo && apkUpdateInfo.latest) msg = "Hai già l’ultima versione (" + (apkUpdateInfo.current || cur) + ").";
       var dlBtn = (apkUpdateInfo && apkUpdateInfo.update && apkUpdateInfo.url)
         ? '<button class="primary" type="button" data-action="apk-download">Scarica ' + esc(apkUpdateInfo.latest) + '</button>'
         : "";
-      return '<article class="card"><h3>Aggiornamenti app Android</h3><p class="muted">' + esc(msg) + '</p>' +
+      var screenToggleHtml = "";
+      try {
+        if (typeof n6.isKeepScreenOn === "function" && typeof n6.setKeepScreenOn === "function") {
+          var keepOn = !!n6.isKeepScreenOn();
+          screenToggleHtml = '<div class="session-actions" style="margin-top:10px">' +
+            '<button class="deload-toggle' + (keepOn ? ' is-active' : '') + '" type="button" data-action="toggle-keep-screen">' +
+            (keepOn ? 'Schermo sempre acceso: ATTIVO' : 'Schermo sempre acceso: disattivo') +
+            '</button></div>';
+        }
+      } catch (errKs) {}
+      return '<article class="card"><h3>App Android &amp; Aggiornamenti</h3><p class="muted">' + esc(msg) + '</p>' +
         '<div class="session-actions">' + dlBtn +
-        '<button class="secondary" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla ora</button></div></article>';
+        '<button class="secondary" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla ora</button></div>' +
+        screenToggleHtml + '</article>';
     }
     setTimeout(function () {
       try {
@@ -5271,9 +5283,23 @@ function gmLiteFromRecent(recent) {
       var cards = list.map(function (ex, idx) { return paintExercise(ex, idx, ssMeta[idx]); }).join("");
       var updateBannerHtml = (pe && !apkUpdateDismissed) ? pe.renderUpdateBannerHtml(apkUpdateInfo) : "";
       var readinessHtml = "";
+      var standaloneRecoveryHtml = "";
       if (pe) {
         var readiness = pe.computeReadiness(healthCache, (data && data.recent) || [], (data && data.today) || dateValue);
-        readinessHtml = pe.renderReadinessCardHtml(readiness, pe.isDraftInDeload(list));
+        var recNote = "";
+        try {
+          var n5r = nativeV5();
+          if (n5r && typeof n5r.healthStatus === "function") {
+            var stR = JSON.parse(n5r.healthStatus() || "{}");
+            if (stR && stR.available) {
+              var anyR = !!(stR.steps || stR.weight || stR.heart || stR.workouts || stR.exercise || stR.sleep || stR.resting || stR.hrv);
+              recNote = anyR ? recoveryBody(stR) : "";
+            }
+          }
+        } catch (errRec) {}
+        readinessHtml = pe.renderReadinessCardHtml(readiness, pe.isDraftInDeload(list), recNote);
+      } else {
+        standaloneRecoveryHtml = paintRecoveryCard();
       }
       var restMinusOff = restDefault <= REST_MIN ? " disabled" : "";
       var restPlusOff = restDefault >= REST_MAX ? " disabled" : "";
@@ -5287,7 +5313,7 @@ function gmLiteFromRecent(recent) {
       else if (allSaved) saveLabel = saveSt.queued ? "In coda…" : "Sessione salvata ✓";
       else if (saveSt.unsavedDone > 0 && saveSt.unsavedUndone > 0) saveLabel = "Salva fatti (" + saveSt.unsavedDone + ")";
       else if (saveSt.unsavedDone > 0 && saveSt.saved > 0) saveLabel = "Completa (" + saveSt.unsavedDone + ")";
-        return '<section class="editor">' + updateBannerHtml + paintGmToday() + paintRecoveryCard() + readinessHtml + '<div class="date-row"><label class="date">Data<input type="date" id="sessionDate" value="' + esc(dateValue) + '"></label></div>' +
+        return '<section class="editor">' + updateBannerHtml + paintGmToday() + standaloneRecoveryHtml + readinessHtml + '<div class="date-row"><label class="date">Data<input type="date" id="sessionDate" value="' + esc(dateValue) + '"></label></div>' +
         restRow +
         '<div class="choices">' + choices + "</div>" +
         '<p class="focus">' + esc(workout ? workout.focus : "") + "</p>" +
@@ -5316,6 +5342,10 @@ function gmLiteFromRecent(recent) {
       var ssCls = ssGrp ? (" is-superset is-superset-" + ssGrp) : "";
       var ssTag = ssGrp ? ('<span class="ss-row"><span class="ss-badge">' + esc(ssLabel) + '</span></span>') : "";
       var ssBtn = cardio ? "" : '<button class="ss-btn' + (ssGrp ? ' is-linked' : '') + '" type="button" data-action="superset-cycle" data-ex="' + index + '" title="Lega in superset o circuito (A, B, C)">🔗 ' + (ssGrp ? ('Superset ' + esc(ssGrp)) : 'Superset') + '</button>';
+      var hasLockedEarly = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
+      var wuBtn = (!cardio && index === 0 && !hasLockedEarly && pe && !pe.hasWarmupSets(ex))
+        ? '<button class="warmup-btn" type="button" data-action="add-warmup" data-ex="' + index + '" title="Aggiunge 2–3 serie progressive di riscaldamento">🔥 Riscaldamento</button>'
+        : "";
       var last = "";
       if (ex.lastDate || ex.lastLine) {
         last = '<p class="last-load">Ultima volta' + (ex.lastDate ? " (" + esc(itDate(ex.lastDate)) + ")" : "") + (ex.lastSets && ex.lastSets.length ? "" : (ex.lastLine ? ": " + esc(ex.lastLine) : "")) + "</p>";
@@ -5357,7 +5387,7 @@ function gmLiteFromRecent(recent) {
       var cue = '<input class="ex-cue" data-exname="' + esc(ex.name) + '" value="' + esc(exerciseNoteOf(ex.name)) + '" placeholder="Nota rapida (es. sedile a 4)" maxlength="200" aria-label="Nota per ' + esc(ex.name) + '">';
       var howto = '<button class="howto-btn" type="button" data-action="howto" data-name="' + esc(ex.name) + '" aria-label="Come si fa: ' + esc(ex.name) + '">Come si fa ▶</button>';
       var hasLockedInEx = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
-      return '<article class="card' + ssCls + '" data-ex-card="' + index + '"><div class="card-top"><div><p class="muscle">' + esc(ex.muscle || "Extra") + ssTag + "</p><h3>" + esc(ex.name) + "</h3>" + howto + " " + ssBtn + hint + cue + "</div>" +
+      return '<article class="card' + ssCls + '" data-ex-card="' + index + '"><div class="card-top"><div><p class="muscle">' + esc(ex.muscle || "Extra") + ssTag + "</p><h3>" + esc(ex.name) + "</h3>" + howto + " " + ssBtn + wuBtn + hint + cue + "</div>" +
         (hasLockedInEx ? "" : '<button class="text-btn" type="button" data-action="skip" data-ex="' + index + '">Salta</button>') + "</div>" +
         last + hintProg +
         '<p class="source">' + source + "</p>" + sets +
@@ -5391,7 +5421,7 @@ function gmLiteFromRecent(recent) {
       var sessionGridHtml = peConfirm
         ? peConfirm.renderSessionSummaryGridHtml(summary, prs, durMinConfirm, {
             queued: !!(summary && summary.queued),
-            calendar: !!(summary && summary.calendarSynced),
+            calendar: calendarSyncReady(),
             health: !!nativeV3()
           })
         : "";
@@ -7336,7 +7366,7 @@ function gmLiteFromRecent(recent) {
 
       var peCharts = window.PalestraEnhancements;
       var muscleBalanceCard = peCharts
-        ? peCharts.renderMuscleVolumeHtml(peCharts.computeWeeklyMuscleVolume(recent, model.today))
+        ? peCharts.renderMuscleVolumeHtml(peCharts.computeWeeklyMuscleVolume(recent, model.today, muscleOf))
         : "";
 
       return '<section class="history charts-view"><div class="history-top"><h2>Grafici</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
@@ -10935,6 +10965,32 @@ function gmLiteFromRecent(recent) {
           viewNeedsPaint.settings = true;
           render(true);
           try { n6c.checkUpdateNow(); } catch (errCk) { apkUpdateChecking = false; render(true); }
+        }
+        return;
+      }
+      if (action === "toggle-keep-screen") {
+        var n6k = nativeV6();
+        if (n6k && typeof n6k.isKeepScreenOn === "function" && typeof n6k.setKeepScreenOn === "function") {
+          try {
+            n6k.setKeepScreenOn(!n6k.isKeepScreenOn());
+            haptic(14);
+            viewNeedsPaint.settings = true;
+            render(true);
+          } catch (errK) {}
+        }
+        return;
+      }
+      if (action === "add-warmup") {
+        var peWu = window.PalestraEnhancements;
+        var wuEx = ensureDraft(selected)[Number(button.dataset.ex)];
+        if (peWu && wuEx) {
+          var wuSets = peWu.generateWarmupSets(wuEx, newSetId);
+          if (wuSets.length) {
+            wuEx.sets = wuSets.concat(wuEx.sets);
+            haptic(18);
+            persistDrafts();
+            render(true);
+          }
         }
         return;
       }
