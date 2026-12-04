@@ -13,14 +13,14 @@ if (signingPath && new File(signingPath).exists()) {
 
 android {
     namespace 'app.palestra.coach'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId 'app.palestra.coach'
         minSdk 26
         targetSdk 34
-        versionCode 8
-        versionName '1.0.7'
+        versionCode 12
+        versionName '1.0.11'
         buildConfigField 'String', 'START_URL', '"https://chrisquire80.github.io/palestra/"'
     }
 
@@ -41,7 +41,9 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (signingProps.containsKey('storeFile')) {
                 signingConfig signingConfigs.release
             }
@@ -63,9 +65,9 @@ android {
 }
 
 dependencies {
-    // 1.1.0 stabile richiede compileSdk 36 e AGP 8.9. alpha07 resta su compileSdk 34, come il resto del progetto.
+    // 1.1.0 stabile richiede compileSdk 36 e AGP 8.9. alpha07 resta su compileSdk 36, come il resto del progetto.
     implementation 'androidx.core:core:1.12.0'
-    implementation 'androidx.health.connect:connect-client:1.1.0-alpha07'
+    implementation 'androidx.health.connect:connect-client:1.1.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
     testImplementation 'junit:junit:4.13.2'
 }

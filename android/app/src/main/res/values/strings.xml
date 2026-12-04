@@ -13,4 +13,6 @@
     <string name="ch_session_desc">Esercizio e serie della sessione aperta. Nessun suono. Durante il recupero resta il conto alla rovescia.</string>
     <string name="set_done">Serie fatta</string>
     <string name="set_logged">Serie registrata</string>
+    <string name="ch_set_name">Serie fatta</string>
+    <string name="ch_set_desc">Tasto per registrare la serie durante il recupero. Nessun suono. Il conto alla rovescia resta nell’altra notifica.</string>
 </resources>

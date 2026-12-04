@@ -36,8 +36,8 @@ del link `https://chrisquire80.github.io/palestra/#t=…` (se arriva mentre l'ap
 
 Il ponte è `version()` 3. Senza questi metodi (app più vecchia) la PWA non li chiama.
 
-- **Widget** «Palestra»: scheda di oggi o recupero (giorni dall’ultima sessione, oppure il conto alla rovescia se il timer è acceso), streak settimanale e livello (nome e XP, calcolati dal Log nella PWA). Si aggiorna quando apri l’app. Tieni premuta la Home → Widget → Palestra.
-- **Serie fatta** sul conto alla rovescia, solo dopo «Fatto» in scheda. Invia `saveSession` allo stesso deployment GAS (token, `requestId`). Un secondo tocco, o un tocco mentre la richiesta è in corso, non parte. Se la rete fallisce si riprova con lo stesso `requestId`. I tasti −15s / +15s / Ferma e il cronometro di sistema restano. `dryRun` c’è nel costruttore del corpo ma il tasto non lo manda.
+- **Widget** «Palestra»: scheda di oggi o recupero (giorni dall’ultima sessione, oppure il conto alla rovescia se il timer è acceso), streak settimanale e livello (nome e XP, calcolati dal Log nella PWA). Si aggiorna quando apri l’app. Tieni premuta la Home → Widget → Palestra. Dalla 1.0.10 il cronometro usa `elapsedRealtime`, non l’ora di parete: mostra mm:ss (h:mm:ss solo oltre l’ora) e a fine recupero torna alla scheda di oggi.
+- **Serie fatta** dopo «Fatto» in scheda. Invia `saveSession` allo stesso deployment GAS (token, `requestId`). Un secondo tocco, o un tocco mentre la richiesta è in corso, non parte. Se la rete fallisce si riprova con lo stesso `requestId`. `dryRun` c’è nel costruttore del corpo ma il tasto non lo manda. Dalla 1.0.3 alla 1.0.7 il tasto era una RemoteViews nel corpo del conto alla rovescia; dalla 1.0.8 è una notifica a parte (vedi sotto), perché quella vista toglieva il cronometro dal blocco schermo.
 - **Recupero veloce**: riquadro impostazioni rapide «Recupero» e scorciatoia sull’icona «Avvia recupero». Usano la durata e il suono scelti in app. Se un recupero è già in corso non lo azzerano.
 - **Promemoria**: gli orari di Allenamento e Pesata già presenti in Impostazioni diventano allarmi `AlarmManager` (anche a app chiusa, e dopo un riavvio). Il banner «riposo troppo lungo» resta in app, non ha un orario. Su Samsung/Xiaomi il risparmio batteria può ritardarli: in Impostazioni c’è «Batteria».
 - **Health Connect**: passi di oggi, ultimo peso, frequenza cardiaca più recente; la sessione completata è un allenamento di forza (stesso id per data e scheda, così una seconda scrittura non crea un doppione). Se Health Connect non c’è, la scheda dice solo che non è disponibile.
@@ -57,7 +57,21 @@ Il ponte è `version()` 4. La PWA v3.14.0 usa questi metodi solo se ci sono; con
 Il ponte è `version()` 5. La PWA v3.15.0 usa sonno e notifica di sessione solo se il ponte è almeno 5; con l’app 1.0.5 il resto continua.
 
 - **Sonno**: stessa richiesta permessi di prima (su Android 14+ `Activity.requestPermissions`, sotto l’intent `androidx.health.ACTION_REQUEST_PERMISSIONS`). In più legge sonno, frequenza a riposo e variabilità, se Health Connect li ha. Il confronto è con le notti recenti della stessa persona. Se Zepp non ha scritto il sonno, la scheda lo dice e non inventa numeri.
-- **Sessione**: notifica ongoing con esercizio e serie (`Panca piana, serie 3 di 4`). Durante il recupero non c’è: resta il conto alla rovescia con −15s, +15s, Ferma e «Serie fatta». Il tocco apre la scheda. Si chiude al salvataggio, a sessione finita, o dopo 6 ore senza aggiornamenti.
+- **Sessione**: notifica ongoing con esercizio e serie (`Panca piana, serie 3 di 4`). Durante il recupero non c’è: in evidenza resta il conto alla rovescia con −15s, +15s e Ferma. Il tocco apre la scheda. Si chiude al salvataggio, a sessione finita, o dopo 6 ore senza aggiornamenti. «Serie fatta» non è questa notifica.
+
+## Conto alla rovescia sul blocco schermo (1.0.8)
+
+Dalla 1.0.3, con una serie armata, il conto alla rovescia usava `setCustomContentView` (RemoteViews) e `DecoratedCustomViewStyle` per disegnare «Serie fatta» nel corpo senza togliere −15s / +15s / Ferma. Android promuove sul blocco schermo (e nel chip della barra di stato) solo una notifica ongoing senza RemoteViews — né content, né big, né heads-up — e con stile standard, BigTextStyle, CallStyle, ProgressStyle o MetricStyle. Quella coppia fallisce entrambi i controlli, quindi dopo «Fatto» la notifica restava una ongoing normale e su Android 16 finiva nella tendina. Senza serie armata (prova da 20 secondi, recupero veloce) la notifica era ancora quella della 1.0.2 e il blocco schermo c’era. La notifica di sessione della 1.0.6 non è la causa: durante il recupero non viene pubblicata.
+
+Il conto alla rovescia è di nuovo sempre lo stile standard, con il cronometro di sistema (`setUsesChronometer` + `setChronometerCountDown`) e solo −15s, +15s, Ferma, e chiede la promozione anche quando la serie è armata. Un quarto tasto sulla stessa notifica non viene disegnato (massimo tre) e un’azione contestuale non compare proprio quando la notifica è promossa. «Serie fatta» è una notifica a parte, importanza DEFAULT, visibilità pubblica, senza promozione e senza RemoteViews: il chip del cronometro resta al recupero. Il tocco è lo stesso `saveSession` (token, `requestId`, niente doppioni). ±15s aggiorna solo il cronometro, così se chiudi «Serie fatta» non torna da sola. Si chiude a fine recupero, con Ferma, o dopo tre ore se il processo muore.
+
+## Dettaglio e tocco (1.0.9)
+
+La seconda riga del conto alla rovescia resta «Fine alle HH:mm». Se la serie armata ha kg, ripetizioni o RIR, si aggiungono sulla stessa riga (`60 kg × 8 · RIR 2`). Senza quei valori la riga non cambia. Il cronometro di sistema resta in cima.
+
+«Serie fatta» si registra anche toccando la notifica, non solo il tasto che compare espandendola. Il testo lo dice («Tocca per registrare»). A serie già registrata il tocco apre l’app e non scrive. Il tasto «Serie fatta» resta, sullo stesso invio. Nessuna promozione: il chip resta al cronometro.
+
+Niente barra di progresso. `Notification.ProgressStyle` è API 36 e non c’è nel compileSdk 34; il progresso è un intero che l’app deve riscrivere, il sistema non lo fa avanzare. `setProgress` del Builder è lo stesso scatto fisso. Una barra ferma tra un ±15s e l’altro sarebbe sbagliata. Il cronometro scorre da solo.
 
 ## Sonno su più settimane (1.0.7)
 

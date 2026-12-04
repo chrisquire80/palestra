@@ -673,10 +673,9 @@ object HealthBridge {
                 startZoneOffset = offset,
                 endTime = Instant.ofEpochMilli(end),
                 endZoneOffset = offset,
-                metadata = Metadata(
+                metadata = Metadata.manualEntry(
                     clientRecordId = id,
-                    clientRecordVersion = end / 1000,
-                    recordingMethod = Metadata.RECORDING_METHOD_MANUAL_ENTRY
+                    clientRecordVersion = end / 1000
                 ),
                 exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
                 title = title,

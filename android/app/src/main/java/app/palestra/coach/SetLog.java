@@ -90,14 +90,31 @@ final class SetLog {
         if (tell) MainActivity.notifyJs("palestraSetLogged", null);
     }
 
-    static boolean showButton(Context ctx) {
-        String st = prefs(ctx).getString("p_status", SetLogMachine.NONE);
-        return SetLogMachine.ARMED.equals(st) || SetLogMachine.SENDING.equals(st)
-                || SetLogMachine.OK.equals(st) || SetLogMachine.ERROR.equals(st);
+    /** Nome, serie e carico per le notifiche. Il token non esce da queste preferenze. */
+    static Face face(Context ctx) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(ctx);
+            return new Face(p.getString("p_status", SetLogMachine.NONE), p.getString("p_name", ""),
+                    p.getInt("p_serie", 0), p.getString("p_reps", ""), p.getString("p_kg", ""), p.getString("p_rir", ""));
+        }
     }
 
-    static boolean buttonLogged(Context ctx) {
-        return SetLogMachine.OK.equals(prefs(ctx).getString("p_status", ""));
+    static final class Face {
+        final String status;
+        final String name;
+        final int serie;
+        final String reps;
+        final String kg;
+        final String rir;
+
+        Face(String status, String name, int serie, String reps, String kg, String rir) {
+            this.status = status == null || status.isEmpty() ? SetLogMachine.NONE : status;
+            this.name = name == null ? "" : name;
+            this.serie = serie;
+            this.reps = reps == null ? "" : reps;
+            this.kg = kg == null ? "" : kg;
+            this.rir = rir == null ? "" : rir;
+        }
     }
 
     static String statusJson(Context ctx) {

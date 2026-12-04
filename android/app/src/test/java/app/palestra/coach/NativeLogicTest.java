@@ -258,6 +258,78 @@ public class NativeLogicTest {
     }
 
     @Test
+    public void armedSetDoesNotChangeThePromotableCountdownShape() {
+        assertTrue(CountdownNote.shapeUsedForCountdown());
+        assertEquals(Arrays.asList("−15s", "+15s", "Ferma"), CountdownNote.actions());
+        assertEquals(CountdownNote.MAX_ACTIONS, CountdownNote.actions().size());
+        assertFalse(CountdownNote.promotable(true, false, false, "DecoratedCustomViewStyle", false, false));
+        assertFalse(CountdownNote.promotable(false, false, false, "DecoratedCustomViewStyle", false, false));
+        assertFalse(CountdownNote.promotable(false, true, false, null, false, false));
+        assertFalse(CountdownNote.promotable(false, false, true, null, false, false));
+        assertFalse(CountdownNote.promotable(false, false, false, null, true, false));
+        assertFalse(CountdownNote.promotable(false, false, false, null, false, true));
+        assertTrue(CountdownNote.promotable(false, false, false, null, false, false));
+        assertTrue(CountdownNote.promotable(false, false, false, "BigTextStyle", false, false));
+    }
+
+    @Test
+    public void setDoneStaysOffThePromotedCountdown() {
+        assertFalse(SetDoneCopy.requestsPromotion());
+        assertFalse(SetDoneCopy.visible(SetLogMachine.NONE));
+        assertFalse(SetDoneCopy.tappable(SetLogMachine.NONE));
+        assertTrue(SetDoneCopy.visible(SetLogMachine.ARMED));
+        assertTrue(SetDoneCopy.tappable(SetLogMachine.ARMED));
+        assertTrue(SetDoneCopy.tappable(SetLogMachine.SENDING));
+        assertTrue(SetDoneCopy.tappable(SetLogMachine.ERROR));
+        assertTrue(SetDoneCopy.visible(SetLogMachine.OK));
+        assertFalse(SetDoneCopy.tappable(SetLogMachine.OK));
+        assertTrue(SetDoneCopy.logged(SetLogMachine.OK));
+        assertEquals("Tocca per registrare · Panca piana · serie 2", SetDoneCopy.text("  Panca piana  ", 2, SetLogMachine.ARMED));
+        assertEquals("Tocca per registrare", SetDoneCopy.text("  ", 0, SetLogMachine.ARMED));
+        assertEquals("Tocca per riprovare · Panca piana · serie 2", SetDoneCopy.text("Panca piana", 2, SetLogMachine.ERROR));
+        assertEquals("Registro… · Panca piana · serie 2", SetDoneCopy.text("Panca piana", 2, SetLogMachine.SENDING));
+        assertEquals("Panca piana · serie 2", SetDoneCopy.text("Panca piana", 2, SetLogMachine.OK));
+        assertFalse(SetDoneCopy.text("Panca piana", 2, SetLogMachine.OK).contains("Tocca"));
+        String longName = "Esercizio con un nome davvero molto lungo oltre il limite";
+        String shown = SetDoneCopy.text(longName, 1, SetLogMachine.ARMED);
+        assertTrue(shown.startsWith("Tocca per registrare · Esercizio"));
+        assertTrue(shown.endsWith(" · serie 1"));
+        assertFalse(shown.contains(longName));
+    }
+
+    @Test
+    public void widgetChronometerUsesElapsedTimeNotTheWallClock() {
+        long elapsed = 80_000_000L;
+        long now = 1_764_800_000_000L;
+        long end = now + 112_000L;
+        long base = WidgetChrono.countdownBase(elapsed, now, end);
+        assertEquals(112_000L, base - elapsed);
+        assertTrue(Math.abs(end - base) > 3_600_000L);
+        long hour = now + 3_700_000L;
+        assertEquals(3_700_000L, WidgetChrono.countdownBase(elapsed, now, hour) - elapsed);
+    }
+
+    @Test
+    public void widgetLeavesTheCountdownWhenRestEnds() {
+        long now = 1_000_000L;
+        assertTrue(WidgetChrono.showCountdown(true, now + 5_000, now));
+        assertFalse(WidgetChrono.showCountdown(false, now + 5_000, now));
+        assertFalse(WidgetChrono.showCountdown(true, now, now));
+        assertFalse(WidgetChrono.showCountdown(true, now - 1, now));
+    }
+
+    @Test
+    public void countdownLineAddsLoadWhenTheSetHasIt() {
+        assertEquals("Fine alle 22:28", CountdownDetail.line("22:28", "", "", ""));
+        assertEquals("Fine alle 22:28", CountdownDetail.line("22:28", "  ", null, ""));
+        assertEquals("Fine alle 22:28 · 60 kg × 8", CountdownDetail.line("22:28", "8", "60", ""));
+        assertEquals("Fine alle 22:28 · 62,5 kg × 8 · RIR 2", CountdownDetail.line("22:28", "8", "62.5", "2"));
+        assertEquals("Fine alle 22:28 · 8 rip", CountdownDetail.line("22:28", "8", "", ""));
+        assertEquals("Fine alle 22:28 · 60 kg", CountdownDetail.line("22:28", "", "60", ""));
+        assertEquals("Fine alle 22:28 · RIR 2", CountdownDetail.line("22:28", "", "", "2"));
+    }
+
+    @Test
     public void sessionLineNamesTheSetAndStaysOffDuringRest() {
         assertEquals("Panca piana, serie 3 di 4", SessionCopy.line("Panca piana", 3, 4, false));
         assertEquals("Panca piana, serie fatte · tocca per salvare", SessionCopy.line("  Panca piana  ", 4, 4, true));
