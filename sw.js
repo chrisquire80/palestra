@@ -1,9 +1,11 @@
-/* Palestra service worker v3.16.1 */
-const APP_VERSION = 'v3.16.1';
-const CACHE = 'palestra-shell-v3.16.1';
+/* Palestra service worker v3.17.0 */
+const APP_VERSION = 'v3.17.0';
+const CACHE = 'palestra-shell-v3.17.0';
 const SHELL = [
   './',
   './index.html',
+  './assets/enhancements.css',
+  './assets/enhancements.js',
   './manifest.webmanifest',
   './manifest-light.webmanifest',
   './icons/icon-192.png',

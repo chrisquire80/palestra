@@ -20,6 +20,8 @@ public class RestReceiver extends BroadcastReceiver {
             RestNotifier.adjust(context, RestNotifier.STEP_SEC);
         } else if (RestNotifier.ACTION_STOP.equals(a)) {
             RestNotifier.stop(context);
+        } else if (RestNotifier.ACTION_START_DEFAULT.equals(a)) {
+            RestPrefs.startDefault(context);
         } else if (RestNotifier.ACTION_SET_DONE.equals(a)) {
             final PendingResult pr = goAsync();
             new Thread(new Runnable() {

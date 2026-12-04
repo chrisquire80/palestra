@@ -1,0 +1,313 @@
+/* Palestra v3.17.0 — Modular UI/UX & Functional Enhancements */
+
+/* === In-app APK update banner === */
+.apk-update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 0 0 12px;
+  border-radius: 14px;
+  background: rgba(212, 240, 90, 0.14);
+  border: 1px solid rgba(212, 240, 90, 0.45);
+  font-size: 0.9rem;
+}
+.apk-update-banner .apk-upd-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.apk-update-banner .apk-upd-text b {
+  font-size: 0.92rem;
+}
+.apk-update-banner .apk-upd-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.apk-update-banner .apk-upd-btn {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 0;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  background: #d4f05a;
+  color: #14170f;
+}
+
+/* === Readiness traffic light & Deload card === */
+.readiness-card {
+  position: relative;
+  border-left: 4px solid #6b7280;
+}
+.readiness-card.is-go { border-left-color: #7ee787; }
+.readiness-card.is-normal { border-left-color: #f2cc60; }
+.readiness-card.is-deload { border-left-color: #ff7b72; }
+
+.readiness-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.readiness-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.readiness-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.readiness-card.is-go .readiness-dot { background: #7ee787; box-shadow: 0 0 8px rgba(126, 231, 135, 0.65); }
+.readiness-card.is-normal .readiness-dot { background: #f2cc60; box-shadow: 0 0 8px rgba(242, 204, 96, 0.55); }
+.readiness-card.is-deload .readiness-dot { background: #ff7b72; box-shadow: 0 0 8px rgba(255, 123, 114, 0.65); }
+
+.readiness-reason {
+  margin: 0 0 10px;
+  font-size: 0.86rem;
+  opacity: 0.82;
+  line-height: 1.35;
+}
+.deload-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 42px;
+}
+.deload-toggle.is-active {
+  background: rgba(255, 123, 114, 0.18);
+  border-color: rgba(255, 123, 114, 0.6);
+  color: #ffb4ae;
+}
+@media (prefers-color-scheme: light) {
+  .deload-toggle {
+    border-color: rgba(0, 0, 0, 0.14);
+    background: rgba(0, 0, 0, 0.04);
+  }
+  .deload-toggle.is-active {
+    background: rgba(217, 68, 54, 0.12);
+    border-color: rgba(217, 68, 54, 0.45);
+    color: #b42318;
+  }
+}
+
+/* === Superset / Circuiti === */
+.card.is-superset {
+  border-left: 4px solid #d4f05a;
+}
+.card.is-superset-B { border-left-color: #58a6ff; }
+.card.is-superset-C { border-left-color: #f778ba; }
+
+.ss-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.ss-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: #d4f05a;
+  color: #14170f;
+}
+.card.is-superset-B .ss-badge { background: #58a6ff; color: #0c1624; }
+.card.is-superset-C .ss-badge { background: #f778ba; color: #240c1a; }
+
+.ss-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  background: transparent;
+  color: inherit;
+  font-size: 0.78rem;
+  opacity: 0.85;
+  cursor: pointer;
+  min-height: 32px;
+}
+.ss-btn.is-linked {
+  border-style: solid;
+  border-color: rgba(212, 240, 90, 0.55);
+  background: rgba(212, 240, 90, 0.12);
+  opacity: 1;
+}
+
+/* === One-Handed Gym UI (bigger touch targets + +-2.5 kg micro-steppers) === */
+.editor .step {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.15rem;
+}
+.editor .set-top [data-action="done"] {
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+.editor .set:not(.is-done) .set-top [data-action="done"] {
+  background: rgba(212, 240, 90, 0.16);
+  border: 1px solid rgba(212, 240, 90, 0.45);
+}
+.kg-quick-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.kg-quick-btn {
+  flex: 1;
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (prefers-color-scheme: light) {
+  .kg-quick-btn {
+    border-color: rgba(0, 0, 0, 0.12);
+    background: rgba(0, 0, 0, 0.04);
+  }
+}
+
+/* === Live comparison & PR pill === */
+.set-live-delta {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  margin-left: 6px;
+}
+.set-live-delta.is-pr {
+  background: rgba(212, 240, 90, 0.22);
+  color: #d4f05a;
+  border: 1px solid rgba(212, 240, 90, 0.55);
+}
+.set-live-delta.is-up {
+  background: rgba(126, 231, 135, 0.16);
+  color: #7ee787;
+}
+.set-live-delta.is-eq {
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 0.75;
+}
+.set-live-delta.is-down {
+  background: rgba(255, 123, 114, 0.14);
+  color: #ff9c94;
+}
+
+/* === Weekly Muscle Volume Balance === */
+.vol-balance-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.vol-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.86rem;
+  margin-bottom: 4px;
+}
+.vol-row-head b { font-weight: 700; }
+.vol-row-head span { opacity: 0.8; font-size: 0.8rem; }
+.vol-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.vol-target-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(212, 240, 90, 0.14);
+  border-left: 1px dashed rgba(212, 240, 90, 0.45);
+  border-right: 1px dashed rgba(212, 240, 90, 0.45);
+}
+.vol-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.vol-fill.is-low { background: #f2cc60; }
+.vol-fill.is-ok { background: #7ee787; }
+.vol-fill.is-high { background: #ff7b72; }
+
+/* === Post-workout Session Card === */
+.session-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.session-kpi {
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.session-kpi span {
+  font-size: 0.76rem;
+  opacity: 0.75;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.session-kpi b {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+.sync-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+.sync-chip {
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(126, 231, 135, 0.14);
+  color: #7ee787;
+  border: 1px solid rgba(126, 231, 135, 0.35);
+}
+.sync-chip.is-pending {
+  background: rgba(242, 204, 96, 0.14);
+  color: #f2cc60;
+  border-color: rgba(242, 204, 96, 0.35);
+}

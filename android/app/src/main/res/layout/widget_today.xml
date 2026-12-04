@@ -7,17 +7,40 @@
     android:padding="14dp"
     android:background="#1A1D16">
 
-    <TextView
-        android:id="@+id/widget_kicker"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="PALESTRA"
-        android:textAllCaps="true"
-        android:textColor="#D4F05A"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.08"
-        android:fontFamily="@font/outfit" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/widget_kicker"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="PALESTRA"
+            android:textAllCaps="true"
+            android:textColor="#D4F05A"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08"
+            android:fontFamily="@font/outfit" />
+
+        <TextView
+            android:id="@+id/widget_rest_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_btn_bg"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:text="▶ Recupero"
+            android:textColor="#D4F05A"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/outfit" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/widget_headline"

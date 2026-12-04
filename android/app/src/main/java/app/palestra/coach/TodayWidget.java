@@ -61,6 +61,7 @@ public class TodayWidget extends AppWidgetProvider {
         v.setTextColor(R.id.widget_chrono, accent);
         v.setTextColor(R.id.widget_level, accent);
         v.setTextColor(R.id.widget_meta, muted);
+        v.setTextColor(R.id.widget_rest_btn, accent);
         v.setTextViewText(R.id.widget_headline, headline);
         v.setTextViewText(R.id.widget_sub, sub);
         v.setTextViewText(R.id.widget_level, level);
@@ -71,9 +72,18 @@ public class TodayWidget extends AppWidgetProvider {
             v.setViewVisibility(R.id.widget_chrono, View.VISIBLE);
             v.setChronometer(R.id.widget_chrono, base, null, true);
             v.setChronometerCountDown(R.id.widget_chrono, true);
+            v.setTextViewText(R.id.widget_rest_btn, "■ Ferma");
+            Intent stopIntent = new Intent(ctx, RestReceiver.class).setAction(RestNotifier.ACTION_STOP);
+            PendingIntent stopPi = PendingIntent.getBroadcast(ctx, 31, stopIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            v.setOnClickPendingIntent(R.id.widget_rest_btn, stopPi);
         } else {
             v.setChronometer(R.id.widget_chrono, SystemClock.elapsedRealtime(), null, false);
             v.setViewVisibility(R.id.widget_chrono, View.GONE);
+            int defSec = RestPrefs.seconds(ctx);
+            v.setTextViewText(R.id.widget_rest_btn, "▶ " + defSec + "s");
+            Intent startIntent = new Intent(ctx, RestReceiver.class).setAction(RestNotifier.ACTION_START_DEFAULT);
+            PendingIntent startPi = PendingIntent.getBroadcast(ctx, 32, startIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            v.setOnClickPendingIntent(R.id.widget_rest_btn, startPi);
         }
         String desc = headline + ". " + sub + ". " + level + ". " + meta;
         if (timing) desc = "Recupero, fine alle " + new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date(rest.endAt)) + ". " + desc;

@@ -38,6 +38,7 @@ final class RestNotifier {
     static final String ACTION_PLUS = "app.palestra.coach.REST_PLUS";
     static final String ACTION_STOP = "app.palestra.coach.REST_STOP";
     static final String ACTION_SET_DONE = "app.palestra.coach.SET_DONE";
+    static final String ACTION_START_DEFAULT = "app.palestra.coach.REST_START_DEFAULT";
     static final long[] VIBRATE = {0, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 60, 420};
     static final int STEP_SEC = 15;
 
