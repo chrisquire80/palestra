@@ -292,7 +292,9 @@ final class RestNotifier {
         s.running = false;
         s.done = true;
         s.save(ctx);
-        String watchDetail = CountdownDetail.load(ctx);
+        SetLog.Face face = SetLog.face(ctx);
+        String watchDetail = SetDoneCopy.visible(face.status)
+                ? CountdownDetail.load(face.reps, face.kg, face.rir) : "";
         SetLog.clearArmed(ctx);
         ensureChannels(ctx);
         touchSurfaces(ctx);
