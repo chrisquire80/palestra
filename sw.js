@@ -1,6 +1,6 @@
-/* Palestra service worker v3.19.1 */
-const APP_VERSION = 'v3.19.1';
-const CACHE = 'palestra-shell-v3.19.1';
+/* Palestra service worker v3.19.2 */
+const APP_VERSION = 'v3.19.2';
+const CACHE = 'palestra-shell-v3.19.2';
 const SHELL = [
   './',
   './index.html',
