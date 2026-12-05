@@ -362,6 +362,9 @@ public class NativeLogicTest {
         assertEquals("Panca piana · 60 kg × 8", WatchCopy.doneBody("Panca piana", "60 kg × 8"));
         assertEquals("Prossima serie", WatchCopy.doneBody("", ""));
         assertTrue(WatchCopy.doneBody("Esercizio con nome estremamente lungo per test orologio", "100 kg × 10").length() <= 46);
+        assertEquals("01:30", IslandOverlay.formatMmSs(90));
+        assertEquals("00:05", IslandOverlay.formatMmSs(5));
+        assertEquals("00:00", IslandOverlay.formatMmSs(-3));
     }
 
     private static long zoned(int y, int m, int d, int h, int min, ZoneId zone) {

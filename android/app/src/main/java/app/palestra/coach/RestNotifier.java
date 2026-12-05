@@ -116,8 +116,10 @@ final class RestNotifier {
                 .addAction(action(ctx, R.drawable.ic_action_minus, CountdownNote.MINUS, ACTION_MINUS, 11))
                 .addAction(action(ctx, R.drawable.ic_action_plus, CountdownNote.PLUS, ACTION_PLUS, 12))
                 .addAction(action(ctx, R.drawable.ic_action_stop, CountdownNote.STOP, ACTION_STOP, 13));
-        // Android 16 (QPR1+): "aggiornamento in tempo reale" = in evidenza sul blocco schermo e chip con il cronometro nella barra di stato.
-        // Una notifica ongoing normale resta invece nella tendina. Le versioni precedenti ignorano l'extra.
+        // Android 16 (API 36+): promozione ufficiale Live Update + extra retrocompatibile.
+        if (Build.VERSION.SDK_INT >= 36) {
+            b.setRequestPromotedOngoing(true);
+        }
         b.getExtras().putBoolean("android.requestPromotedOngoing", true);
         // Niente setStyle e niente RemoteViews, neanche solo sulla vista espansa.
         // setCustomContentView + DecoratedCustomViewStyle (messi dalla 1.0.3 quando una serie e' armata)
@@ -206,6 +208,7 @@ final class RestNotifier {
     private static void touchSurfaces(Context ctx) {
         try { TodayWidget.updateAll(ctx); } catch (Exception ignored) {}
         try { RestTileService.requestUpdate(ctx); } catch (Exception ignored) {}
+        try { IslandOverlay.sync(ctx); } catch (Exception ignored) {}
     }
 
     static void postCountdown(Context ctx, RestState s) {
@@ -316,6 +319,7 @@ final class RestNotifier {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.cancel(ID_COUNT);
         cancelSetDone(ctx);
+        IslandOverlay.showDoneFlash(ctx);
         boolean notifOn = nm.areNotificationsEnabled();
         Notification n = new Notification.Builder(ctx, CH_DONE)
                 .setSmallIcon(R.drawable.ic_stat_timer)
