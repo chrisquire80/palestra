@@ -30,7 +30,16 @@ import android.widget.TextView;
 final class IslandOverlay {
     private static final String PREFS = "ui";
     private static final String KEY_ENABLED = "island_enabled";
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile Handler mainHandler;
+
+    private static Handler main() {
+        Handler h = mainHandler;
+        if (h == null) {
+            h = new Handler(Looper.getMainLooper());
+            mainHandler = h;
+        }
+        return h;
+    }
 
     private static volatile boolean appInForeground = false;
     private static View rootView;
@@ -85,7 +94,7 @@ final class IslandOverlay {
             hide(app);
             return;
         }
-        MAIN.post(new Runnable() {
+        main().post(new Runnable() {
             @Override public void run() {
                 showingDone = true;
                 expanded = false;
@@ -97,8 +106,8 @@ final class IslandOverlay {
                     compactTime.setText("Vai! ✓");
                     compactTime.setTextColor(0xFF7EE787);
                 }
-                MAIN.removeCallbacksAndMessages("done-hide");
-                MAIN.postDelayed(new Runnable() {
+                main().removeCallbacksAndMessages("done-hide");
+                main().postDelayed(new Runnable() {
                     @Override public void run() {
                         showingDone = false;
                         hideNow(app);
@@ -110,7 +119,7 @@ final class IslandOverlay {
 
     static void sync(final Context ctx) {
         final Context app = ctx.getApplicationContext();
-        MAIN.post(new Runnable() {
+        main().post(new Runnable() {
             @Override public void run() {
                 if (showingDone) return;
                 RestState s = RestState.load(app);
@@ -130,7 +139,7 @@ final class IslandOverlay {
 
     static void hide(final Context ctx) {
         final Context app = ctx.getApplicationContext();
-        MAIN.post(new Runnable() {
+        main().post(new Runnable() {
             @Override public void run() {
                 showingDone = false;
                 hideNow(app);
@@ -139,7 +148,7 @@ final class IslandOverlay {
     }
 
     private static void scheduleTick(final Context app) {
-        if (tickTask != null) MAIN.removeCallbacks(tickTask);
+        if (tickTask != null) main().removeCallbacks(tickTask);
         tickTask = new Runnable() {
             @Override public void run() {
                 if (rootView == null || showingDone) return;
@@ -150,10 +159,10 @@ final class IslandOverlay {
                     return;
                 }
                 updateContent(app, s, now);
-                MAIN.postDelayed(this, 500L);
+                main().postDelayed(this, 500L);
             }
         };
-        MAIN.postDelayed(tickTask, 500L);
+        main().postDelayed(tickTask, 500L);
     }
 
     private static void updateContent(Context app, RestState s, long now) {
@@ -353,7 +362,7 @@ final class IslandOverlay {
 
     private static void hideNow(Context app) {
         if (tickTask != null) {
-            MAIN.removeCallbacks(tickTask);
+            main().removeCallbacks(tickTask);
             tickTask = null;
         }
         expanded = false;
