@@ -1,6 +1,6 @@
-/* Palestra service worker v3.19.0 */
-const APP_VERSION = 'v3.19.0';
-const CACHE = 'palestra-shell-v3.19.0';
+/* Palestra service worker v3.19.1 */
+const APP_VERSION = 'v3.19.1';
+const CACHE = 'palestra-shell-v3.19.1';
 const SHELL = [
   './',
   './index.html',
@@ -104,7 +104,7 @@ self.addEventListener('fetch', function (event) {
   if (url.origin !== self.location.origin) return;
   if (/\/sw\.js$/.test(url.pathname)) return;
   var path = url.pathname;
-  var isShell = request.mode === 'navigate' || /\/$|index\.html$|manifest\.webmanifest$/.test(path);
+  var isShell = request.mode === 'navigate' || /\/$|index\.html$|manifest\.webmanifest$|assets\/enhancements\.(js|css)$/.test(path);
   if (isShell) {
     event.respondWith(
       fetch(request).then(function (response) {
