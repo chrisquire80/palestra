@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Icon;
 
 import org.json.JSONObject;
 
@@ -58,6 +59,16 @@ final class SessionNotifier {
                 .putLong("updatedAt", System.currentTimeMillis())
                 .apply();
         render(ctx);
+        try { TodayWidget.updateAll(ctx); } catch (Exception ignored) {}
+    }
+
+    /** Riga live della sessione attiva (per il Widget Home), oppure "" se nessuna sessione e' aperta. */
+    static String activeSummary(Context ctx) {
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        boolean active = p.getBoolean("active", false);
+        long updatedAt = p.getLong("updatedAt", 0);
+        if (!active || (System.currentTimeMillis() - updatedAt) > SessionCopy.FRESH_MS) return "";
+        return SessionCopy.line(p.getString("exercise", ""), p.getInt("set", 0), p.getInt("of", 0), p.getBoolean("save", false));
     }
 
     /** Il recupero e' appena partito o appena finito: mostra o toglie la notifica di sessione. */
@@ -81,6 +92,14 @@ final class SessionNotifier {
         String line = SessionCopy.line(p.getString("exercise", ""), p.getInt("set", 0), p.getInt("of", 0), p.getBoolean("save", false));
         long left = updatedAt + SessionCopy.FRESH_MS - System.currentTimeMillis();
         if (left < 60_000L) left = 60_000L;
+        int defSec = RestPrefs.seconds(ctx);
+        Intent restIntent = new Intent(ctx, RestReceiver.class).setAction(RestNotifier.ACTION_START_DEFAULT);
+        PendingIntent restPi = PendingIntent.getBroadcast(ctx, 22, restIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Action restAction = new Notification.Action.Builder(
+                Icon.createWithResource(ctx, R.drawable.ic_stat_timer),
+                "▶ " + defSec + "s",
+                restPi
+        ).build();
         Notification n = new Notification.Builder(ctx, CH)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle(ctx.getString(R.string.ch_session_name))
@@ -93,6 +112,7 @@ final class SessionNotifier {
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setColor(ctx.getColor(R.color.notif_accent))
                 .setContentIntent(openSession(ctx))
+                .addAction(restAction)
                 .setTimeoutAfter(left)
                 .setShowWhen(false)
                 .build();
@@ -112,7 +132,8 @@ final class SessionNotifier {
     private static PendingIntent openSession(Context ctx) {
         Intent i = new Intent(ctx, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra(MainActivity.EXTRA_OPEN_SESSION, true);
+                .putExtra(MainActivity.EXTRA_OPEN_SESSION, true)
+                .putExtra(MainActivity.EXTRA_OPEN_FOCUS, true);
         return PendingIntent.getActivity(ctx, 21, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 }

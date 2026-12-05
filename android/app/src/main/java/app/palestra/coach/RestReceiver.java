@@ -3,6 +3,10 @@ package app.palestra.coach;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 
 public class RestReceiver extends BroadcastReceiver {
     @Override
@@ -26,13 +30,34 @@ public class RestReceiver extends BroadcastReceiver {
             RestState cur = RestState.load(context);
             RestNotifier.start(context, System.currentTimeMillis() + 30_000L, 30, cur.label, cur.mode, cur.vol);
         } else if (RestNotifier.ACTION_SET_DONE.equals(a)) {
+            confirmHaptic(context);
             final PendingResult pr = goAsync();
             new Thread(new Runnable() {
                 @Override public void run() {
-                    try { SetLog.onAction(context.getApplicationContext()); }
-                    finally { try { pr.finish(); } catch (Exception ignored) {} }
+                    try {
+                        SetLog.onAction(context.getApplicationContext());
+                        TodayWidget.updateAll(context.getApplicationContext());
+                    } finally { try { pr.finish(); } catch (Exception ignored) {} }
                 }
             }, "set-done").start();
         }
+    }
+
+    private static void confirmHaptic(Context ctx) {
+        try {
+            Vibrator v = null;
+            if (Build.VERSION.SDK_INT >= 31) {
+                VibratorManager vm = (VibratorManager) ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) v = vm.getDefaultVibrator();
+            } else {
+                v = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (v == null || !v.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= 29) {
+                v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK));
+            } else {
+                v.vibrate(VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE));
+            }
+        } catch (Exception ignored) {}
     }
 }

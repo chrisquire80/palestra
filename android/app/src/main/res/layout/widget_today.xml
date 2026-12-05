@@ -28,6 +28,22 @@
             android:fontFamily="@font/outfit" />
 
         <TextView
+            android:id="@+id/widget_focus_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginRight="6dp"
+            android:background="@drawable/widget_ctrl_dark"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:text="🎯 Focus"
+            android:textColor="#F6F3EA"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/outfit" />
+
+        <TextView
             android:id="@+id/widget_rest_btn"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

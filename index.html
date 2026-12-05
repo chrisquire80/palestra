@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.19.2">
-  <script src="./assets/enhancements.js?v=3.19.2"></script>
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.19.3">
+  <script src="./assets/enhancements.js?v=3.19.3"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.19.2</span></h1>
+          <h1>Palestra <span class="ver">v3.19.3</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3852,6 +3852,29 @@
     var focusExIndex = 0;
     var voiceTarget = null;
     var voiceStatusMsg = "";
+    window.palestraOpenFocus = function () {
+      try {
+        view = "editor";
+        var curList = ensureDraft(selected);
+        var idx = 0;
+        for (var i = 0; i < curList.length; i++) {
+          var ex = curList[i];
+          if (!ex || ex.skipped) continue;
+          if ((ex.sets || []).some(function (s) { return s && !s.done && !s.saved && !s.queued; })) {
+            idx = i;
+            break;
+          }
+        }
+        focusExIndex = idx;
+        focusModeOpen = true;
+        voiceStatusMsg = "";
+        if (window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function") {
+          window.PalestraNative.setFocusMode(true);
+        }
+        viewNeedsPaint.editor = true;
+        render(true);
+      } catch (errOf) {}
+    };
     window.palestraVoiceResult = function (raw) {
       var res = null;
       try { res = typeof raw === "string" ? JSON.parse(raw) : raw; } catch (err) { res = null; }
