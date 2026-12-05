@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private static final String PATH = "/palestra";
     static final String ACTION_START_REST = "app.palestra.coach.START_REST";
     static final String EXTRA_OPEN_SESSION = "openSession";
+    static final String EXTRA_OPEN_FOCUS = "openFocus";
     private static final int REQ_FILE = 41;
     private static final int REQ_NOTIF = 42;
     private static final int REQ_HEALTH = 43;
@@ -74,6 +75,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         live = new WeakReference<>(this);
+        RestNotifier.cancelDone(this);
         prefs = getSharedPreferences("ui", MODE_PRIVATE);
         applyTheme(prefs.getString("bg", "#0e0f0c"), prefs.getBoolean("dark", true));
         if (prefs.getBoolean("keep_screen_on", false)) {
@@ -173,9 +175,16 @@ public class MainActivity extends Activity {
         if (web != null && web.getUrl() != null) maybeOpenSession(intent);
     }
 
-    /** Tap sulla notifica di sessione: la PWA torna alla scheda aperta. */
+    /** Tap sulla notifica di sessione o widget Focus: la PWA torna alla scheda aperta (o direttamente in Focus Mode). */
     private void maybeOpenSession(Intent intent) {
-        if (intent == null || !intent.getBooleanExtra(EXTRA_OPEN_SESSION, false) || web == null) return;
+        if (intent == null || web == null) return;
+        if (intent.getBooleanExtra(EXTRA_OPEN_FOCUS, false)) {
+            intent.removeExtra(EXTRA_OPEN_FOCUS);
+            intent.removeExtra(EXTRA_OPEN_SESSION);
+            web.evaluateJavascript("try{window.palestraOpenFocus&&window.palestraOpenFocus()}catch(e){}", null);
+            return;
+        }
+        if (!intent.getBooleanExtra(EXTRA_OPEN_SESSION, false)) return;
         intent.removeExtra(EXTRA_OPEN_SESSION);
         web.evaluateJavascript("try{window.palestraOpenSession&&window.palestraOpenSession()}catch(e){}", null);
     }
@@ -614,6 +623,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         live = new WeakReference<>(this);
+        RestNotifier.cancelDone(this);
         if (web != null) {
             web.onResume();
             // al rientro la PWA riallinea il recupero con lo stato nativo (azioni della notifica)

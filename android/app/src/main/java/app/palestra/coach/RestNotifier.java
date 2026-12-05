@@ -188,6 +188,21 @@ final class RestNotifier {
         } catch (Exception ignored) {}
     }
 
+    /** Rimuove la notifica "Fine recupero" appena l'utente riapre Palestra. */
+    static void cancelDone(Context ctx) {
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        try {
+            if (nm != null) nm.cancel(ID_DONE);
+        } catch (Exception ignored) {}
+    }
+
+    private static PendingIntent openFocus(Context ctx) {
+        Intent i = new Intent(ctx, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_OPEN_FOCUS, true);
+        return PendingIntent.getActivity(ctx, 17, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     private static void touchSurfaces(Context ctx) {
         try { TodayWidget.updateAll(ctx); } catch (Exception ignored) {}
         try { RestTileService.requestUpdate(ctx); } catch (Exception ignored) {}
@@ -311,8 +326,9 @@ final class RestNotifier {
                 .setLocalOnly(false)
                 .setAutoCancel(true)
                 .setColor(ctx.getColor(R.color.notif_accent))
-                .setContentIntent(openApp(ctx))
+                .setContentIntent(openFocus(ctx))
                 .addAction(action(ctx, R.drawable.ic_action_plus, "+30s", ACTION_EXTRA_30, 15))
+                .addAction(action(ctx, R.drawable.ic_stat_timer, "Ripeti", ACTION_START_DEFAULT, 16))
                 .setTimeoutAfter(10 * 60 * 1000L)
                 .build();
         try { nm.notify(ID_DONE, n); } catch (SecurityException ignored) {}

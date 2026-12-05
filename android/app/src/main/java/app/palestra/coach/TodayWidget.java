@@ -43,8 +43,11 @@ public class TodayWidget extends AppWidgetProvider {
         long now = System.currentTimeMillis();
         boolean timing = WidgetChrono.showCountdown(rest.running, rest.endAt, now);
 
-        String headline = timing ? "Recupero" : snap.headline;
-        String sub = timing ? (rest.label == null || rest.label.isEmpty() ? "In corso" : rest.label) : snap.sub;
+        String liveSession = SessionNotifier.activeSummary(ctx);
+        String headline = timing ? "Recupero" : (!liveSession.isEmpty() ? "Allenamento" : snap.headline);
+        String sub = timing
+                ? (rest.label == null || rest.label.isEmpty() ? "In corso" : rest.label)
+                : (!liveSession.isEmpty() ? liveSession : snap.sub);
         String level = snap.level > 0 ? ("Livello " + snap.level + " · " + snap.levelName) : "Livello";
         int goal = Math.max(snap.goal, 1);
         int pct = snap.level > 0 ? Math.min(100, (int) Math.round(snap.week * 100.0 / goal)) : 0;
@@ -67,6 +70,7 @@ public class TodayWidget extends AppWidgetProvider {
         v.setInt(R.id.widget_footer, "setBackgroundResource", dark ? R.drawable.widget_footer_dark : R.drawable.widget_footer_light);
         v.setInt(R.id.widget_rest_btn, "setBackgroundResource", dark ? R.drawable.widget_btn_dark : R.drawable.widget_btn_light);
         int ctrlBg = dark ? R.drawable.widget_ctrl_dark : R.drawable.widget_ctrl_light;
+        v.setInt(R.id.widget_focus_btn, "setBackgroundResource", ctrlBg);
         v.setInt(R.id.widget_btn_minus, "setBackgroundResource", ctrlBg);
         v.setInt(R.id.widget_btn_plus, "setBackgroundResource", ctrlBg);
         v.setInt(R.id.widget_btn_stop, "setBackgroundResource", ctrlBg);
@@ -79,6 +83,7 @@ public class TodayWidget extends AppWidgetProvider {
         v.setTextColor(R.id.widget_goal_badge, accent);
         v.setTextColor(R.id.widget_streak, muted);
         v.setTextColor(R.id.widget_xp, ink);
+        v.setTextColor(R.id.widget_focus_btn, ink);
         v.setTextColor(R.id.widget_rest_btn, btnInk);
         v.setTextColor(R.id.widget_btn_minus, ink);
         v.setTextColor(R.id.widget_btn_plus, ink);
@@ -118,6 +123,12 @@ public class TodayWidget extends AppWidgetProvider {
         String desc = headline + ". " + sub + ". " + level + ". " + streakText + " " + xpText;
         if (timing) desc = "Recupero, fine alle " + new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date(rest.endAt)) + ". " + desc;
         v.setContentDescription(R.id.widget_root, desc);
+
+        Intent openFocus = new Intent(ctx, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_OPEN_FOCUS, true);
+        PendingIntent focusPi = PendingIntent.getActivity(ctx, 35, openFocus, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        v.setOnClickPendingIntent(R.id.widget_focus_btn, focusPi);
 
         Intent open = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_MAIN)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
