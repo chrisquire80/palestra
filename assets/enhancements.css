@@ -642,3 +642,263 @@
   font-weight: 700;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
+
+
+/* ==========================================================================
+   Palestra v3.20.0 — 2026 Modern UI Visual Overhaul
+   ========================================================================== */
+
+:root, html[data-theme="dark"] {
+  --bg: #090b08;
+  --bg-elev: #11140e;
+  --card: #151812;
+  --card-2: #1d2219;
+  --line: rgba(246, 243, 234, 0.085);
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
+  --shadow-soft: 0 6px 22px rgba(0, 0, 0, 0.34);
+  --bar-bg: rgba(13, 15, 11, 0.78);
+  --r-md: 16px;
+  --r-lg: 22px;
+}
+
+html[data-theme="light"] {
+  --bg: #f4f1ea;
+  --bg-elev: #ffffff;
+  --card: #ffffff;
+  --card-2: #f0ece2;
+  --line: rgba(22, 20, 15, 0.08);
+  --shadow-soft: 0 6px 22px rgba(22, 20, 15, 0.06);
+  --bar-bg: rgba(244, 241, 234, 0.82);
+}
+
+/* Subtle ambient radial light at top of canvas */
+body {
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse 90% 38% at 50% -8%, rgba(212, 240, 90, 0.085), transparent 70%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+html[data-theme="light"] body {
+  background-image: radial-gradient(ellipse 90% 38% at 50% -8%, rgba(47, 107, 16, 0.07), transparent 70%);
+}
+
+/* Elevated layered cards with subtle top-edge specular highlight */
+.card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.048) 0%, rgba(255, 255, 255, 0.018) 100%), var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 15px 16px;
+  margin: 0 0 12px;
+  box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+html[data-theme="light"] .card {
+  background: #ffffff;
+  border-color: rgba(22, 20, 15, 0.07);
+  box-shadow: 0 6px 20px rgba(22, 20, 15, 0.055);
+}
+
+/* Header refinement */
+header {
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-bottom: 10px;
+}
+header h1 {
+  letter-spacing: -0.025em;
+}
+header .ver {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+/* Tactile micro-feedback on all interactive buttons */
+button, .choice, .tab-btn, .step, .kg-quick-btn, .deload-toggle, .focus-launch-btn {
+  transition: transform 0.12s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+button:active:not(:disabled),
+.choice:active,
+.step:active:not(:disabled),
+.kg-quick-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+/* Readiness card ambient glow per state */
+.readiness-card.is-go {
+  background: linear-gradient(145deg, rgba(126, 231, 135, 0.11), rgba(255, 255, 255, 0.02) 60%), var(--card);
+}
+.readiness-card.is-normal {
+  background: linear-gradient(145deg, rgba(242, 204, 96, 0.09), rgba(255, 255, 255, 0.02) 60%), var(--card);
+}
+.readiness-card.is-deload {
+  background: linear-gradient(145deg, rgba(255, 123, 114, 0.11), rgba(255, 255, 255, 0.02) 60%), var(--card);
+}
+.focus-launch-btn {
+  box-shadow: 0 4px 14px rgba(212, 240, 90, 0.28);
+  padding: 7px 14px;
+  letter-spacing: 0.01em;
+}
+
+/* Workout A / B / C segmented tiles */
+.choices {
+  gap: 8px;
+}
+.choice {
+  border-radius: 18px !important;
+  border: 1px solid var(--line) !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+  padding: 12px 10px !important;
+}
+.choice.is-on {
+  background: linear-gradient(155deg, #daf565, #c1e23c) !important;
+  border-color: transparent !important;
+  box-shadow: 0 8px 22px rgba(212, 240, 90, 0.24);
+}
+html[data-theme="light"] .choice {
+  background: #ffffff !important;
+}
+html[data-theme="light"] .choice.is-on {
+  background: linear-gradient(155deg, #377a14, #26590b) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px rgba(47, 107, 16, 0.22);
+}
+
+/* Exercise card typography & recessed set rows */
+.card h3 {
+  font-size: 1.18rem;
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+}
+.card .muscle {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+.set {
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 16px;
+  padding: 12px;
+  margin-top: 10px;
+}
+html[data-theme="light"] .set {
+  background: #f7f4ec;
+  border-color: rgba(22, 20, 15, 0.06);
+}
+.set.is-done {
+  background: rgba(126, 231, 135, 0.085);
+  border-color: rgba(126, 231, 135, 0.28);
+  border-left: 3px solid #7ee787;
+}
+html[data-theme="light"] .set.is-done {
+  background: rgba(47, 107, 16, 0.07);
+  border-color: rgba(47, 107, 16, 0.22);
+  border-left: 3px solid #2f6b10;
+}
+
+/* Precision tactile steppers & inputs */
+.stepper {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  overflow: hidden;
+}
+html[data-theme="light"] .stepper {
+  background: #ffffff;
+  border-color: rgba(22, 20, 15, 0.11);
+}
+.stepper input {
+  font-weight: 800;
+  font-size: 1.08rem;
+  text-align: center;
+}
+.editor .step {
+  background: rgba(255, 255, 255, 0.04);
+  font-weight: 700;
+}
+.kg-quick-btn {
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+/* Primary CTA button with vibrant coral gradient */
+.primary {
+  background: linear-gradient(135deg, #ff5d38, #f23a1d) !important;
+  color: #ffffff !important;
+  border-radius: 16px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.01em;
+  box-shadow: 0 8px 22px rgba(255, 77, 46, 0.34);
+}
+.primary:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+}
+.secondary {
+  border-radius: 14px !important;
+  border: 1px solid var(--line) !important;
+  background: rgba(255, 255, 255, 0.055) !important;
+}
+
+/* Frosted-glass bottom Save Bar */
+.bar {
+  background: var(--bar-bg) !important;
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-top: 1px solid var(--line);
+  padding: 10px 14px !important;
+}
+
+/* Frosted-glass Bottom Tab Bar */
+.tabbar {
+  background: rgba(11, 13, 10, 0.84) !important;
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom)) !important;
+}
+html[data-theme="light"] .tabbar {
+  background: rgba(250, 248, 242, 0.88) !important;
+  border-top: 1px solid rgba(22, 20, 15, 0.08) !important;
+}
+.tab-btn {
+  border-radius: 16px !important;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+}
+.tab-btn[aria-current="page"] {
+  background: linear-gradient(145deg, #daf565, #c3e43f) !important;
+  color: #14170f !important;
+  box-shadow: 0 4px 14px rgba(212, 240, 90, 0.25);
+}
+html[data-theme="light"] .tab-btn[aria-current="page"] {
+  background: linear-gradient(145deg, #377a14, #26590b) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(47, 107, 16, 0.22);
+}
+
+/* Inputs & date picker polish */
+input[type="date"],
+.ex-cue,
+.extra input {
+  border-radius: 12px !important;
+  border: 1px solid var(--line) !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+}
+html[data-theme="light"] input[type="date"],
+html[data-theme="light"] .ex-cue,
+html[data-theme="light"] .extra input {
+  background: #ffffff !important;
+}
+
+/* Floating rest timer bar polish */
+.timer {
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(212, 240, 90, 0.32) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48) !important;
+  border-radius: 22px !important;
+}
