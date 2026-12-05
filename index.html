@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.19.3">
-  <script src="./assets/enhancements.js?v=3.19.3"></script>
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.19.4">
+  <script src="./assets/enhancements.js?v=3.19.4"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.19.3</span></h1>
+          <h1>Palestra <span class="ver">v3.19.4</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3984,10 +3984,24 @@
             '</button></div>';
         }
       } catch (errKs) {}
+      var islandHtml = "";
+      try {
+        if (typeof n6.islandStatus === "function" && typeof n6.setIslandEnabled === "function") {
+          var ist = JSON.parse(n6.islandStatus() || "{}");
+          var iOn = !!ist.enabled;
+          var iPerm = !!ist.permitted;
+          var iLabel = (iOn && iPerm)
+            ? "Isola Dinamica: ATTIVA"
+            : (iOn && !iPerm ? "Isola Dinamica: concedi permesso overlay" : "Attiva Isola Dinamica (sopra Spotify/WhatsApp)");
+          islandHtml = '<div class="session-actions" style="margin-top:8px">' +
+            '<button class="deload-toggle' + (iOn && iPerm ? ' is-active' : '') + '" type="button" data-action="toggle-island">' +
+            esc(iLabel) + '</button></div>';
+        }
+      } catch (errIsl) {}
       return '<article class="card"><h3>App Android &amp; Aggiornamenti</h3><p class="muted">' + esc(msg) + '</p>' +
         '<div class="session-actions">' + dlBtn +
         '<button class="secondary" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla ora</button></div>' +
-        screenToggleHtml + '</article>';
+        screenToggleHtml + islandHtml + '</article>';
     }
     setTimeout(function () {
       try {
@@ -11101,6 +11115,20 @@ function gmLiteFromRecent(recent) {
             viewNeedsPaint.settings = true;
             render(true);
           } catch (errK) {}
+        }
+        return;
+      }
+      if (action === "toggle-island") {
+        var n6i = nativeV6();
+        if (n6i && typeof n6i.islandStatus === "function" && typeof n6i.setIslandEnabled === "function") {
+          try {
+            var curIsl = JSON.parse(n6i.islandStatus() || "{}");
+            var nextOn = !(curIsl.enabled && curIsl.permitted);
+            n6i.setIslandEnabled(nextOn);
+            haptic(14);
+            viewNeedsPaint.settings = true;
+            render(true);
+          } catch (errTi) {}
         }
         return;
       }

@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         live = new WeakReference<>(this);
         RestNotifier.cancelDone(this);
+        IslandOverlay.setAppForeground(this, true);
         prefs = getSharedPreferences("ui", MODE_PRIVATE);
         applyTheme(prefs.getString("bg", "#0e0f0c"), prefs.getBoolean("dark", true));
         if (prefs.getBoolean("keep_screen_on", false)) {
@@ -624,6 +625,7 @@ public class MainActivity extends Activity {
         super.onResume();
         live = new WeakReference<>(this);
         RestNotifier.cancelDone(this);
+        IslandOverlay.setAppForeground(this, true);
         if (web != null) {
             web.onResume();
             // al rientro la PWA riallinea il recupero con lo stato nativo (azioni della notifica)
@@ -634,6 +636,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         if (web != null) web.onPause();
+        IslandOverlay.setAppForeground(this, false);
         super.onPause();
     }
 
