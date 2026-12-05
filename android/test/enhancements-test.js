@@ -142,3 +142,28 @@ test("anatomical muscle recovery map classifies fatigued, recovering, and fresh"
   assert.ok(svgHtml.includes("data-muscle=\"Petto\""));
   assert.ok(svgHtml.includes("Affaticato"));
 });
+
+test("Italian voice parser handles kg, half-kg, reps, RIR, notes, and done", () => {
+  const p1 = pe.parseVoiceSet("62 e mezzo per 8, RIR 2");
+  assert.strictEqual(p1.kg, "62,5");
+  assert.strictEqual(p1.reps, "8");
+  assert.strictEqual(p1.rir, "2");
+
+  const p2 = pe.parseVoiceSet("sessanta chili 10 rir uno spalla tesa");
+  assert.strictEqual(p2.kg, "60");
+  assert.strictEqual(p2.reps, "10");
+  assert.strictEqual(p2.rir, "1");
+  assert.strictEqual(p2.note, "spalla tesa");
+
+  const p3 = pe.parseVoiceSet("fatto");
+  assert.strictEqual(p3.done, true);
+});
+
+test("coach briefing adapts to readiness level and progression", () => {
+  const bGo = pe.buildCoachBriefing({ level: "go" }, [{ name: "Panca piana", progression: { addKg: 2.5 } }]);
+  assert.ok(bGo.includes("Panca piana"));
+  assert.ok(bGo.includes("2,5"));
+
+  const bDeload = pe.buildCoachBriefing({ level: "deload" }, []);
+  assert.ok(bDeload.includes("Scarico"));
+});
