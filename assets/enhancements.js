@@ -604,7 +604,9 @@
       var ss = restInfo.left % 60;
       var formatted = (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
       restHtml = '<div class="focus-rest-pill">' +
-        '<span>⏱ Recupero <b class="tabular-nums">' + formatted + '</b></span>' +
+        '<span>⏱ Recupero <b class="tabular-nums">' + formatted + '</b>' +
+        (restInfo.volumeHint ? '<small style="display:block;font-size:0.7rem;opacity:0.75">Tasti Volume ± = ±15s</small>' : '') +
+        '</span>' +
         '<div class="focus-rest-acts">' +
         '<button type="button" data-action="rest-minus">−15s</button>' +
         '<button type="button" data-action="rest-plus">+15s</button>' +

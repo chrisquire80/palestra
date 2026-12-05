@@ -32,6 +32,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -67,6 +68,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private ActivityResultContract<Set<String>, Set<String>> healthContract;
     private long healthAskedAt;
+    private volatile boolean focusModeActive;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -234,6 +236,39 @@ public class MainActivity extends Activity {
 
     boolean isKeepScreenOn() {
         return prefs != null && prefs.getBoolean("keep_screen_on", false);
+    }
+
+    void setFocusMode(boolean on) {
+        focusModeActive = on;
+    }
+
+    /**
+     * In Focus Mode, mentre il recupero e' attivo, i tasti Volume Su/Giu' regolano +15s / -15s
+     * senza dover toccare lo schermo (e senza bloccare il volume Spotify quando il timer e' fermo).
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (focusModeActive && (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            RestState s = RestState.load(this);
+            if (s.running && s.endAt > System.currentTimeMillis() + 500L) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    int delta = (code == KeyEvent.KEYCODE_VOLUME_UP) ? RestNotifier.STEP_SEC : -RestNotifier.STEP_SEC;
+                    RestNotifier.adjust(this, delta);
+                    if (web != null) {
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                if (web != null) {
+                                    web.evaluateJavascript("try{window.dispatchEvent(new Event('focus'))}catch(e){}", null);
+                                }
+                            }
+                        });
+                    }
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     void startVoiceInput(final String prompt) {

@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.19.1">
-  <script src="./assets/enhancements.js?v=3.19.1"></script>
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.19.2">
+  <script src="./assets/enhancements.js?v=3.19.2"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.19.1</span></h1>
+          <h1>Palestra <span class="ver">v3.19.2</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -5384,8 +5384,9 @@ function gmLiteFromRecent(recent) {
       } else {
         standaloneRecoveryHtml = paintRecoveryCard();
       }
+      var hasVolCtrl = !!(window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function");
       var focusOverlayHtml = (pe && focusModeOpen && typeof pe.renderFocusOverlayHtml === "function")
-        ? pe.renderFocusOverlayHtml(list, focusExIndex, { running: restRunning, left: restLeft }, voiceStatusMsg)
+        ? pe.renderFocusOverlayHtml(list, focusExIndex, { running: restRunning, left: restLeft, volumeHint: hasVolCtrl }, voiceStatusMsg)
         : "";
       var restMinusOff = restDefault <= REST_MIN ? " disabled" : "";
       var restPlusOff = restDefault >= REST_MAX ? " disabled" : "";
@@ -11083,6 +11084,7 @@ function gmLiteFromRecent(recent) {
       if (action === "focus-open") {
         focusModeOpen = true;
         voiceStatusMsg = "";
+        try { if (window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function") window.PalestraNative.setFocusMode(true); } catch (errFm1) {}
         haptic(12);
         render(true);
         return;
@@ -11090,6 +11092,7 @@ function gmLiteFromRecent(recent) {
       if (action === "focus-close") {
         focusModeOpen = false;
         voiceStatusMsg = "";
+        try { if (window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function") window.PalestraNative.setFocusMode(false); } catch (errFm2) {}
         render(true);
         return;
       }

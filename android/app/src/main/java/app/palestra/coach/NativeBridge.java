@@ -16,7 +16,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 9;
+    static final int API_VERSION = 10;
     private final MainActivity activity;
     private final Context app;
 
@@ -196,6 +196,10 @@ final class NativeBridge {
     /** Avvia il riconoscimento vocale nativo Android (it-IT) e risponde su window.palestraVoiceResult(json). */
     @JavascriptInterface
     public void startVoiceInput(String prompt) { activity.startVoiceInput(prompt); }
+
+    /** Attiva/disattiva il controllo recupero via tasti Volume Su/Giu' (+15s / -15s) in Focus Mode. */
+    @JavascriptInterface
+    public void setFocusMode(boolean on) { activity.setFocusMode(on); }
 
     /** Controlla in background l'ultima release su GitHub e risponde su window.palestraUpdateResult(json). */
     @JavascriptInterface
