@@ -2,7 +2,7 @@ package app.palestra.coach;
 
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
+import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -15,6 +15,7 @@ import android.text.TextUtils;
 import android.transition.AutoTransition;
 import android.transition.TransitionManager;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
@@ -23,13 +24,16 @@ import android.widget.TextView;
 /**
  * Isola Dinamica flottante (stile Dynamic Island iOS) sopra qualsiasi app (Spotify, WhatsApp, Home)
  * durante il recupero. Si mostra solo quando Palestra e' in background e l'utente ha attivato l'opzione.
- * - Compatta: pillola nera con punto lime + esercizio + countdown live (mm:ss)
+ * - Compatta (~176dp): pillola nera con punto lime + esercizio + countdown live (mm:ss) + barra lime
+ * - Trascinabile col dito (ricorda la posizione)
  * - Espansa (1 tap): cronometro grande + pulsanti -15s, +15s, Stop e Focus
- * - A fine recupero: lampeggia "Vai!" in lime per 2,5s poi scompare.
+ * - A fine recupero: lampeggia "Vai! ✓" in lime per 2,6s poi scompare.
  */
 final class IslandOverlay {
     private static final String PREFS = "ui";
     private static final String KEY_ENABLED = "island_enabled";
+    private static final String KEY_X = "island_x";
+    private static final String KEY_Y = "island_y";
     private static volatile Handler mainHandler;
 
     private static Handler main() {
@@ -101,12 +105,12 @@ final class IslandOverlay {
                 ensureAttached(app);
                 if (rootView == null) return;
                 applyMode();
+                updateWidth(app);
                 if (compactLabel != null) compactLabel.setText("Fine recupero");
                 if (compactTime != null) {
                     compactTime.setText("Vai! ✓");
                     compactTime.setTextColor(0xFF7EE787);
                 }
-                main().removeCallbacksAndMessages("done-hide");
                 main().postDelayed(new Runnable() {
                     @Override public void run() {
                         showingDone = false;
@@ -189,25 +193,25 @@ final class IslandOverlay {
 
     private static void ensureAttached(final Context app) {
         if (rootView != null) return;
-        WindowManager wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
+        final WindowManager wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
         if (wm == null) return;
 
         final float d = app.getResources().getDisplayMetrics().density;
         LinearLayout container = new LinearLayout(app);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setBackground(pillBg(0xF50B0C09, 0x38FFFFFF, 24 * d, d));
+        container.setBackground(pillBg(0xF50B0C09, 0x38FFFFFF, 22 * d, d));
         container.setElevation(10 * d);
 
-        // --- Compact pill ---
+        // --- Compact pill (176dp fixed width, balanced left/right) ---
         compactBox = new LinearLayout(app);
         compactBox.setOrientation(LinearLayout.HORIZONTAL);
         compactBox.setGravity(Gravity.CENTER_VERTICAL);
-        compactBox.setPadding((int) (14 * d), (int) (7 * d), (int) (14 * d), (int) (6 * d));
+        compactBox.setPadding((int) (13 * d), (int) (7 * d), (int) (13 * d), (int) (5 * d));
 
         View dot = new View(app);
         dot.setBackground(circleBg(0xFFD4F05A));
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams((int) (8 * d), (int) (8 * d));
-        dotLp.setMarginEnd((int) (8 * d));
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams((int) (7.5f * d), (int) (7.5f * d));
+        dotLp.setMarginEnd((int) (7 * d));
         compactBox.addView(dot, dotLp);
 
         compactLabel = new TextView(app);
@@ -215,28 +219,21 @@ final class IslandOverlay {
         compactLabel.setTextSize(12.5f);
         compactLabel.setMaxLines(1);
         compactLabel.setEllipsize(TextUtils.TruncateAt.END);
-        compactLabel.setMaxWidth((int) (120 * d));
-        compactBox.addView(compactLabel);
+        compactBox.addView(compactLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         compactTime = new TextView(app);
         compactTime.setTextColor(0xFFD4F05A);
         compactTime.setTextSize(13.5f);
         compactTime.setTypeface(Typeface.DEFAULT_BOLD);
-        compactTime.setPadding((int) (10 * d), 0, 0, 0);
+        compactTime.setPadding((int) (8 * d), 0, 0, 0);
         compactBox.addView(compactTime);
 
-        compactBox.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                expanded = true;
-                animateResize(app);
-            }
-        });
         container.addView(compactBox);
 
-        // Slim lime progress bar along bottom of pill
+        // Slim lime progress bar inside compact pill
         LinearLayout progTrack = new LinearLayout(app);
         progTrack.setOrientation(LinearLayout.HORIZONTAL);
-        progTrack.setPadding((int) (14 * d), 0, (int) (14 * d), (int) (4 * d));
+        progTrack.setPadding((int) (13 * d), 0, (int) (13 * d), (int) (4 * d));
         progTrack.setWeightSum(1f);
         progressFill = new View(app);
         progressFill.setBackground(pillBg(0xFFD4F05A, 0, 2 * d, 0));
@@ -314,11 +311,15 @@ final class IslandOverlay {
         expandedBox.addView(actions);
         container.addView(expandedBox);
 
+        SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        int savedX = p.getInt(KEY_X, 0);
+        int savedY = p.getInt(KEY_Y, (int) (6 * d));
+
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
+        final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                (int) (176 * d),
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -327,7 +328,49 @@ final class IslandOverlay {
                 PixelFormat.TRANSLUCENT
         );
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        lp.y = (int) (10 * d);
+        lp.x = savedX;
+        lp.y = savedY;
+
+        // Drag to reposition + 1 tap to expand
+        compactBox.setOnTouchListener(new View.OnTouchListener() {
+            private float downRawX, downRawY;
+            private int startX, startY;
+            private boolean dragged;
+
+            @Override public boolean onTouch(View v, MotionEvent ev) {
+                if (rootView == null) return false;
+                switch (ev.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downRawX = ev.getRawX();
+                        downRawY = ev.getRawY();
+                        startX = lp.x;
+                        startY = lp.y;
+                        dragged = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = ev.getRawX() - downRawX;
+                        float dy = ev.getRawY() - downRawY;
+                        if (Math.hypot(dx, dy) > 8 * d) dragged = true;
+                        if (dragged) {
+                            lp.x = Math.round(startX + dx);
+                            lp.y = Math.max(0, Math.round(startY + dy));
+                            try { wm.updateViewLayout(rootView, lp); } catch (Exception ignored) {}
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (dragged) {
+                            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                                    .putInt(KEY_X, lp.x).putInt(KEY_Y, lp.y).apply();
+                        } else {
+                            expanded = true;
+                            animateResize(app);
+                        }
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
 
         try {
             wm.addView(container, lp);
@@ -346,11 +389,15 @@ final class IslandOverlay {
             TransitionManager.beginDelayedTransition((LinearLayout) rootView, tr);
         } catch (Exception ignored) {}
         applyMode();
+        updateWidth(app);
+    }
+
+    private static void updateWidth(Context app) {
         WindowManager wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
-        if (wm != null && rootView.getLayoutParams() instanceof WindowManager.LayoutParams) {
+        if (wm != null && rootView != null && rootView.getLayoutParams() instanceof WindowManager.LayoutParams) {
             WindowManager.LayoutParams lp = (WindowManager.LayoutParams) rootView.getLayoutParams();
             float d = app.getResources().getDisplayMetrics().density;
-            lp.width = expanded ? (int) (316 * d) : WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.width = expanded ? (int) (316 * d) : (int) (176 * d);
             try { wm.updateViewLayout(rootView, lp); } catch (Exception ignored) {}
         }
     }
