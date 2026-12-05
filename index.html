@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.17.5</span></h1>
+          <h1>Palestra <span class="ver">v3.17.6</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3846,6 +3846,14 @@
     var apkUpdateInfo = null;
     var apkUpdateDismissed = false;
     var apkUpdateChecking = false;
+    var apkUpdateProgress = null;
+    window.palestraUpdateProgress = function (raw) {
+      try { apkUpdateProgress = typeof raw === "string" ? JSON.parse(raw) : raw; }
+      catch (err) { apkUpdateProgress = null; }
+      viewNeedsPaint.editor = true;
+      viewNeedsPaint.settings = true;
+      if (view === "editor" || view === "settings") render(true);
+    };
     function isVersionNewer(remote, current) {
       var r = String(remote || "").replace(/^android-v|^v/i, "").split(".").map(Number);
       var c = String(current || "").replace(/^android-v|^v/i, "").split(".").map(Number);
@@ -3887,8 +3895,19 @@
       else if (apkUpdateInfo && apkUpdateInfo.error) msg = "Impossibile contattare GitHub. Controlla la connessione e riprova.";
       else if (apkUpdateInfo && apkUpdateInfo.update) msg = "Nuova versione " + apkUpdateInfo.latest + " disponibile (installata: " + (apkUpdateInfo.current || cur) + ").";
       else if (apkUpdateInfo && apkUpdateInfo.latest) msg = "Hai già l’ultima versione (" + (apkUpdateInfo.current || cur) + ").";
+      var dlBusy = !!(apkUpdateProgress && (apkUpdateProgress.stage === "downloading" || apkUpdateProgress.stage === "installing"));
+      if (apkUpdateProgress && apkUpdateProgress.stage === "downloading") {
+        msg = "Download in corso" + (apkUpdateProgress.pct > 0 ? (" (" + apkUpdateProgress.pct + "%)…") : "…");
+      } else if (apkUpdateProgress && apkUpdateProgress.stage === "installing") {
+        msg = "Download completato: apro l’installer di Android…";
+      } else if (apkUpdateProgress && (apkUpdateProgress.stage === "permission" || apkUpdateProgress.stage === "error") && apkUpdateProgress.message) {
+        msg = apkUpdateProgress.message;
+      }
+      var dlLabel = dlBusy
+        ? (apkUpdateProgress.stage === "installing" ? "Installo…" : ("Scarico " + (apkUpdateProgress.pct || 0) + "%"))
+        : ("Aggiorna a " + esc(apkUpdateInfo && apkUpdateInfo.latest ? apkUpdateInfo.latest : ""));
       var dlBtn = (apkUpdateInfo && apkUpdateInfo.update && apkUpdateInfo.url)
-        ? '<button class="primary" type="button" data-action="apk-download">Scarica ' + esc(apkUpdateInfo.latest) + '</button>'
+        ? '<button class="primary" type="button" data-action="apk-download"' + (dlBusy ? ' disabled' : '') + '>' + dlLabel + '</button>'
         : "";
       var screenToggleHtml = "";
       try {
@@ -5302,7 +5321,7 @@ function gmLiteFromRecent(recent) {
       var pe = window.PalestraEnhancements;
       var ssMeta = pe ? pe.supersetMeta(list) : [];
       var cards = list.map(function (ex, idx) { return paintExercise(ex, idx, ssMeta[idx]); }).join("");
-      var updateBannerHtml = (pe && !apkUpdateDismissed) ? pe.renderUpdateBannerHtml(apkUpdateInfo) : "";
+      var updateBannerHtml = (pe && !apkUpdateDismissed) ? pe.renderUpdateBannerHtml(apkUpdateInfo, apkUpdateProgress) : "";
       var readinessHtml = "";
       var standaloneRecoveryHtml = "";
       if (pe) {
@@ -10967,8 +10986,18 @@ function gmLiteFromRecent(recent) {
         if (apkUpdateInfo && apkUpdateInfo.url) {
           try {
             var n6d = nativeV6();
-            if (n6d && typeof n6d.openReleaseUrl === "function") n6d.openReleaseUrl(apkUpdateInfo.url);
-            else window.open(apkUpdateInfo.url, "_blank", "noopener");
+            if (n6d && typeof n6d.installUpdate === "function") {
+              apkUpdateProgress = { stage: "downloading", pct: 0 };
+              haptic(14);
+              viewNeedsPaint.editor = true;
+              viewNeedsPaint.settings = true;
+              render(true);
+              n6d.installUpdate(apkUpdateInfo.url);
+            } else if (n6d && typeof n6d.openReleaseUrl === "function") {
+              n6d.openReleaseUrl(apkUpdateInfo.url);
+            } else {
+              window.open(apkUpdateInfo.url, "_blank", "noopener");
+            }
           } catch (errDl) {}
         }
         return;

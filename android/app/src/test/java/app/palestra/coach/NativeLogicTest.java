@@ -354,6 +354,10 @@ public class NativeLogicTest {
         assertFalse(UpdateChecker.isNewer("1.0.11", "1.0.12"));
         assertFalse(UpdateChecker.isNewer("invalid", "1.0.12"));
         assertEquals("1.0.13", UpdateChecker.normalizeVersion("android-v1.0.13"));
+        assertTrue(UpdateInstaller.isAllowedUrl("https://github.com/chrisquire80/palestra/releases/download/android-v1.0.15/palestra-1.0.15.apk"));
+        assertTrue(UpdateInstaller.isAllowedUrl("https://objects.githubusercontent.com/github-production-release-asset/test.apk"));
+        assertFalse(UpdateInstaller.isAllowedUrl("http://github.com/chrisquire80/palestra/test.apk"));
+        assertFalse(UpdateInstaller.isAllowedUrl("https://evil.example.com/palestra.apk"));
     }
 
     private static long zoned(int y, int m, int d, int h, int min, ZoneId zone) {

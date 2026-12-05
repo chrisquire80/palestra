@@ -16,7 +16,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 7;
+    static final int API_VERSION = 8;
     private final MainActivity activity;
     private final Context app;
 
@@ -200,6 +200,10 @@ final class NativeBridge {
     /** Forza un controllo immediato senza cache. */
     @JavascriptInterface
     public void checkUpdateNow() { UpdateChecker.checkAsync(app, true); }
+
+    /** Scarica l'APK in cache e lancia subito l'installer di sistema Android (1-tap update). */
+    @JavascriptInterface
+    public void installUpdate(String url) { UpdateInstaller.downloadAndInstall(app, url); }
 
     /** Apre il link di download della release GitHub nel browser di sistema (solo dominio GitHub di questo repo). */
     @JavascriptInterface
