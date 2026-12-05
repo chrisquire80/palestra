@@ -335,3 +335,86 @@
   color: #f2cc60;
   border-color: rgba(242, 204, 96, 0.35);
 }
+
+/* === Anatomical Muscle Heatmap SVG === */
+.hm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0 6px;
+}
+.hm-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.hm-col span {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.65;
+}
+.hm-svg {
+  width: 100%;
+  max-width: 132px;
+  height: auto;
+}
+.hm-body {
+  fill: rgba(255, 255, 255, 0.08);
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1;
+}
+.hm-muscle {
+  cursor: pointer;
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 1.2;
+  transition: opacity 0.2s ease, transform 0.15s ease;
+}
+.hm-muscle.is-fresh { fill: rgba(126, 231, 135, 0.52); }
+.hm-muscle.is-recovering { fill: rgba(242, 204, 96, 0.78); }
+.hm-muscle.is-fatigued { fill: rgba(255, 123, 114, 0.88); }
+.hm-muscle.is-selected {
+  stroke: #d4f05a;
+  stroke-width: 2.6;
+}
+@media (prefers-color-scheme: light) {
+  .hm-body {
+    fill: rgba(22, 20, 15, 0.07);
+    stroke: rgba(22, 20, 15, 0.15);
+  }
+  .hm-muscle.is-selected { stroke: #2f6b10; }
+}
+.hm-legend {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  font-size: 0.78rem;
+  opacity: 0.85;
+  margin: 4px 0 8px;
+}
+.hm-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.hm-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.hm-dot.is-fresh { background: #7ee787; }
+.hm-dot.is-recovering { background: #f2cc60; }
+.hm-dot.is-fatigued { background: #ff7b72; }
+.hm-detail {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 0.83rem;
+  text-align: center;
+}
+.hm-detail.is-fatigued { border-left: 3px solid #ff7b72; }
+.hm-detail.is-recovering { border-left: 3px solid #f2cc60; }
+.hm-detail.is-fresh { border-left: 3px solid #7ee787; }

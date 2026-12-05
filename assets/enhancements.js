@@ -336,6 +336,137 @@
     });
   }
 
+  // ---------- 3c. Mappa Corporea Anatomica (Heat-map muscolare SVG) ----------
+  function computeMuscleRecoveryMap(historyList, todayIso, muscleLookupFn) {
+    var map = {};
+    var i;
+    for (i = 0; i < MUSCLE_GROUPS.length; i++) {
+      var k = MUSCLE_GROUPS[i].key;
+      map[k] = { key: k, sets7d: 0, daysSince: null, state: "fresh", stateLabel: "Fresco", lastLabel: "oltre 7 gg" };
+    }
+    var sessions = Array.isArray(historyList) ? historyList : [];
+    for (i = 0; i < sessions.length; i++) {
+      var sess = sessions[i];
+      if (!sess || !sess.date) continue;
+      var diff = daysBetweenIso(sess.date, todayIso);
+      if (diff == null || diff < 0 || diff >= 7) continue;
+      var exList = sess.exercises || sess.items || [];
+      for (var j = 0; j < exList.length; j++) {
+        var ex = exList[j];
+        if (!ex || ex.kind === "cardio") continue;
+        var looked = (typeof muscleLookupFn === "function" && ex.name) ? muscleLookupFn(ex.name) : "";
+        if (String(looked || "").toLowerCase() === "cardio") continue;
+        var grp = classifyMuscleGroup(looked || ex.muscle, ex.name);
+        if (!grp || !map[grp]) continue;
+        var cnt = Array.isArray(ex.sets) ? ex.sets.length : (Number(ex.sets) || 0);
+        if (cnt <= 0) continue;
+        map[grp].sets7d += cnt;
+        if (map[grp].daysSince == null || diff < map[grp].daysSince) {
+          map[grp].daysSince = diff;
+        }
+      }
+    }
+    for (i = 0; i < MUSCLE_GROUPS.length; i++) {
+      var entry = map[MUSCLE_GROUPS[i].key];
+      if (entry.daysSince == null) {
+        entry.state = "fresh";
+        entry.stateLabel = "Fresco";
+        entry.lastLabel = "oltre 7 gg";
+      } else {
+        entry.lastLabel = entry.daysSince === 0 ? "oggi" : (entry.daysSince === 1 ? "ieri" : (entry.daysSince + " gg fa"));
+        if (entry.daysSince === 0 || (entry.daysSince === 1 && entry.sets7d >= 8)) {
+          entry.state = "fatigued";
+          entry.stateLabel = "Affaticato";
+        } else if (entry.daysSince <= 2) {
+          entry.state = "recovering";
+          entry.stateLabel = "In recupero";
+        } else {
+          entry.state = "fresh";
+          entry.stateLabel = "Fresco";
+        }
+      }
+    }
+    return map;
+  }
+
+  function renderBodyHeatmapHtml(recoveryMap, selectedKey) {
+    if (!recoveryMap) return "";
+    function clsOf(key) {
+      var info = recoveryMap[key] || { state: "fresh" };
+      return "hm-muscle is-" + info.state + (selectedKey === key ? " is-selected" : "");
+    }
+    function attrOf(key) {
+      return 'class="' + clsOf(key) + '" data-action="heatmap-pick" data-muscle="' + escHtml(key) + '" role="button" tabindex="0" aria-label="' + escHtml(key) + '"';
+    }
+
+    var frontSvg =
+      '<svg class="hm-svg" viewBox="0 0 120 230" aria-label="Mappa muscolare anteriore">' +
+      '<circle class="hm-body" cx="60" cy="22" r="13"/>' +
+      '<rect class="hm-body" x="53" y="34" width="14" height="10" rx="4"/>' +
+      '<path class="hm-body" d="M36 46 Q60 40 84 46 L80 118 L40 118 Z"/>' +
+      // Spalle (front)
+      '<ellipse ' + attrOf("Spalle") + ' cx="32" cy="54" rx="10" ry="11"/>' +
+      '<ellipse ' + attrOf("Spalle") + ' cx="88" cy="54" rx="10" ry="11"/>' +
+      // Petto
+      '<path ' + attrOf("Petto") + ' d="M40 48 Q50 45 59 50 L59 70 Q47 73 39 65 Z"/>' +
+      '<path ' + attrOf("Petto") + ' d="M80 48 Q70 45 61 50 L61 70 Q73 73 81 65 Z"/>' +
+      // Braccia (Bicipiti + avambracci)
+      '<rect ' + attrOf("Braccia") + ' x="20" y="65" width="13" height="36" rx="6"/>' +
+      '<rect ' + attrOf("Braccia") + ' x="87" y="65" width="13" height="36" rx="6"/>' +
+      '<rect class="hm-body" x="19" y="103" width="11" height="26" rx="5"/>' +
+      '<rect class="hm-body" x="90" y="103" width="11" height="26" rx="5"/>' +
+      // Core (Addome)
+      '<rect ' + attrOf("Core") + ' x="45" y="74" width="30" height="40" rx="8"/>' +
+      // Gambe (Quadricipiti)
+      '<path ' + attrOf("Gambe") + ' d="M40 120 L58 120 L56 172 L42 172 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M62 120 L80 120 L78 172 L64 172 Z"/>' +
+      '<rect ' + attrOf("Gambe") + ' x="43" y="176" width="12" height="40" rx="5"/>' +
+      '<rect ' + attrOf("Gambe") + ' x="65" y="176" width="12" height="40" rx="5"/>' +
+      '</svg>';
+
+    var backSvg =
+      '<svg class="hm-svg" viewBox="0 0 120 230" aria-label="Mappa muscolare posteriore">' +
+      '<circle class="hm-body" cx="60" cy="22" r="13"/>' +
+      '<rect class="hm-body" x="53" y="34" width="14" height="10" rx="4"/>' +
+      '<path class="hm-body" d="M36 46 Q60 40 84 46 L80 118 L40 118 Z"/>' +
+      // Spalle (post)
+      '<ellipse ' + attrOf("Spalle") + ' cx="32" cy="54" rx="10" ry="11"/>' +
+      '<ellipse ' + attrOf("Spalle") + ' cx="88" cy="54" rx="10" ry="11"/>' +
+      // Dorso (Trapezio + Dorsali)
+      '<path ' + attrOf("Dorso") + ' d="M44 42 L76 42 L82 68 L74 102 L46 102 L38 68 Z"/>' +
+      // Braccia (Tricipiti)
+      '<rect ' + attrOf("Braccia") + ' x="20" y="65" width="13" height="36" rx="6"/>' +
+      '<rect ' + attrOf("Braccia") + ' x="87" y="65" width="13" height="36" rx="6"/>' +
+      '<rect class="hm-body" x="19" y="103" width="11" height="26" rx="5"/>' +
+      '<rect class="hm-body" x="90" y="103" width="11" height="26" rx="5"/>' +
+      // Gambe (Glutei + Femorali + Polpacci)
+      '<path ' + attrOf("Gambe") + ' d="M40 108 L80 108 L79 134 L41 134 Z"/>' +
+      '<rect ' + attrOf("Gambe") + ' x="41" y="137" width="16" height="36" rx="6"/>' +
+      '<rect ' + attrOf("Gambe") + ' x="63" y="137" width="16" height="36" rx="6"/>' +
+      '<rect ' + attrOf("Gambe") + ' x="43" y="177" width="12" height="39" rx="5"/>' +
+      '<rect ' + attrOf("Gambe") + ' x="65" y="177" width="12" height="39" rx="5"/>' +
+      '</svg>';
+
+    var detail = '<p class="hm-detail muted">Tocca un gruppo muscolare per vedere fatica e recupero.</p>';
+    if (selectedKey && recoveryMap[selectedKey]) {
+      var d = recoveryMap[selectedKey];
+      detail = '<div class="hm-detail is-' + d.state + '"><b>' + escHtml(d.key) + '</b> · ' +
+        d.sets7d + ' serie (7 gg) · ultimo stimolo: ' + escHtml(d.lastLabel) + ' · <b>' + escHtml(d.stateLabel) + '</b></div>';
+    }
+
+    return '<article class="card chart-card hm-card" data-chart="body-heatmap">' +
+      '<h3>Mappa recupero muscolare</h3>' +
+      '<div class="hm-grid">' +
+      '<div class="hm-col"><span>Fronte</span>' + frontSvg + '</div>' +
+      '<div class="hm-col"><span>Retro</span>' + backSvg + '</div>' +
+      '</div>' +
+      '<div class="hm-legend">' +
+      '<span><i class="hm-dot is-fresh"></i>Fresco</span>' +
+      '<span><i class="hm-dot is-recovering"></i>In recupero</span>' +
+      '<span><i class="hm-dot is-fatigued"></i>Affaticato</span>' +
+      '</div>' + detail + '</article>';
+  }
+
   // ---------- 4. Live Set Comparison & PR Indicator ----------
   function liveSetComparison(ex, set, setIndex) {
     if (!ex || ex.kind === "cardio" || !set) return null;
@@ -467,6 +598,8 @@
     computeWeeklyMuscleVolume: computeWeeklyMuscleVolume,
     hasWarmupSets: hasWarmupSets,
     generateWarmupSets: generateWarmupSets,
+    computeMuscleRecoveryMap: computeMuscleRecoveryMap,
+    renderBodyHeatmapHtml: renderBodyHeatmapHtml,
     liveSetComparison: liveSetComparison,
     renderUpdateBannerHtml: renderUpdateBannerHtml,
     renderReadinessCardHtml: renderReadinessCardHtml,

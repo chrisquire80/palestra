@@ -358,6 +358,10 @@ public class NativeLogicTest {
         assertTrue(UpdateInstaller.isAllowedUrl("https://objects.githubusercontent.com/github-production-release-asset/test.apk"));
         assertFalse(UpdateInstaller.isAllowedUrl("http://github.com/chrisquire80/palestra/test.apk"));
         assertFalse(UpdateInstaller.isAllowedUrl("https://evil.example.com/palestra.apk"));
+        assertEquals("Vai! · Fine recupero", WatchCopy.doneTitle());
+        assertEquals("Panca piana · 60 kg × 8", WatchCopy.doneBody("Panca piana", "60 kg × 8"));
+        assertEquals("Prossima serie", WatchCopy.doneBody("", ""));
+        assertTrue(WatchCopy.doneBody("Esercizio con nome estremamente lungo per test orologio", "100 kg × 10").length() <= 46);
     }
 
     private static long zoned(int y, int m, int d, int h, int min, ZoneId zone) {
