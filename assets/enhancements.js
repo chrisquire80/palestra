@@ -375,14 +375,28 @@
   }
 
   // ---------- 5. HTML Renderers ----------
-  function renderUpdateBannerHtml(info) {
+  function renderUpdateBannerHtml(info, progress) {
     if (!info || !info.update || !info.url) return "";
+    var p = progress || null;
+    var busy = !!(p && (p.stage === "downloading" || p.stage === "installing"));
+    var sub = "Versione installata: " + (info.current || "");
+    var btnText = "Aggiorna";
+    if (p && p.stage === "downloading") {
+      btnText = p.pct > 0 ? ("Scarico " + p.pct + "%") : "Scarico…";
+      sub = "Download dell’APK in corso…";
+    } else if (p && p.stage === "installing") {
+      btnText = "Installo…";
+      sub = "Apro l’installer di Android…";
+    } else if (p && (p.stage === "permission" || p.stage === "error") && p.message) {
+      sub = p.message;
+      btnText = "Riprova";
+    }
     return '<div class="apk-update-banner" role="status">' +
       '<div class="apk-upd-text"><b>Aggiornamento Android ' + escHtml(info.latest) + ' disponibile</b>' +
-      '<span class="muted">Versione installata: ' + escHtml(info.current || "") + '</span></div>' +
+      '<span class="muted">' + escHtml(sub) + '</span></div>' +
       '<div class="apk-upd-actions">' +
-      '<button class="apk-upd-btn" type="button" data-action="apk-download">Scarica</button>' +
-      '<button class="ghost" type="button" data-action="apk-dismiss" aria-label="Chiudi">×</button>' +
+      '<button class="apk-upd-btn" type="button" data-action="apk-download"' + (busy ? ' disabled' : '') + '>' + escHtml(btnText) + '</button>' +
+      (busy ? '' : '<button class="ghost" type="button" data-action="apk-dismiss" aria-label="Chiudi">×</button>') +
       '</div></div>';
   }
 

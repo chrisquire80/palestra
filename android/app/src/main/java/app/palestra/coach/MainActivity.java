@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
         }
         RestNotifier.ensureChannels(this);
         ReminderScheduler.reschedule(this);
+        UpdateInstaller.cleanupOld(this);
 
         createWebView();
 
