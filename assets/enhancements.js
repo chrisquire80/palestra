@@ -467,6 +467,293 @@
       '</div>' + detail + '</article>';
   }
 
+  // ---------- 3d. Italian Voice Set Parser (Input Vocale) ----------
+  var IT_NUM_WORDS = {
+    "zero": 0, "uno": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5,
+    "sei": 6, "sette": 7, "otto": 8, "nove": 9, "dieci": 10, "undici": 11, "dodici": 12,
+    "tredici": 13, "quattordici": 14, "quindici": 15, "sedici": 16, "diciassette": 17,
+    "diciotto": 18, "diciannove": 19, "venti": 20, "venticinque": 25, "trenta": 30,
+    "quaranta": 40, "cinquanta": 50, "sessanta": 60, "settanta": 70, "ottanta": 80,
+    "novanta": 90, "cento": 100
+  };
+
+  function normalizeVoiceNumbers(str) {
+    var s = String(str || "").toLowerCase().trim();
+    s = s.replace(/\b([a-zàèéìòù]+)\b/g, function (m) {
+      return Object.prototype.hasOwnProperty.call(IT_NUM_WORDS, m) ? String(IT_NUM_WORDS[m]) : m;
+    });
+    // "62 e mezzo" / "62 e mezza" -> "62.5"
+    s = s.replace(/(\d+)\s+e\s+mezz[oa]\b/g, "$1.5");
+    s = s.replace(/(\d+),(\d+)/g, "$1.$2");
+    return s;
+  }
+
+  function parseVoiceSet(rawText) {
+    var orig = String(rawText || "").trim();
+    if (!orig) return null;
+    var s = normalizeVoiceNumbers(orig);
+    var res = { kg: null, reps: null, rir: null, note: "", done: false, raw: orig };
+
+    if (/^(fatto|fatta|serie\s+fatta|completa|completata|ok\s+fatto)$/i.test(s)) {
+      res.done = true;
+      return res;
+    }
+
+    // Extract RIR / buffer
+    var rirM = s.match(/\b(?:rir|buffer)\s*(\d+(?:\.\d+)?)\b/i);
+    if (rirM) {
+      res.rir = fmtNum(Number(rirM[1]));
+      s = s.replace(rirM[0], " ");
+    }
+
+    // Pattern A: "<reps> rip/ripetizioni (con/a) <kg> kg/chili"
+    var patA = s.match(/(\d+)\s*(?:rip(?:etizioni)?|colpi)\s*(?:con|a|di)?\s*(\d+(?:\.\d+)?)\s*(?:kg|chili|chilo)?/i);
+    // Pattern B: "<kg> (kg/chili)? (per|x|×) <reps> (rip/ripetizioni)?"
+    var patB = s.match(/(\d+(?:\.\d+)?)\s*(?:kg|chili|chilo)?\s*(?:per|x|×)\s*(\d+)\s*(?:rip(?:etizioni)?|colpi)?/i);
+    // Pattern C: "<kg> (kg|chili) <reps>"
+    var patC = s.match(/(\d+(?:\.\d+)?)\s*(?:kg|chili|chilo)\s+(\d+)\b/i);
+    // Pattern D: just "<kg> kg"
+    var patD = s.match(/(\d+(?:\.\d+)?)\s*(?:kg|chili|chilo)\b/i);
+    // Pattern E: just "<reps> rip"
+    var patE = s.match(/(\d+)\s*(?:rip(?:etizioni)?|colpi)\b/i);
+
+    if (patA) {
+      res.reps = String(Math.round(Number(patA[1])));
+      res.kg = fmtNum(Number(patA[2]));
+      s = s.replace(patA[0], " ");
+    } else if (patB) {
+      res.kg = fmtNum(Number(patB[1]));
+      res.reps = String(Math.round(Number(patB[2])));
+      s = s.replace(patB[0], " ");
+    } else if (patC) {
+      res.kg = fmtNum(Number(patC[1]));
+      res.reps = String(Math.round(Number(patC[2])));
+      s = s.replace(patC[0], " ");
+    } else {
+      if (patD) { res.kg = fmtNum(Number(patD[1])); s = s.replace(patD[0], " "); }
+      if (patE) { res.reps = String(Math.round(Number(patE[1]))); s = s.replace(patE[0], " "); }
+    }
+
+    if (/\b(?:fatto|fatta)\b/i.test(s)) {
+      res.done = true;
+      s = s.replace(/\b(?:fatto|fatta)\b/gi, " ");
+    }
+
+    var note = s.replace(/[,.;:]+/g, " ").replace(/\s+/g, " ").trim();
+    if (note.length >= 3) res.note = note.slice(0, 120);
+    if (res.kg == null && res.reps == null && res.rir == null && !res.done && !res.note) return null;
+    return res;
+  }
+
+  // ---------- 3e. AI Coach Pre-Session Briefing (Offline, 0ms) ----------
+  function buildCoachBriefing(readiness, list) {
+    var firstEx = null;
+    var progEx = null;
+    var i;
+    for (i = 0; i < (list || []).length; i++) {
+      var ex = list[i];
+      if (!ex || ex.skipped || ex.kind === "cardio") continue;
+      if (!firstEx) firstEx = ex;
+      if (!progEx && ex.progression && ex.progression.addKg) progEx = ex;
+    }
+    var lvl = (readiness && readiness.level) || "normal";
+    if (lvl === "deload") {
+      return "Coach: giornata di recupero — tieni i carichi controllati o attiva Modalità Scarico (−15% kg) per proteggere la settimana.";
+    }
+    if (lvl === "go") {
+      if (progEx) {
+        return "Coach: recupero al top — oggi prova a salire su " + progEx.name + " (+" + fmtNum(progEx.progression.addKg) + " kg) mantenendo RIR 1–2.";
+      }
+      return "Coach: recupero ottimo — spingi deciso" + (firstEx ? (" su " + firstEx.name) : "") + " e punta a migliorare la prima serie.";
+    }
+    if (progEx) {
+      return "Coach: sei pronto al salto su " + progEx.name + " (+" + fmtNum(progEx.progression.addKg) + " kg) se il riscaldamento gira fluido.";
+    }
+    return "Coach: ritmo stabile — conferma i carichi dell’ultima volta o aggiungi +1 rip se la prima serie sale pulita.";
+  }
+
+  // ---------- 3f. Full-Screen Focus Mode Overlay ----------
+  function activeSetIndexOf(ex) {
+    if (!ex || !Array.isArray(ex.sets) || !ex.sets.length) return 0;
+    for (var i = 0; i < ex.sets.length; i++) {
+      var s = ex.sets[i];
+      if (s && !s.done && !s.saved && !s.queued) return i;
+    }
+    return ex.sets.length - 1;
+  }
+
+  function renderFocusOverlayHtml(list, focusExIdx, restInfo, voiceMsg) {
+    if (!Array.isArray(list) || !list.length) return "";
+    var idx = Math.max(0, Math.min(list.length - 1, Number(focusExIdx) || 0));
+    var ex = list[idx];
+    if (!ex) return "";
+    var cardio = ex.kind === "cardio";
+    var setIdx = activeSetIndexOf(ex);
+    var set = (ex.sets && ex.sets[setIdx]) || { reps: "", kg: "", rir: "", note: "", done: false };
+    var locked = !!(set.saved || set.queued);
+    var dis = locked ? " disabled" : "";
+    var lastSet = (ex.lastSets || [])[setIdx];
+    var lastTxt = lastSet
+      ? ("Ultima volta: " + (cardio ? (lastSet.reps + " min") : ((lastSet.kg || "0") + " kg × " + (lastSet.reps || "0") + (lastSet.rir ? (" · RIR " + lastSet.rir) : ""))))
+      : "";
+    var cmp = liveSetComparison(ex, set, setIdx);
+    var cmpHtml = cmp ? ('<span class="set-live-delta ' + cmp.cls + '">' + escHtml(cmp.text) + '</span>') : "";
+    var restHtml = "";
+    if (restInfo && restInfo.running && restInfo.left > 0) {
+      var mm = Math.floor(restInfo.left / 60);
+      var ss = restInfo.left % 60;
+      var formatted = (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
+      restHtml = '<div class="focus-rest-pill">' +
+        '<span>⏱ Recupero <b class="tabular-nums">' + formatted + '</b></span>' +
+        '<div class="focus-rest-acts">' +
+        '<button type="button" data-action="rest-minus">−15s</button>' +
+        '<button type="button" data-action="rest-plus">+15s</button>' +
+        '<button type="button" data-action="rest-stop">Ferma</button>' +
+        '</div></div>';
+    }
+    var kgBlock = cardio ? "" :
+      '<div class="focus-metric"><span class="focus-lbl">Chilogrammi</span>' +
+      '<div class="focus-ctrl">' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" data-delta="-2.5"' + dis + '>−2,5</button>' +
+      '<b class="focus-num tabular-nums">' + escHtml(set.kg || "0") + '</b>' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" data-delta="2.5"' + dis + '>+2,5</button>' +
+      '</div></div>';
+
+    var voiceHtml = voiceMsg ? ('<p class="focus-voice-msg">' + escHtml(voiceMsg) + '</p>') : "";
+    var doneLabel = locked ? "Serie salvata ✓" : (set.done ? "Annulla serie" : "SERIE FATTA ✓");
+
+    return '<div class="focus-overlay" role="dialog" aria-modal="true" aria-label="Modalità Focus">' +
+      '<div class="focus-top">' +
+      '<button class="ghost" type="button" data-action="focus-close">‹ Esci</button>' +
+      '<span class="focus-pos tabular-nums">Esercizio ' + (idx + 1) + ' / ' + list.length + '</span>' +
+      '<button class="focus-mic-btn" type="button" data-action="voice-set" data-ex="' + idx + '" data-set="' + setIdx + '" title="Detta carico e ripetizioni">🎤 Voce</button>' +
+      '</div>' +
+      '<div class="focus-card" data-focus-swipe="1">' +
+      '<p class="muscle">' + escHtml(ex.muscle || "Esercizio") + (ex.superset ? (' · Superset ' + escHtml(ex.superset)) : '') + '</p>' +
+      '<h2 class="focus-title">' + escHtml(ex.name) + '</h2>' +
+      '<div class="focus-set-row"><span class="focus-set-badge tabular-nums">Serie ' + (setIdx + 1) + ' di ' + (ex.sets ? ex.sets.length : 1) + '</span>' + cmpHtml + '</div>' +
+      (lastTxt ? ('<p class="focus-last muted">' + escHtml(lastTxt) + '</p>') : '') +
+      restHtml +
+      voiceHtml +
+      kgBlock +
+      '<div class="focus-metric"><span class="focus-lbl">' + (cardio ? 'Minuti' : 'Ripetizioni') + '</span>' +
+      '<div class="focus-ctrl">' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" data-delta="-1"' + dis + '>−1</button>' +
+      '<b class="focus-num tabular-nums">' + escHtml(set.reps || "0") + '</b>' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" data-delta="1"' + dis + '>+1</button>' +
+      '</div></div>' +
+      '</div>' +
+      '<div class="focus-bottom">' +
+      '<button class="secondary focus-nav" type="button" data-action="focus-prev"' + (idx <= 0 ? ' disabled' : '') + '>‹</button>' +
+      '<button class="primary focus-done-btn" type="button" data-action="done" data-ex="' + idx + '" data-set="' + setIdx + '"' + dis + '>' + escHtml(doneLabel) + '</button>' +
+      '<button class="secondary focus-nav" type="button" data-action="focus-next"' + (idx >= list.length - 1 ? ' disabled' : '') + '>›</button>' +
+      '</div></div>';
+  }
+
+  // ---------- 3g. Touch Gestures (Swipe-to-Complete + Focus Swipe + Chart Touch Tooltip) ----------
+  var gesturesBound = false;
+  function bindModernInteractions() {
+    if (gesturesBound || typeof document === "undefined") return;
+    gesturesBound = true;
+
+    // 1. Swipe right on .set to mark done; swipe left/right on .focus-card to change exercise
+    var sx = 0, sy = 0, swipeEl = null, swipeMode = "";
+    document.addEventListener("touchstart", function (e) {
+      if (!e.touches || e.touches.length !== 1) return;
+      var t = e.touches[0];
+      sx = t.clientX;
+      sy = t.clientY;
+      swipeEl = null;
+      swipeMode = "";
+      var fc = e.target && e.target.closest ? e.target.closest("[data-focus-swipe]") : null;
+      if (fc) { swipeEl = fc; swipeMode = "focus"; return; }
+      var setRow = e.target && e.target.closest ? e.target.closest(".set:not(.is-done):not(.is-saved)") : null;
+      if (setRow && !e.target.closest("input,button")) { swipeEl = setRow; swipeMode = "set"; }
+    }, { passive: true });
+
+    document.addEventListener("touchmove", function (e) {
+      if (!swipeEl || !e.touches || e.touches.length !== 1) return;
+      var dx = e.touches[0].clientX - sx;
+      var dy = e.touches[0].clientY - sy;
+      if (Math.abs(dy) > 45 && Math.abs(dy) > Math.abs(dx)) {
+        if (swipeMode === "set") swipeEl.style.transform = "";
+        swipeEl = null;
+        return;
+      }
+      if (swipeMode === "set" && dx > 12) {
+        var clamped = Math.min(84, dx * 0.7);
+        swipeEl.style.transform = "translateX(" + clamped + "px)";
+      }
+    }, { passive: true });
+
+    document.addEventListener("touchend", function (e) {
+      if (!swipeEl || !e.changedTouches || !e.changedTouches.length) return;
+      var dx = e.changedTouches[0].clientX - sx;
+      var dy = e.changedTouches[0].clientY - sy;
+      var el = swipeEl;
+      var mode = swipeMode;
+      swipeEl = null;
+      swipeMode = "";
+      if (mode === "set") {
+        el.style.transform = "";
+        if (dx >= 68 && Math.abs(dy) < 48) {
+          var doneBtn = el.querySelector('[data-action="done"]');
+          if (doneBtn) doneBtn.click();
+        }
+      } else if (mode === "focus" && Math.abs(dx) >= 65 && Math.abs(dy) < 55) {
+        var navBtn = document.querySelector(dx < 0 ? '[data-action="focus-next"]' : '[data-action="focus-prev"]');
+        if (navBtn && !navBtn.disabled) navBtn.click();
+      }
+    }, { passive: true });
+
+    // 2. Interactive touch/pointer tooltip on chart SVGs
+    var tipEl = null;
+    function ensureTip() {
+      if (!tipEl) {
+        tipEl = document.createElement("div");
+        tipEl.className = "chart-touch-tip";
+        tipEl.hidden = true;
+        document.body.appendChild(tipEl);
+      }
+      return tipEl;
+    }
+    function inspectChartPoint(clientX, clientY, svg) {
+      var pts = svg.querySelectorAll("circle, rect[data-tip], [data-val]");
+      var best = null, bestDist = 42;
+      for (var i = 0; i < pts.length; i++) {
+        var r = pts[i].getBoundingClientRect();
+        var cx = r.left + r.width / 2;
+        var cy = r.top + r.height / 2;
+        var dist = Math.hypot(clientX - cx, clientY - cy);
+        if (dist < bestDist) {
+          var titleNode = pts[i].querySelector("title");
+          var txt = pts[i].getAttribute("data-tip") || pts[i].getAttribute("aria-label") || (titleNode ? titleNode.textContent : "");
+          if (txt && txt.trim()) {
+            bestDist = dist;
+            best = { txt: txt.trim(), x: cx, y: r.top };
+          }
+        }
+      }
+      var tip = ensureTip();
+      if (best) {
+        tip.textContent = best.txt;
+        tip.style.left = Math.max(12, Math.min(window.innerWidth - 160, best.x - 65)) + "px";
+        tip.style.top = Math.max(12, best.y - 38) + "px";
+        tip.hidden = false;
+      } else {
+        tip.hidden = true;
+      }
+    }
+    document.addEventListener("pointermove", function (e) {
+      var svg = e.target && e.target.closest ? e.target.closest(".chart-card:not(.hm-card) svg") : null;
+      if (svg) inspectChartPoint(e.clientX, e.clientY, svg);
+      else if (tipEl) tipEl.hidden = true;
+    }, { passive: true });
+    document.addEventListener("pointerup", function () {
+      if (tipEl) setTimeout(function () { if (tipEl) tipEl.hidden = true; }, 1600);
+    }, { passive: true });
+  }
+
   // ---------- 4. Live Set Comparison & PR Indicator ----------
   function liveSetComparison(ex, set, setIndex) {
     if (!ex || ex.kind === "cardio" || !set) return null;
@@ -531,19 +818,24 @@
       '</div></div>';
   }
 
-  function renderReadinessCardHtml(readiness, deloadActive, recoveryNoteHtml) {
+  function renderReadinessCardHtml(readiness, deloadActive, recoveryNoteHtml, coachBriefing) {
     if (!readiness) return "";
     var cls = "readiness-card is-" + (readiness.level || "normal");
     var btnLabel = deloadActive
       ? "Modalità Scarico attiva (−15% kg / −1 serie) · Ripristina"
       : "Attiva Modalità Scarico (−15% kg / −1 serie)";
+    var coachBlock = coachBriefing
+      ? '<p class="coach-briefing">' + escHtml(coachBriefing) + '</p>'
+      : "";
     var noteBlock = recoveryNoteHtml
       ? '<div class="readiness-sleep-note">' + recoveryNoteHtml + '</div>'
       : "";
     return '<article class="card ' + cls + '">' +
       '<div class="readiness-head"><span class="readiness-pill"><span class="readiness-dot"></span>' +
-      escHtml(readiness.label) + '</span></div>' +
+      escHtml(readiness.label) + '</span>' +
+      '<button class="focus-launch-btn" type="button" data-action="focus-open">🎯 Focus</button></div>' +
       '<p class="readiness-reason">' + escHtml(readiness.reason) + '</p>' +
+      coachBlock +
       noteBlock +
       '<button class="deload-toggle' + (deloadActive ? " is-active" : "") + '" type="button" data-action="toggle-deload">' +
       escHtml(btnLabel) + '</button></article>';
@@ -600,6 +892,10 @@
     generateWarmupSets: generateWarmupSets,
     computeMuscleRecoveryMap: computeMuscleRecoveryMap,
     renderBodyHeatmapHtml: renderBodyHeatmapHtml,
+    parseVoiceSet: parseVoiceSet,
+    buildCoachBriefing: buildCoachBriefing,
+    renderFocusOverlayHtml: renderFocusOverlayHtml,
+    bindModernInteractions: bindModernInteractions,
     liveSetComparison: liveSetComparison,
     renderUpdateBannerHtml: renderUpdateBannerHtml,
     renderReadinessCardHtml: renderReadinessCardHtml,

@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.18.0</span></h1>
+          <h1>Palestra <span class="ver">v3.19.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3848,6 +3848,47 @@
     var apkUpdateChecking = false;
     var apkUpdateProgress = null;
     var heatmapSelectedMuscle = "";
+    var focusModeOpen = false;
+    var focusExIndex = 0;
+    var voiceTarget = null;
+    var voiceStatusMsg = "";
+    window.palestraVoiceResult = function (raw) {
+      var res = null;
+      try { res = typeof raw === "string" ? JSON.parse(raw) : raw; } catch (err) { res = null; }
+      if (!res || res.error || !res.text) {
+        if (res && res.error === "unavailable") {
+          voiceStatusMsg = "Riconoscimento vocale non disponibile su questo dispositivo.";
+          render(true);
+        }
+        return;
+      }
+      var peV = window.PalestraEnhancements;
+      var parsed = peV ? peV.parseVoiceSet(res.text) : null;
+      if (!parsed || !voiceTarget) {
+        voiceStatusMsg = "Non ho capito: \"" + res.text + "\"";
+        render(true);
+        return;
+      }
+      var curList = ensureDraft(selected);
+      var ex = curList[voiceTarget.ex];
+      var s = ex && ex.sets && ex.sets[voiceTarget.set];
+      if (!s || s.saved || s.queued) return;
+      if (parsed.kg != null) s.kg = parsed.kg;
+      if (parsed.reps != null) s.reps = parsed.reps;
+      if (parsed.rir != null) s.rir = parsed.rir;
+      if (parsed.note) s.note = parsed.note;
+      voiceStatusMsg = "🎤 " + res.text;
+      haptic(24);
+      persistDrafts();
+      render(true);
+      if (parsed.done && !s.done) {
+        var btn = document.querySelector('[data-action="done"][data-ex="' + voiceTarget.ex + '"][data-set="' + voiceTarget.set + '"]');
+        if (btn) btn.click();
+      }
+    };
+    setTimeout(function () {
+      try { if (window.PalestraEnhancements) window.PalestraEnhancements.bindModernInteractions(); } catch (errBi) {}
+    }, 500);
     window.palestraUpdateProgress = function (raw) {
       try { apkUpdateProgress = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { apkUpdateProgress = null; }
@@ -5338,10 +5379,14 @@ function gmLiteFromRecent(recent) {
             }
           }
         } catch (errRec) {}
-        readinessHtml = pe.renderReadinessCardHtml(readiness, pe.isDraftInDeload(list), recNote);
+        var coachLine = pe.buildCoachBriefing(readiness, list);
+        readinessHtml = pe.renderReadinessCardHtml(readiness, pe.isDraftInDeload(list), recNote, coachLine);
       } else {
         standaloneRecoveryHtml = paintRecoveryCard();
       }
+      var focusOverlayHtml = (pe && focusModeOpen)
+        ? pe.renderFocusOverlayHtml(list, focusExIndex, { running: restRunning, left: restLeft }, voiceStatusMsg)
+        : "";
       var restMinusOff = restDefault <= REST_MIN ? " disabled" : "";
       var restPlusOff = restDefault >= REST_MAX ? " disabled" : "";
       var restRow = '<div class="rest-set"><span class="rest-label">Riposo: <strong id="restDefaultLabel">' + esc(formatRest(restDefault)) + "</strong></span>" +
@@ -5366,7 +5411,7 @@ function gmLiteFromRecent(recent) {
         cards +
         '<div class="bar"><p>' + esc(seriesWord(stats.sets)) + " · " + esc(itNum(stats.tonnage)) + " kg" + preview + "</p>" +
         '<button class="primary" id="saveBtn" type="button" data-action="save"' + (saving || stats.sets === 0 || allSaved ? " disabled" : "") + ">" +
-        saveLabel + "</button></div></section>";
+        saveLabel + "</button></div>" + focusOverlayHtml + "</section>";
     }
 
     function paintExercise(ex, index, ssInfo) {
@@ -11032,6 +11077,64 @@ function gmLiteFromRecent(recent) {
             viewNeedsPaint.settings = true;
             render(true);
           } catch (errK) {}
+        }
+        return;
+      }
+      if (action === "focus-open") {
+        focusModeOpen = true;
+        voiceStatusMsg = "";
+        haptic(12);
+        render(true);
+        return;
+      }
+      if (action === "focus-close") {
+        focusModeOpen = false;
+        voiceStatusMsg = "";
+        render(true);
+        return;
+      }
+      if (action === "focus-prev") {
+        focusExIndex = Math.max(0, focusExIndex - 1);
+        voiceStatusMsg = "";
+        haptic(8);
+        render(true);
+        return;
+      }
+      if (action === "focus-next") {
+        var fl = ensureDraft(selected);
+        focusExIndex = Math.min(Math.max(0, fl.length - 1), focusExIndex + 1);
+        voiceStatusMsg = "";
+        haptic(8);
+        render(true);
+        return;
+      }
+      if (action === "voice-set") {
+        voiceTarget = { ex: Number(button.dataset.ex), set: Number(button.dataset.set) };
+        voiceStatusMsg = "In ascolto… es. \"62 e mezzo per 8, RIR 2\"";
+        haptic(12);
+        render(true);
+        var nVoice = window.PalestraNative;
+        if (nVoice && typeof nVoice.startVoiceInput === "function") {
+          try { nVoice.startVoiceInput("Detta carico e ripetizioni (es. 62 e mezzo per 8)"); } catch (errVs) {}
+        } else {
+          var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (SR) {
+            try {
+              var rec = new SR();
+              rec.lang = "it-IT";
+              rec.maxAlternatives = 1;
+              rec.onresult = function (ev) {
+                var txt = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
+                window.palestraVoiceResult({ text: txt });
+              };
+              rec.onerror = function () { window.palestraVoiceResult({ error: "cancel" }); };
+              rec.start();
+            } catch (errSr) {
+              window.palestraVoiceResult({ error: "unavailable" });
+            }
+          } else {
+            window.palestraVoiceResult({ error: "unavailable" });
+          }
         }
         return;
       }

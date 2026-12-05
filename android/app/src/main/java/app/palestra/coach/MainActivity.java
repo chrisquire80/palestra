@@ -13,6 +13,7 @@ import android.app.NotificationManager;
 import android.net.Uri;
 import android.print.PrintManager;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
@@ -28,6 +29,7 @@ import androidx.health.connect.client.PermissionController;
 import org.json.JSONObject;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 import android.view.View;
@@ -54,6 +56,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 41;
     private static final int REQ_NOTIF = 42;
     private static final int REQ_HEALTH = 43;
+    private static final int REQ_VOICE = 44;
     private static WeakReference<MainActivity> live;
     private static final Pattern URL_IN_TEXT = Pattern.compile("https://chrisquire80\\.github\\.io/palestra[^\\s\"'<>]*");
     private static final Pattern TOKEN_IN_URL = Pattern.compile("[#?&]t=[A-Za-z0-9_%.\\-]{16,512}");
@@ -231,6 +234,25 @@ public class MainActivity extends Activity {
 
     boolean isKeepScreenOn() {
         return prefs != null && prefs.getBoolean("keep_screen_on", false);
+    }
+
+    void startVoiceInput(final String prompt) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "it-IT");
+                    i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                    if (prompt != null && !prompt.trim().isEmpty()) {
+                        i.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt.trim());
+                    }
+                    startActivityForResult(i, REQ_VOICE);
+                } catch (Exception e) {
+                    notifyJs("palestraVoiceResult", "{\"error\":\"unavailable\"}");
+                }
+            }
+        });
     }
 
     private boolean notifGranted() {
@@ -511,6 +533,20 @@ public class MainActivity extends Activity {
                 HealthBridge.setNotice(this, "");
             }
             notifyJs("palestraHealthStatus", null);
+            return;
+        }
+        if (req == REQ_VOICE) {
+            if (res == RESULT_OK && data != null) {
+                ArrayList<String> list = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                String text = (list != null && !list.isEmpty()) ? list.get(0) : "";
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("text", text == null ? "" : text.trim());
+                    notifyJs("palestraVoiceResult", o.toString());
+                } catch (Exception ignored) {}
+            } else {
+                notifyJs("palestraVoiceResult", "{\"error\":\"cancel\"}");
+            }
             return;
         }
         if (req == REQ_FILE) {
