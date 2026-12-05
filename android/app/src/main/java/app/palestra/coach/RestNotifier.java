@@ -116,10 +116,7 @@ final class RestNotifier {
                 .addAction(action(ctx, R.drawable.ic_action_minus, CountdownNote.MINUS, ACTION_MINUS, 11))
                 .addAction(action(ctx, R.drawable.ic_action_plus, CountdownNote.PLUS, ACTION_PLUS, 12))
                 .addAction(action(ctx, R.drawable.ic_action_stop, CountdownNote.STOP, ACTION_STOP, 13));
-        // Android 16 (API 36+): promozione ufficiale Live Update + extra retrocompatibile.
-        if (Build.VERSION.SDK_INT >= 36) {
-            b.setRequestPromotedOngoing(true);
-        }
+        // Android 16 (API 36+): promozione Live Update sul blocco schermo e chip nella barra di stato.
         b.getExtras().putBoolean("android.requestPromotedOngoing", true);
         // Niente setStyle e niente RemoteViews, neanche solo sulla vista espansa.
         // setCustomContentView + DecoratedCustomViewStyle (messi dalla 1.0.3 quando una serie e' armata)
