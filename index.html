@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.17.3</span></h1>
+          <h1>Palestra <span class="ver">v3.17.4</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -7387,7 +7387,7 @@ function gmLiteFromRecent(recent) {
 
       var peCharts = window.PalestraEnhancements;
       var muscleBalanceCard = peCharts
-        ? peCharts.renderMuscleVolumeHtml(peCharts.computeWeeklyMuscleVolume(recent, model.today, muscleOf))
+        ? peCharts.renderMuscleVolumeHtml(peCharts.computeWeeklyMuscleVolume(recent, model.today, model.muscleOf))
         : "";
 
       return '<section class="history charts-view"><div class="history-top"><h2>Grafici</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
