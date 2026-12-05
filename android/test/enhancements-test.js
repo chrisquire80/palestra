@@ -128,3 +128,17 @@ test("weekly muscle volume uses custom muscleLookupFn when provided", () => {
   const groups = pe.computeWeeklyMuscleVolume(history, "2026-12-04", () => "Schiena");
   assert.strictEqual(groups.find((g) => g.key === "Dorso").sets, 5);
 });
+
+test("anatomical muscle recovery map classifies fatigued, recovering, and fresh", () => {
+  const history = [
+    { date: "2026-12-05", items: [{ name: "Panca piana", sets: [1, 2, 3, 4] }] },
+    { date: "2026-12-03", items: [{ name: "Lat machine", sets: [1, 2, 3] }] },
+  ];
+  const map = pe.computeMuscleRecoveryMap(history, "2026-12-05");
+  assert.strictEqual(map.Petto.state, "fatigued");
+  assert.strictEqual(map.Dorso.state, "recovering");
+  assert.strictEqual(map.Gambe.state, "fresh");
+  const svgHtml = pe.renderBodyHeatmapHtml(map, "Petto");
+  assert.ok(svgHtml.includes("data-muscle=\"Petto\""));
+  assert.ok(svgHtml.includes("Affaticato"));
+});

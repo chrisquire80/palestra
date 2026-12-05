@@ -39,6 +39,7 @@ final class RestNotifier {
     static final String ACTION_STOP = "app.palestra.coach.REST_STOP";
     static final String ACTION_SET_DONE = "app.palestra.coach.SET_DONE";
     static final String ACTION_START_DEFAULT = "app.palestra.coach.REST_START_DEFAULT";
+    static final String ACTION_EXTRA_30 = "app.palestra.coach.REST_EXTRA_30";
     static final long[] VIBRATE = {0, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 60, 420};
     static final int STEP_SEC = 15;
 
@@ -105,6 +106,7 @@ final class RestNotifier {
                 .setChronometerCountDown(true)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .setLocalOnly(true)
                 .setAutoCancel(false)
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -290,6 +292,9 @@ final class RestNotifier {
         s.running = false;
         s.done = true;
         s.save(ctx);
+        SetLog.Face face = SetLog.face(ctx);
+        String watchDetail = SetDoneCopy.visible(face.status)
+                ? CountdownDetail.load(face.reps, face.kg, face.rir) : "";
         SetLog.clearArmed(ctx);
         ensureChannels(ctx);
         touchSurfaces(ctx);
@@ -299,13 +304,15 @@ final class RestNotifier {
         boolean notifOn = nm.areNotificationsEnabled();
         Notification n = new Notification.Builder(ctx, CH_DONE)
                 .setSmallIcon(R.drawable.ic_stat_timer)
-                .setContentTitle("Recupero finito — vai!")
-                .setContentText(s.label.isEmpty() ? "Prossima serie" : s.label)
+                .setContentTitle(WatchCopy.doneTitle())
+                .setContentText(WatchCopy.doneBody(s.label, watchDetail))
                 .setCategory(Notification.CATEGORY_EVENT)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setLocalOnly(false)
                 .setAutoCancel(true)
                 .setColor(ctx.getColor(R.color.notif_accent))
                 .setContentIntent(openApp(ctx))
+                .addAction(action(ctx, R.drawable.ic_action_plus, "+30s", ACTION_EXTRA_30, 15))
                 .setTimeoutAfter(10 * 60 * 1000L)
                 .build();
         try { nm.notify(ID_DONE, n); } catch (SecurityException ignored) {}

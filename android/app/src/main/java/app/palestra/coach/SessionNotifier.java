@@ -87,6 +87,7 @@ final class SessionNotifier {
                 .setContentText(line)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .setLocalOnly(true)
                 .setAutoCancel(false)
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)

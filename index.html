@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.17.6</span></h1>
+          <h1>Palestra <span class="ver">v3.18.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3847,6 +3847,7 @@
     var apkUpdateDismissed = false;
     var apkUpdateChecking = false;
     var apkUpdateProgress = null;
+    var heatmapSelectedMuscle = "";
     window.palestraUpdateProgress = function (raw) {
       try { apkUpdateProgress = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { apkUpdateProgress = null; }
@@ -7406,12 +7407,15 @@ function gmLiteFromRecent(recent) {
       var recoveryCard = paintRecoveryCompare(recWeeks, !!sleepNights);
 
       var peCharts = window.PalestraEnhancements;
+      var bodyHeatmapCard = peCharts
+        ? peCharts.renderBodyHeatmapHtml(peCharts.computeMuscleRecoveryMap(recent, model.today, model.muscleOf), heatmapSelectedMuscle)
+        : "";
       var muscleBalanceCard = peCharts
         ? peCharts.renderMuscleVolumeHtml(peCharts.computeWeeklyMuscleVolume(recent, model.today, model.muscleOf))
         : "";
 
       return '<section class="history charts-view"><div class="history-top"><h2>Grafici</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
-        muscleBalanceCard + cmpCard + heatCard + muscleCard + exCard + ratioCard + loadCard + bodyNutritionCard + recoveryCard + "</section>";
+        bodyHeatmapCard + muscleBalanceCard + cmpCard + heatCard + muscleCard + exCard + ratioCard + loadCard + bodyNutritionCard + recoveryCard + "</section>";
     }
 
     function weekdayNameIt(iso) {
@@ -11029,6 +11033,14 @@ function gmLiteFromRecent(recent) {
             render(true);
           } catch (errK) {}
         }
+        return;
+      }
+      if (action === "heatmap-pick") {
+        var pickedM = button.dataset.muscle || "";
+        heatmapSelectedMuscle = heatmapSelectedMuscle === pickedM ? "" : pickedM;
+        haptic(8);
+        viewNeedsPaint.charts = true;
+        render(true);
         return;
       }
       if (action === "add-warmup") {
