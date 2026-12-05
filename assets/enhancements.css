@@ -463,9 +463,10 @@
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.editor .card,
+.history .card,
 .charts-view .card {
-  animation: palestraFadeUp 0.22s ease both;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
 }
 
 /* === Full-Screen Focus Mode === */
@@ -675,7 +676,6 @@ html[data-theme="light"] {
 body {
   background-color: var(--bg);
   background-image: radial-gradient(ellipse 90% 38% at 50% -8%, rgba(212, 240, 90, 0.085), transparent 70%);
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
 }
 html[data-theme="light"] body {
@@ -847,8 +847,8 @@ html[data-theme="light"] .stepper {
 /* Frosted-glass bottom Save Bar */
 .bar {
   background: var(--bar-bg) !important;
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border-top: 1px solid var(--line);
   padding: 10px 14px !important;
 }
@@ -856,8 +856,10 @@ html[data-theme="light"] .stepper {
 /* Frosted-glass Bottom Tab Bar */
 .tabbar {
   background: rgba(11, 13, 10, 0.84) !important;
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(12px) saturate(150%);
+  transform: translateZ(0);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  transform: translateZ(0);
   border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom)) !important;
 }
@@ -896,8 +898,8 @@ html[data-theme="light"] .extra input {
 
 /* Floating rest timer bar polish */
 .timer {
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border: 1px solid rgba(212, 240, 90, 0.32) !important;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48) !important;
   border-radius: 22px !important;

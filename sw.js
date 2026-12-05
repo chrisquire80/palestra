@@ -1,6 +1,6 @@
-/* Palestra service worker v3.20.1 */
-const APP_VERSION = 'v3.20.1';
-const CACHE = 'palestra-shell-v3.20.1';
+/* Palestra service worker v3.20.2 */
+const APP_VERSION = 'v3.20.2';
+const CACHE = 'palestra-shell-v3.20.2';
 const SHELL = [
   './',
   './index.html',
@@ -106,17 +106,19 @@ self.addEventListener('fetch', function (event) {
   var path = url.pathname;
   var isShell = request.mode === 'navigate' || /\/$|index\.html$|manifest\.webmanifest$|assets\/enhancements\.(js|css)$/.test(path);
   if (isShell) {
+    // Stale-While-Revalidate: apertura istantanea (0 ms) dalla cache locale + aggiornamento silenzioso in background
     event.respondWith(
-      fetch(request).then(function (response) {
-        if (response && response.ok) {
-          var copy = response.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(request, copy); });
-        }
-        return response;
-      }).catch(function () {
-        return caches.match(request).then(function (cached) {
+      caches.match(request).then(function (cached) {
+        var net = fetch(request).then(function (response) {
+          if (response && response.ok) {
+            var copy = response.clone();
+            caches.open(CACHE).then(function (cache) { cache.put(request, copy); });
+          }
+          return response;
+        }).catch(function () {
           return cached || caches.match('./index.html');
         });
+        return cached || net;
       })
     );
     return;

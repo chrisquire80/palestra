@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.20.1"></script>
+  <script src="./assets/enhancements.js?v=3.20.2"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1798,7 +1798,7 @@
       .chart { height: 160px; }
     }
   </style>
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.20.1">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.20.2">
 </head>
 <body>
   <div class="shell">
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.20.1</span></h1>
+          <h1>Palestra <span class="ver">v3.20.2</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -4505,7 +4505,7 @@
 
     function armRestTimers() {
       if (restTimer) clearInterval(restTimer);
-      restTimer = setInterval(restTick, 250);
+      restTimer = setInterval(restTick, 500);
       scheduleRestEnd();
     }
 
@@ -5250,9 +5250,13 @@ function gmLiteFromRecent(recent) {
       gmCelebrateSession(entry, m);
     }
 
+    var _lastTimerSig = "";
     function paintTimer() {
       var bar = document.getElementById("timerBar");
       if (!bar) return;
+      var sig = (restRunning ? 1 : 0) + "|" + (restJustFinished ? 1 : 0) + "|" + restLeft + "|" + restDefault + "|" + restTotal;
+      if (sig === _lastTimerSig) return;
+      _lastTimerSig = sig;
       if (!restRunning && !restJustFinished && restLeft <= 0) {
         bar.hidden = true;
         return;
@@ -11215,7 +11219,11 @@ function gmLiteFromRecent(recent) {
         return;
       }
       if (action === "step") {
-        var stepped = ensureDraft(selected)[Number(button.dataset.ex)].sets[Number(button.dataset.set)];
+        var sExIdx = Number(button.dataset.ex);
+        var sSetIdx = Number(button.dataset.set);
+        var sList = ensureDraft(selected);
+        var sEx = sList[sExIdx];
+        var stepped = sEx && sEx.sets[sSetIdx];
         if (!stepped || stepped.saved || stepped.queued) return;
         var field = button.dataset.field;
         var current = parseNum(stepped[field]);
@@ -11225,7 +11233,21 @@ function gmLiteFromRecent(recent) {
         else next = Math.round(next * 10) / 10;
         stepped[field] = formatEditable(next);
         haptic(8);
-        persistDrafts();
+        if (window._palestraDraftSaveTimer) clearTimeout(window._palestraDraftSaveTimer);
+        window._palestraDraftSaveTimer = setTimeout(persistDrafts, 160);
+        if (!focusModeOpen) {
+          var inpName = (field === "reps" ? "rip-" : "kg-") + sExIdx + "-" + sSetIdx;
+          var inpEl = document.querySelector('input[name="' + inpName + '"]');
+          if (inpEl) {
+            inpEl.value = stepped[field];
+            var stBar = document.querySelector(".editor .bar p");
+            if (stBar) {
+              var stNow = draftStats(sList);
+              stBar.textContent = seriesWord(stNow.sets) + " · " + itNum(stNow.tonnage) + " kg";
+            }
+            return;
+          }
+        }
         render(true);
         return;
       }
