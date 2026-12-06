@@ -845,6 +845,27 @@ object HealthBridge {
         }
     }
 
+    @JvmStatic
+    fun deleteNutrition(ctx: Context, clientRecordId: String?) {
+        val id = (clientRecordId ?: "").trim().take(80)
+        if (id.isEmpty() || !id.matches(Regex("[A-Za-z0-9._:-]{6,80}")) || !available(ctx)) return
+        try {
+            val app = ctx.applicationContext
+            val client = HealthConnectClient.getOrCreate(app)
+            val got = runBlocking { withTimeout(8000) { client.permissionController.getGrantedPermissions() } }
+            grants = got
+            grantsAt = System.currentTimeMillis()
+            if (!got.contains(WRITE_NUTRITION)) return
+            runBlocking {
+                withTimeout(10000) {
+                    client.deleteRecords(NutritionRecord::class, emptyList(), listOf(id))
+                }
+            }
+        } catch (t: Throwable) {
+            /* rimozione nutrizione opzionale */
+        }
+    }
+
     private fun mark(app: Context, ok: Boolean) {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong("lastWrite", System.currentTimeMillis())
