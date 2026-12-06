@@ -16,7 +16,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 13;
+    static final int API_VERSION = 14;
     private final MainActivity activity;
     private final Context app;
 
@@ -114,6 +114,32 @@ final class NativeBridge {
     @JavascriptInterface
     public boolean isWatchOnly() {
         return RestPrefs.isWatchOnly(app);
+    }
+
+    /** Telegram diretto dall'app (senza Google Drive): stato, salvataggio locale, rilevamento Chat ID e invio. */
+    @JavascriptInterface
+    public String telegramDirectStatus() {
+        return TelegramDirect.statusJson(app);
+    }
+
+    @JavascriptInterface
+    public String telegramDirectSave(String token, String chatId, boolean autoPostSave) {
+        return TelegramDirect.saveConfig(app, token, chatId, autoPostSave);
+    }
+
+    @JavascriptInterface
+    public void telegramDirectClear() {
+        TelegramDirect.clearConfig(app);
+    }
+
+    @JavascriptInterface
+    public void telegramDirectDetect(String token) {
+        TelegramDirect.detectChatIdAsync(app, token);
+    }
+
+    @JavascriptInterface
+    public void telegramDirectSend(String text, String kind) {
+        TelegramDirect.sendAsync(app, text, kind);
     }
 
     /**

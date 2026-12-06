@@ -172,6 +172,24 @@ public class NativeLogicTest {
     }
 
     @Test
+    public void telegramDirectValidatesAndExtractsChatId() {
+        assertTrue(TelegramDirect.isValidToken("123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"));
+        assertFalse(TelegramDirect.isValidToken("bad-token"));
+        assertTrue(TelegramDirect.isValidChatId("987654321"));
+        assertTrue(TelegramDirect.isValidChatId("-1001234567890"));
+        assertFalse(TelegramDirect.isValidChatId("abc"));
+
+        String updates = "{\"ok\":true,\"result\":[{\"update_id\":1,\"message\":{\"chat\":{\"id\":111222333}}},{\"update_id\":2,\"message\":{\"chat\":{\"id\":444555666}}}]}";
+        assertEquals("444555666", TelegramDirect.extractChatIdFromUpdates(updates));
+        assertNull(TelegramDirect.extractChatIdFromUpdates("{\"ok\":true,\"result\":[]}"));
+
+        String payload = TelegramDirect.buildPayloadJson("444555666", "Ciao \"mondo\"\nLinea 2");
+        assertTrue(payload.contains("\"chat_id\":\"444555666\""));
+        assertTrue(payload.contains("\"parse_mode\":\"HTML\""));
+        assertTrue(payload.contains("Ciao \\\"mondo\\\"\\nLinea 2"));
+    }
+
+    @Test
     public void exportNameStripsPathsAndKeepsTheExtension() {
         assertEquals("palestra-storico-2026-12-03.csv", ExportNames.safeName("palestra-storico-2026-12-03.csv"));
         assertEquals("palestra-storico.csv", ExportNames.safeName("../palestra/storico.csv"));

@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.22.0"></script>
+  <script src="./assets/enhancements.js?v=3.23.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1798,7 +1798,7 @@
       .chart { height: 160px; }
     }
   </style>
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.22.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.23.0">
 </head>
 <body>
   <div class="shell">
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.22.0</span></h1>
+          <h1>Palestra <span class="ver">v3.23.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -1955,6 +1955,9 @@
     var telegramSyncNote = "";
     var telegramSyncNoteKind = "";
     var telegramSyncTimer = 0;
+    var tgDirectBusy = false;
+    var tgDirectNote = "";
+    var tgDirectNoteKind = "";
     var REMINDER_FIRED_KEY = "palestra-reminders-fired";
     var THEME_KEY = "palestra-theme";
     var data = null;
@@ -5618,6 +5621,10 @@ function gmLiteFromRecent(recent) {
             health: !!nativeV3()
           })
         : "";
+      var tgDirectBtn = (tgDirectStatusObj().configured)
+        ? '<div class="confirm-actions"><button class="secondary" type="button" data-action="tg-direct-send-session"' + (tgDirectBusy ? " disabled" : "") + '>' + (tgDirectBusy ? "Invio su Telegram…" : "Invia riepilogo su Telegram") + "</button></div>" +
+          (tgDirectNote ? '<p class="muted" style="text-align:center">' + esc(tgDirectNote) + "</p>" : "")
+        : "";
       return '<section class="confirm"><p class="eyebrow">' + eyebrow + '</p><h2>' + esc(summary.code) + " · " + esc(itDate(summary.date)) + "</h2>" +
         celebrate +
         gmConfirmHtml +
@@ -5629,6 +5636,7 @@ function gmLiteFromRecent(recent) {
         (summary.replayed ? '<p class="muted">Questo salvataggio era già nel diario: non ho aggiunto righe doppie.</p>' : "") +
         (errorText ? '<p class="muted">' + esc(errorText) + "</p>" : '<p class="muted">' + defaultMsg + "</p>") +
         '<div class="confirm-actions">' + mainBtn + '</div>' +
+        tgDirectBtn +
         '<div class="confirm-actions"><button class="secondary" type="button" data-action="records">Vedi i record</button></div>' +
         '<div class="confirm-actions"><button class="secondary" type="button" data-action="history">Vedi lo storico</button></div></section>';
     }
@@ -9930,6 +9938,128 @@ function gmLiteFromRecent(recent) {
       });
     }
 
+    function nativeTgDirect() {
+      var n = nativeV3();
+      return (n && typeof n.telegramDirectStatus === "function") ? n : null;
+    }
+
+    function tgDirectStatusObj() {
+      var n = nativeTgDirect();
+      if (!n) return { available: false, configured: false, hasToken: false, autoPostSave: true, chatId: "" };
+      try {
+        var o = JSON.parse(n.telegramDirectStatus() || "{}");
+        o.available = true;
+        return o;
+      } catch (err) {
+        return { available: true, configured: false, hasToken: false, autoPostSave: true, chatId: "" };
+      }
+    }
+
+    function tgEscHtml(s) {
+      return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function buildTelegramSessionMsg(code, date, statsObj, prsList, durMin) {
+      var lines = [];
+      lines.push("🏋️ <b>Palestra · Scheda " + tgEscHtml(code || "") + "</b> (" + tgEscHtml(itDate(date)) + ")");
+      var sets = (statsObj && Number(statsObj.sets)) || 0;
+      var ton = (statsObj && Number(statsObj.tonnage != null ? statsObj.tonnage : statsObj.volume)) || 0;
+      var meta = [];
+      if (durMin > 0) meta.push("⏱ " + durMin + " min");
+      if (sets > 0) meta.push("📊 " + sets + " serie");
+      if (ton > 0) meta.push("⚡ " + itNum(Math.round(ton)) + " kg");
+      if (meta.length) lines.push(meta.join(" · "));
+      if (durMin > 0) {
+        var bw = latestBodyWeightKg() || 75;
+        var met = 5.0 + Math.min(1.0, Math.max(0, (sets / durMin - 0.25) * 2.0));
+        var kcal = Math.max(15, Math.min(1800, Math.round(met * bw * (durMin / 60))));
+        lines.push("🔥 Calorie stimate: ~" + kcal + " kcal");
+      }
+      var hr = healthCache && healthCache.openHr;
+      if (hr && hr.avg) {
+        lines.push("❤️ Cuore: media " + hr.avg + " bpm" + (hr.max ? " · max " + hr.max + " bpm" : ""));
+      }
+      if (prsList && prsList.length) {
+        var prNames = prsList.slice(0, 6).map(function (p) { return tgEscHtml(p.name || p); }).filter(Boolean);
+        if (prNames.length) lines.push("🏆 <b>Nuovi record</b>: " + prNames.join(", "));
+      }
+      if (healthCache && healthCache.sleep && healthCache.sleep.last && healthCache.sleep.last.minutes) {
+        lines.push("😴 Sonno stanotte: " + tgEscHtml(sleepDurationIt(healthCache.sleep.last.minutes)));
+      }
+      return lines.join("\n");
+    }
+
+    function buildTelegramReportMsg(monthIso) {
+      var label = monthLabelIt(monthIso);
+      var sessions = sessionsInMonth(monthIso);
+      var mPrs = prsInMonth(monthIso);
+      var adh = mealAdherence(monthIso);
+      var totSets = 0, totTon = 0;
+      sessions.forEach(function (s) { totSets += Number(s.sets) || 0; totTon += Number(s.tonnage) || 0; });
+      var lines = ["📈 <b>Riepilogo Palestra · " + tgEscHtml(label) + "</b>"];
+      lines.push("🏋️ Sessioni: <b>" + sessions.length + "</b> · Serie: " + totSets + " · Tonnellaggio: " + itNum(Math.round(totTon)) + " kg");
+      if (mPrs.length) {
+        lines.push("🏆 Nuovi record: " + mPrs.slice(0, 5).map(function (p) { return tgEscHtml(p.name) + " (" + itNum(p.value) + " kg)"; }).join(", "));
+      }
+      if (adh && adh.planned) {
+        lines.push("🥗 Pasti seguiti: " + adh.done + "/" + adh.planned + " (" + Math.round((adh.done / adh.planned) * 100) + "%)");
+      }
+      return lines.join("\n");
+    }
+
+    window.palestraTelegramDirectResult = function (raw) {
+      tgDirectBusy = false;
+      var res = null;
+      try { res = typeof raw === "string" ? JSON.parse(raw) : raw; } catch (err) { res = null; }
+      if (res && res.ok) {
+        if (res.action === "detect") {
+          tgDirectNote = "Chat ID rilevato e salvato: " + (res.chatId || "");
+          tgDirectNoteKind = "ok";
+        } else if (res.action === "auto") {
+          tgDirectNote = "Riepilogo inviato su Telegram.";
+          tgDirectNoteKind = "ok";
+        } else {
+          tgDirectNote = "Messaggio inviato su Telegram!";
+          tgDirectNoteKind = "ok";
+        }
+      } else {
+        tgDirectNote = (res && res.error) || "Operazione Telegram non riuscita.";
+        tgDirectNoteKind = "err";
+      }
+      if (view === "settings" || view === "confirm" || view === "report") render(true);
+    };
+
+    function paintTelegramDirectBlock() {
+      var ds = tgDirectStatusObj();
+      if (!ds.available) return "";
+      var badge = ds.configured
+        ? '<p class="calendar-status ok">Invio diretto attivo (Chat ID ' + esc(ds.chatId) + '). Nessun passaggio da Google Drive.</p>'
+        : '<p class="calendar-status">Invio diretto non configurato. Inserisci il token di @BotFather (resta solo sul telefono).</p>';
+      var live = tgDirectBusy
+        ? '<p class="calendar-progress" role="status"><span class="calendar-spinner" aria-hidden="true"></span><span>Contatto Telegram…</span></p>'
+        : (tgDirectNote ? '<p class="calendar-banner ' + (tgDirectNoteKind === "ok" ? "is-ok" : "is-err") + '">' + esc(tgDirectNote) + "</p>" : "");
+      return '<div style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)">' +
+        '<h4>Invio diretto dall’app (senza Drive)</h4>' +
+        badge + live +
+        '<div class="form-grid" style="margin-top:8px">' +
+          '<label>Bot Token (@BotFather)<input type="password" id="tgDirectToken" autocomplete="off" placeholder="' + (ds.hasToken ? "Token già salvato (lascia vuoto per mantenerlo)" : "123456789:AAH...") + '"></label>' +
+          '<label>Chat ID<input type="text" id="tgDirectChat" inputmode="numeric" value="' + esc(ds.chatId || "") + '" placeholder="Es. 123456789 (o usa Rileva)"></label>' +
+        '</div>' +
+        '<div class="remind-notify" style="margin-top:8px;flex-wrap:wrap">' +
+          '<button class="primary" type="button" data-action="tg-direct-save"' + (tgDirectBusy ? " disabled" : "") + '>Salva</button>' +
+          '<button class="secondary" type="button" data-action="tg-direct-detect"' + (tgDirectBusy ? " disabled" : "") + '>Rileva Chat ID</button>' +
+          (ds.configured ? '<button class="secondary" type="button" data-action="tg-direct-test"' + (tgDirectBusy ? " disabled" : "") + '>Prova invio</button>' : "") +
+          (ds.hasToken || ds.chatId ? '<button class="ghost" type="button" data-action="tg-direct-clear">Rimuovi</button>' : "") +
+        '</div>' +
+        (ds.configured
+          ? '<div class="tg-row" style="margin-top:10px"><div class="remind-head"><h4>Invia riepilogo a fine allenamento</h4>' +
+            '<button class="seg-btn' + (ds.autoPostSave ? " is-on" : "") + '" type="button" data-action="tg-direct-auto-toggle" aria-pressed="' + (ds.autoPostSave ? "true" : "false") + '">' +
+            (ds.autoPostSave ? "Attivo" : "Spento") + '</button></div>' +
+            '<p class="muted">Invia subito serie, tonnellaggio, kcal stimate, cuore Amazfit e PR direttamente a Telegram, senza usare Drive.</p></div>'
+          : "") +
+        '</div>';
+    }
+
     function paintTelegramCard(cfg) {
       var st = telegramStatus || {};
       var linked = !!st.linked;
@@ -9963,6 +10093,8 @@ function gmLiteFromRecent(recent) {
         : "";
       var btnLabel = telegramSyncBusy ? "Verifico…" : (linked ? "Aggiorna stato" : "Verifica collegamento");
       return '<article class="card calendar-card"><h3>Telegram</h3>' +
+        paintTelegramDirectBlock() +
+        '<h4>Bot via Foglio Google (comandi chat)</h4>' +
         '<p class="calendar-status' + statusCls + '">' + esc(statusText) + "</p>" +
         botLink +
         live +
@@ -10313,10 +10445,15 @@ function gmLiteFromRecent(recent) {
       else if (!adh.planned) adhBody = '<p class="muted">Nessun giorno da confrontare in questo mese.</p>';
       else adhBody = "<p><strong>" + esc(adh.done) + " / " + esc(adh.planned) + " pasti</strong> segnati come fatti (" + Math.round((adh.done / adh.planned) * 100) + "%).</p>" +
         (adh.done === 0 ? '<p class="muted">Se non hai usato «Segna fatto» in questo mese, l’aderenza risulta vuota.</p>' : "");
+      var tgRepBtn = tgDirectStatusObj().configured
+        ? '<button class="secondary" type="button" data-action="tg-direct-send-report"' + (tgDirectBusy ? " disabled" : "") + '>' + (tgDirectBusy ? "Invio su Telegram…" : "Invia report su Telegram") + "</button>" +
+          (tgDirectNote ? '<p class="muted">' + esc(tgDirectNote) + "</p>" : "")
+        : "";
       return '<section class="history"><div class="history-top no-print"><h2>Riepilogo</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         '<div class="no-print form-grid" style="margin-bottom:16px"><label>Mese<input type="month" id="reportMonth" value="' + esc(reportMonth) + '"></label>' +
         '<p class="limit-note">' + esc(printHelpText()) + " Il CSV e il PDF qui sotto sono tutto lo storico presente in app, non solo questo mese.</p>" +
         '<button class="primary" type="button" data-action="print-report">Stampa / Salva come PDF</button>' +
+        tgRepBtn +
         exportActionsHtml() +
         "</div>" +
         "<h2>Riepilogo " + esc(label) + "</h2>" +
@@ -11369,6 +11506,81 @@ function gmLiteFromRecent(recent) {
         storeGmCfg(); haptic(8); render(true); return;
       }
       if (action === "gm-goal-auto") { gmCfg.goal = 0; storeGmCfg(); render(true); return; }
+      if (action === "tg-direct-save") {
+        var nTg = nativeTgDirect();
+        if (!nTg) return;
+        var tokVal = ((document.getElementById("tgDirectToken") || {}).value || "").trim();
+        var chatVal = ((document.getElementById("tgDirectChat") || {}).value || "").trim();
+        var curDs = tgDirectStatusObj();
+        try {
+          var savedRes = JSON.parse(nTg.telegramDirectSave(tokVal, chatVal, curDs.autoPostSave !== false) || "{}");
+          if (savedRes.ok) {
+            tgDirectNote = "Credenziali salvate in locale sul telefono.";
+            tgDirectNoteKind = "ok";
+          } else {
+            tgDirectNote = savedRes.error || "Errore salvataggio.";
+            tgDirectNoteKind = "err";
+          }
+        } catch (err) { tgDirectNote = "Errore salvataggio."; tgDirectNoteKind = "err"; }
+        render(true);
+        return;
+      }
+      if (action === "tg-direct-detect") {
+        var nTgD = nativeTgDirect();
+        if (!nTgD || tgDirectBusy) return;
+        var tokD = ((document.getElementById("tgDirectToken") || {}).value || "").trim();
+        tgDirectBusy = true;
+        tgDirectNote = "";
+        render(true);
+        try { nTgD.telegramDirectDetect(tokD); } catch (err) { tgDirectBusy = false; }
+        return;
+      }
+      if (action === "tg-direct-test") {
+        var nTgT = nativeTgDirect();
+        if (!nTgT || tgDirectBusy) return;
+        tgDirectBusy = true;
+        tgDirectNote = "";
+        render(true);
+        try { nTgT.telegramDirectSend("💪 <b>Palestra</b> · Invio diretto attivo (zero Google Drive)!", "test"); } catch (err) { tgDirectBusy = false; }
+        return;
+      }
+      if (action === "tg-direct-clear") {
+        var nTgC = nativeTgDirect();
+        if (!nTgC) return;
+        try { nTgC.telegramDirectClear(); } catch (err) {}
+        tgDirectNote = "Credenziali rimosse dal telefono.";
+        tgDirectNoteKind = "ok";
+        render(true);
+        return;
+      }
+      if (action === "tg-direct-auto-toggle") {
+        var nTgA = nativeTgDirect();
+        if (!nTgA) return;
+        var curA = tgDirectStatusObj();
+        try { nTgA.telegramDirectSave("", curA.chatId || "", !curA.autoPostSave); } catch (err) {}
+        haptic(8);
+        render(true);
+        return;
+      }
+      if (action === "tg-direct-send-session") {
+        var nTgS = nativeTgDirect();
+        if (!nTgS || tgDirectBusy || !summary) return;
+        tgDirectBusy = true;
+        tgDirectNote = "";
+        render(true);
+        var dMin = lastHealthWindow && lastHealthWindow.start ? Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000)) : 45;
+        try { nTgS.telegramDirectSend(buildTelegramSessionMsg(summary.code, summary.date, summary, prs, dMin), "session"); } catch (err) { tgDirectBusy = false; }
+        return;
+      }
+      if (action === "tg-direct-send-report") {
+        var nTgR = nativeTgDirect();
+        if (!nTgR || tgDirectBusy) return;
+        tgDirectBusy = true;
+        tgDirectNote = "";
+        render(true);
+        try { nTgR.telegramDirectSend(buildTelegramReportMsg(reportMonth || monthValueRome()), "report"); } catch (err) { tgDirectBusy = false; }
+        return;
+      }
       if (action === "rest-watch-only-toggle") {
         restSound.watchOnly = !restSound.watchOnly;
         storeRestSound();
@@ -11576,6 +11788,13 @@ function gmLiteFromRecent(recent) {
         lastHealthWindow = { start: sessionStartedAt || (Date.now() - 45 * 60 * 1000), end: Date.now(), date: dateValue, code: savedCode };
         queueCalendarSession(calendarEventFromSession(savedCode, dateValue, list, sentStats, lastHealthWindow.start, lastHealthWindow.end, false));
         nativeWriteExercise(savedCode, dateValue, sentStats);
+        var tgDs = tgDirectStatusObj();
+        if (tgDs.configured && tgDs.autoPostSave) {
+          var durAuto = Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000));
+          try {
+            nativeTgDirect().telegramDirectSend(buildTelegramSessionMsg(savedCode, dateValue, sentStats, prs, durAuto), "auto");
+          } catch (err) {}
+        }
         var hrStart = lastHealthWindow.start;
         clearSessionStart();
         nativeHealthKick(hrStart);
