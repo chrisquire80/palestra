@@ -3,14 +3,20 @@ package app.palestra.coach
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.units.Energy
+import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -41,6 +47,9 @@ object HealthBridge {
     val READ_WEIGHT: String = HealthPermission.getReadPermission(WeightRecord::class)
 
     @JvmField
+    val WRITE_WEIGHT: String = HealthPermission.getWritePermission(WeightRecord::class)
+
+    @JvmField
     val READ_HEART: String = HealthPermission.getReadPermission(HeartRateRecord::class)
 
     @JvmField
@@ -48,6 +57,18 @@ object HealthBridge {
 
     @JvmField
     val WRITE_EXERCISE: String = HealthPermission.getWritePermission(ExerciseSessionRecord::class)
+
+    @JvmField
+    val READ_CALORIES: String = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
+
+    @JvmField
+    val WRITE_CALORIES: String = HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class)
+
+    @JvmField
+    val READ_DISTANCE: String = HealthPermission.getReadPermission(DistanceRecord::class)
+
+    @JvmField
+    val WRITE_NUTRITION: String = HealthPermission.getWritePermission(NutritionRecord::class)
 
     @JvmField
     val READ_SLEEP: String = HealthPermission.getReadPermission(SleepSessionRecord::class)
@@ -66,7 +87,9 @@ object HealthBridge {
 
     @JvmStatic
     fun permissions(): Set<String> = setOf(
-        READ_STEPS, READ_WEIGHT, READ_HEART, READ_EXERCISE, WRITE_EXERCISE, READ_SLEEP, READ_RESTING, READ_HRV
+        READ_STEPS, READ_WEIGHT, WRITE_WEIGHT, READ_HEART,
+        READ_EXERCISE, WRITE_EXERCISE, READ_CALORIES, WRITE_CALORIES,
+        READ_DISTANCE, WRITE_NUTRITION, READ_SLEEP, READ_RESTING, READ_HRV
     )
 
     @JvmStatic
@@ -111,9 +134,14 @@ object HealthBridge {
         val g = grants
         o.put("steps", g?.contains(READ_STEPS) == true)
         o.put("weight", g?.contains(READ_WEIGHT) == true)
+        o.put("writeWeight", g?.contains(WRITE_WEIGHT) == true)
         o.put("heart", g?.contains(READ_HEART) == true)
         o.put("workouts", g?.contains(READ_EXERCISE) == true)
         o.put("exercise", g?.contains(WRITE_EXERCISE) == true)
+        o.put("calories", g?.contains(READ_CALORIES) == true)
+        o.put("writeCalories", g?.contains(WRITE_CALORIES) == true)
+        o.put("distance", g?.contains(READ_DISTANCE) == true)
+        o.put("writeNutrition", g?.contains(WRITE_NUTRITION) == true)
         o.put("sleep", g?.contains(READ_SLEEP) == true)
         o.put("resting", g?.contains(READ_RESTING) == true)
         o.put("hrv", g?.contains(READ_HRV) == true)
@@ -172,6 +200,28 @@ object HealthBridge {
                     val steps = agg[StepsRecord.COUNT_TOTAL]
                     if (steps != null) out.put("steps", steps.toLong())
                 } catch (t: Throwable) { /* i passi di oggi restano assenti */ }
+            }
+            if (got.contains(READ_CALORIES)) {
+                try {
+                    val agg = runBlocking {
+                        withTimeout(8000) {
+                            client.aggregate(AggregateRequest(setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL), TimeRangeFilter.between(start, end)))
+                        }
+                    }
+                    val cal = agg[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories
+                    if (cal != null && cal > 0.0) out.put("caloriesBurned", Math.round(cal))
+                } catch (t: Throwable) { /* le calorie di oggi restano assenti */ }
+            }
+            if (got.contains(READ_DISTANCE)) {
+                try {
+                    val agg = runBlocking {
+                        withTimeout(8000) {
+                            client.aggregate(AggregateRequest(setOf(DistanceRecord.DISTANCE_TOTAL), TimeRangeFilter.between(start, end)))
+                        }
+                    }
+                    val dist = agg[DistanceRecord.DISTANCE_TOTAL]?.inKilometers
+                    if (dist != null && dist > 0.0) out.put("distanceKm", Math.round(dist * 100.0) / 100.0)
+                } catch (t: Throwable) { /* la distanza di oggi resta assente */ }
             }
             if (got.contains(READ_WEIGHT)) {
                 try {
@@ -667,6 +717,9 @@ object HealthBridge {
             grants = got
             grantsAt = System.currentTimeMillis()
             if (!got.contains(WRITE_EXERCISE)) return
+            val sets = o.optInt("sets", 0)
+            val tonnage = o.optDouble("tonnage", 0.0)
+            val bodyWeightKg = o.optDouble("bodyWeightKg", 0.0)
             val offset: ZoneOffset = zone.rules.getOffset(Instant.ofEpochMilli(end))
             val record = ExerciseSessionRecord(
                 startTime = Instant.ofEpochMilli(start),
@@ -681,8 +734,28 @@ object HealthBridge {
                 title = title,
                 notes = notes.ifEmpty { null }
             )
+            val records = mutableListOf<Record>(record)
+            if (got.contains(WRITE_CALORIES)) {
+                val durationMin = (end - start) / 60_000.0
+                val kcal = HealthMath.estimateWorkoutKcal(durationMin, bodyWeightKg, sets, tonnage)
+                if (kcal > 0) {
+                    records.add(
+                        TotalCaloriesBurnedRecord(
+                            startTime = Instant.ofEpochMilli(start),
+                            startZoneOffset = offset,
+                            endTime = Instant.ofEpochMilli(end),
+                            endZoneOffset = offset,
+                            energy = Energy.kilocalories(kcal.toDouble()),
+                            metadata = Metadata.manualEntry(
+                                clientRecordId = "$id:kcal",
+                                clientRecordVersion = end / 1000
+                            )
+                        )
+                    )
+                }
+            }
             try {
-                runBlocking { withTimeout(12000) { client.insertRecords(listOf(record)) } }
+                runBlocking { withTimeout(12000) { client.insertRecords(records) } }
                 mark(app, true)
             } catch (t: Throwable) {
                 val name = (t::class.java.simpleName + " " + (t.message ?: "")).lowercase()
@@ -694,6 +767,81 @@ object HealthBridge {
             }
         } catch (t: Throwable) {
             mark(ctx.applicationContext, false)
+        }
+    }
+
+    @JvmStatic
+    fun writeWeight(ctx: Context, kg: Double, timeMs: Long) {
+        if (kg < 25.0 || kg > 250.0 || kg.isNaN() || !available(ctx)) return
+        try {
+            val app = ctx.applicationContext
+            val client = HealthConnectClient.getOrCreate(app)
+            val got = runBlocking { withTimeout(8000) { client.permissionController.getGrantedPermissions() } }
+            grants = got
+            grantsAt = System.currentTimeMillis()
+            if (!got.contains(WRITE_WEIGHT)) return
+            val at = if (timeMs > 0L) timeMs else System.currentTimeMillis()
+            val instant = Instant.ofEpochMilli(at)
+            val offset: ZoneOffset = zone.rules.getOffset(instant)
+            val dayStr = instant.atZone(zone).toLocalDate().toString()
+            val rec = WeightRecord(
+                time = instant,
+                zoneOffset = offset,
+                weight = Mass.kilograms(kg),
+                metadata = Metadata.manualEntry(
+                    clientRecordId = "palestra-weight-$dayStr",
+                    clientRecordVersion = at / 1000
+                )
+            )
+            runBlocking { withTimeout(10000) { client.insertRecords(listOf(rec)) } }
+        } catch (t: Throwable) {
+            /* scrittura peso opzionale */
+        }
+    }
+
+    @JvmStatic
+    fun writeNutrition(ctx: Context, json: String?) {
+        if (json.isNullOrEmpty() || !available(ctx)) return
+        try {
+            val o = JSONObject(json)
+            val id = o.optString("id", "").take(80)
+            if (id.isEmpty() || !id.matches(Regex("[A-Za-z0-9._:-]{6,80}"))) return
+            val kcal = o.optDouble("kcal", 0.0)
+            val prot = o.optDouble("prot", 0.0)
+            val carb = o.optDouble("carb", 0.0)
+            val fat = o.optDouble("fat", 0.0)
+            if (kcal <= 0.0 && prot <= 0.0 && carb <= 0.0 && fat <= 0.0) return
+            val app = ctx.applicationContext
+            val client = HealthConnectClient.getOrCreate(app)
+            val got = runBlocking { withTimeout(8000) { client.permissionController.getGrantedPermissions() } }
+            grants = got
+            grantsAt = System.currentTimeMillis()
+            if (!got.contains(WRITE_NUTRITION)) return
+            val now = System.currentTimeMillis()
+            var end = o.optLong("end", 0L)
+            if (end <= 0L) end = now
+            var start = o.optLong("start", 0L)
+            if (start <= 0L || start >= end) start = end - 15 * 60_000L
+            val offset: ZoneOffset = zone.rules.getOffset(Instant.ofEpochMilli(end))
+            val mealName = o.optString("name", "").take(60).ifEmpty { null }
+            val rec = NutritionRecord(
+                startTime = Instant.ofEpochMilli(start),
+                startZoneOffset = offset,
+                endTime = Instant.ofEpochMilli(end),
+                endZoneOffset = offset,
+                energy = if (kcal > 0.0) Energy.kilocalories(kcal) else null,
+                protein = if (prot > 0.0) Mass.grams(prot) else null,
+                totalCarbohydrate = if (carb > 0.0) Mass.grams(carb) else null,
+                totalFat = if (fat > 0.0) Mass.grams(fat) else null,
+                name = mealName,
+                metadata = Metadata.manualEntry(
+                    clientRecordId = id,
+                    clientRecordVersion = end / 1000
+                )
+            )
+            runBlocking { withTimeout(10000) { client.insertRecords(listOf(rec)) } }
+        } catch (t: Throwable) {
+            /* scrittura nutrizione opzionale */
         }
     }
 

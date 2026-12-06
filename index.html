@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.20.2"></script>
+  <script src="./assets/enhancements.js?v=3.21.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1798,7 +1798,7 @@
       .chart { height: 160px; }
     }
   </style>
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.20.2">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.21.0">
 </head>
 <body>
   <div class="shell">
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.20.2</span></h1>
+          <h1>Palestra <span class="ver">v3.21.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -4227,6 +4227,19 @@
       if (changed && (view === "editor" || view === "settings")) render(true);
     }
 
+    function latestBodyWeightKg() {
+      var list = (data && data.weights) || [];
+      for (var i = 0; i < list.length; i++) {
+        var v = parseNum(list[i] && list[i].kg);
+        if (v && v >= 25 && v <= 250) return v;
+      }
+      if (healthCache && healthCache.weightKg != null) {
+        var hv = Number(healthCache.weightKg);
+        if (hv >= 25 && hv <= 250) return hv;
+      }
+      return 0;
+    }
+
     function nativeWriteExercise(code, date, stats) {
       var n = nativeV3();
       if (!n || typeof n.writeExercise !== "function" || !code || !date) return;
@@ -4242,7 +4255,55 @@
           start: start,
           end: end,
           title: "Palestra · scheda " + code,
-          notes: notes
+          notes: notes,
+          sets: (stats && Number(stats.sets)) || 0,
+          tonnage: (stats && Number(stats.volume)) || 0,
+          bodyWeightKg: latestBodyWeightKg()
+        }));
+      } catch (err) {}
+    }
+
+    function nativeWriteWeight(kgVal, dateIso) {
+      var n = nativeV3();
+      if (!n || typeof n.writeWeight !== "function") return;
+      var kg = Number(kgVal);
+      if (!kg || kg < 25 || kg > 250) return;
+      var ts = Date.now();
+      if (dateIso && data && data.today && dateIso !== data.today) {
+        var parsed = Date.parse(dateIso + "T12:00:00");
+        if (!isNaN(parsed)) ts = parsed;
+      }
+      try { n.writeWeight(kg, ts); } catch (err) {}
+    }
+
+    function nativeWriteNutrition(mealName, dateIso) {
+      var n = nativeV3();
+      if (!n || typeof n.writeNutrition !== "function" || !mealName || !dateIso) return;
+      var day = selectedPlanDay();
+      var meals = (day && day.meals) || [];
+      var found = null;
+      for (var i = 0; i < meals.length; i++) {
+        if (meals[i] && meals[i].name === mealName) { found = meals[i]; break; }
+      }
+      if (!found || !found.macros) return;
+      var m = found.macros;
+      var kcal = Number(m.kcal) || 0;
+      var prot = Number(m.prot) || 0;
+      var carb = Number(m.carb) || 0;
+      var fat = Number(m.fat) || 0;
+      if (kcal <= 0 && prot <= 0 && carb <= 0 && fat <= 0) return;
+      var slug = String(mealName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "pasto";
+      var end = Date.now();
+      try {
+        n.writeNutrition(JSON.stringify({
+          id: "palestra-meal-" + dateIso + "-" + slug,
+          name: mealName,
+          start: end - 15 * 60 * 1000,
+          end: end,
+          kcal: kcal,
+          prot: prot,
+          carb: carb,
+          fat: fat
         }));
       } catch (err) {}
     }
@@ -4252,7 +4313,7 @@
       if (!n || healthReading || typeof n.healthRead !== "function" || typeof n.healthStatus !== "function") return;
       var st = null;
       try { st = JSON.parse(n.healthStatus() || "{}"); } catch (err) { return; }
-      if (!st || !st.available || !(st.steps || st.weight || st.heart || st.workouts || st.sleep || st.resting || st.hrv)) return;
+      if (!st || !st.available || !(st.steps || st.weight || st.heart || st.workouts || st.sleep || st.resting || st.hrv || st.calories || st.distance)) return;
       var start = Number(openStart) || 0;
       if (!start && lastHealthWindow && lastHealthWindow.start && Date.now() - lastHealthWindow.end < 6 * 3600 * 1000) {
         start = lastHealthWindow.start;
@@ -10041,11 +10102,13 @@ function gmLiteFromRecent(recent) {
       if (!st || !st.available) {
         return '<article class="card"><h3>Health Connect</h3><p class="muted">Non disponibile su questo telefono. Senza Health Connect, Palestra non può leggere ciò che l’app Zepp scrive dall’Amazfit. Il resto dell’app continua come prima.</p></article>';
       }
-      var granted = !!(st.steps || st.weight || st.heart || st.workouts || st.exercise || st.sleep || st.resting || st.hrv);
+      var granted = !!(st.steps || st.weight || st.writeWeight || st.heart || st.workouts || st.exercise || st.calories || st.writeCalories || st.distance || st.writeNutrition || st.sleep || st.resting || st.hrv);
       var lines = "";
       if (healthReading) lines += '<p class="muted">Leggo i dati…</p>';
       else if (healthCache && !healthCache.error) {
         if (healthCache.steps != null) lines += '<p class="remind-sum">Passi oggi · <b>' + esc(itNum(healthCache.steps)) + "</b></p>";
+        if (healthCache.caloriesBurned != null) lines += '<p class="remind-sum">Calorie bruciate oggi · <b>' + esc(itNum(healthCache.caloriesBurned)) + " kcal</b></p>";
+        if (healthCache.distanceKm != null) lines += '<p class="remind-sum">Distanza oggi · <b>' + esc(itNum(healthCache.distanceKm)) + " km</b></p>";
         if (healthCache.weightKg != null) lines += '<p class="remind-sum">Peso · <b>' + esc(itNum(healthCache.weightKg)) + " kg</b></p>";
         if (healthCache.hr != null) lines += '<p class="remind-sum">Frequenza cardiaca · <b>' + esc(itNum(healthCache.hr)) + " bpm</b></p>";
         if (healthCache.weightKg != null) {
@@ -10073,10 +10136,17 @@ function gmLiteFromRecent(recent) {
       if (granted && st.heart && !st.workouts) {
         lines += '<p class="muted">Per vedere gli allenamenti del watch serve anche il permesso di lettura. Tocca «Aggiorna i permessi».</p>';
       }
+      var hasV12 = false;
+      try { hasV12 = Number(n.version()) >= 12; } catch (err) {}
+      if (granted && hasV12 && (!st.writeWeight || !st.writeCalories || !st.writeNutrition || !st.calories || !st.distance)) {
+        lines += '<p class="muted">Nuovi permessi Google Fit disponibili (calorie, distanza, peso e pasti). Tocca «Aggiorna i permessi» per abilitare lo scambio completo.</p>';
+      }
       var last = st.lastOk ? '<p class="muted">Ultima sessione scritta in Health Connect.</p>' : "";
       var notice = st.notice ? '<p class="alert">' + esc(st.notice) + "</p>" : "";
-      return '<article class="card"><h3>Health Connect</h3>' +
-        '<p class="muted">Palestra non parla con l’Amazfit. Legge solo ciò che l’app Zepp ha già scritto in Health Connect. Zepp scrive e non legge: il collegamento è a senso unico. Quando completi una sessione, Palestra la scrive come allenamento di forza.</p>' +
+      return '<article class="card"><h3>Health Connect &amp; Google Fit</h3>' +
+        '<p class="muted">Scambio bidirezionale via Health Connect: Palestra invia automaticamente allenamenti di forza con calorie stimate, peso corporeo e pasti/macro, e legge passi, calorie bruciate, distanza, frequenza cardiaca, sonno e allenamenti da Google Fit e Zepp.</p>' +
+        "<h4>Google Fit</h4>" +
+        '<p class="muted">Apri Google Fit → Profilo → Impostazioni → attiva <b>Sincronizza Fit con Health Connect</b>. Tutti i dati scritti da Palestra compariranno automaticamente nel diario Google Fit.</p>' +
         "<h4>Amazfit con l’app Zepp</h4>" +
         '<ol class="hc-steps">' +
           "<li>Aggiorna Zepp dal Play Store.</li>" +
@@ -11533,6 +11603,7 @@ function gmLiteFromRecent(recent) {
       var requestId = mealCheckId(date, meal);
       var payload = { requestId: requestId, date: date, meal: meal, done: !!done };
       setLocalMealCheck(date, meal, !!done, requestId);
+      if (done) nativeWriteNutrition(meal, date);
       render(true);
       try {
         if (!navigator.onLine) throw new Error("offline");
@@ -11583,6 +11654,7 @@ function gmLiteFromRecent(recent) {
         cacheState(data);
         invalidateViews();
         weightNote = "";
+        nativeWriteWeight(parseNum(kg), date);
         errorText = res.replayed ? "Questa voce era già stata salvata." : "Peso salvato.";
         render();
       } catch (err) {
