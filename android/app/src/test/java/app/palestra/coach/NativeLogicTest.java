@@ -149,6 +149,18 @@ public class NativeLogicTest {
     }
 
     @Test
+    public void workoutKcalEstimateIsPlausibleAndScalesWithIntensity() {
+        assertEquals(0, HealthMath.estimateWorkoutKcal(0, 80, 12, 5000));
+        assertEquals(0, HealthMath.estimateWorkoutKcal(-10, 80, 12, 5000));
+        int light = HealthMath.estimateWorkoutKcal(60, 80, 10, 2000);
+        int hard = HealthMath.estimateWorkoutKcal(60, 80, 30, 14000);
+        assertTrue("Light 60m@80kg should be around 400 kcal, got " + light, light >= 380 && light <= 450);
+        assertTrue("Hard 60m@80kg should exceed light, got " + hard, hard > light && hard <= 560);
+        int defaultWeight = HealthMath.estimateWorkoutKcal(45, 0, 15, 0);
+        assertTrue("Default 75kg fallback should be plausible, got " + defaultWeight, defaultWeight >= 250 && defaultWeight <= 400);
+    }
+
+    @Test
     public void exportNameStripsPathsAndKeepsTheExtension() {
         assertEquals("palestra-storico-2026-12-03.csv", ExportNames.safeName("palestra-storico-2026-12-03.csv"));
         assertEquals("palestra-storico.csv", ExportNames.safeName("../palestra/storico.csv"));

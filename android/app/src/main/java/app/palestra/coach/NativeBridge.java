@@ -16,7 +16,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 11;
+    static final int API_VERSION = 12;
     private final MainActivity activity;
     private final Context app;
 
@@ -156,6 +156,21 @@ final class NativeBridge {
         new Thread(new Runnable() {
             @Override public void run() { HealthBridge.writeExercise(app, json); }
         }, "hc-write").start();
+    }
+
+    @JavascriptInterface
+    public void writeWeight(double kg, double timeMs) {
+        final long at = timeMs > 0 ? (long) timeMs : 0L;
+        new Thread(new Runnable() {
+            @Override public void run() { HealthBridge.writeWeight(app, kg, at); }
+        }, "hc-write-weight").start();
+    }
+
+    @JavascriptInterface
+    public void writeNutrition(String json) {
+        new Thread(new Runnable() {
+            @Override public void run() { HealthBridge.writeNutrition(app, json); }
+        }, "hc-write-nutrition").start();
     }
 
     @JavascriptInterface
