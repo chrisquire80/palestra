@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.23.0"></script>
+  <script src="./assets/enhancements.js?v=3.24.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1798,7 +1798,7 @@
       .chart { height: 160px; }
     }
   </style>
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.23.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.24.0">
 </head>
 <body>
   <div class="shell">
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.23.0</span></h1>
+          <h1>Palestra <span class="ver">v3.24.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -1858,6 +1858,7 @@
         <div class="time" id="timerValue">1:30</div>
       </div>
       <div class="timer-actions">
+        <button class="ghost" type="button" id="timerWatchBtn" data-action="rest-watch-only-toggle" aria-label="Solo Watch / Silenzioso in palestra" title="Solo Watch / Silenzioso in palestra">⌚</button>
         <button class="ghost" type="button" data-action="rest-minus" aria-label="Togli 15 secondi">−15s</button>
         <button class="ghost" type="button" data-action="rest-plus" aria-label="Aggiungi 15 secondi">+15s</button>
         <button class="ghost" type="button" data-action="rest-skip">Ferma</button>
@@ -1958,6 +1959,8 @@
     var tgDirectBusy = false;
     var tgDirectNote = "";
     var tgDirectNoteKind = "";
+    var pendingAutoTelegram = null;
+    var lastSavedExercises = null;
     var REMINDER_FIRED_KEY = "palestra-reminders-fired";
     var THEME_KEY = "palestra-theme";
     var data = null;
@@ -4281,6 +4284,11 @@
       try { n.writeWeight(kg, ts); } catch (err) {}
     }
 
+    function mealNutritionRecordId(mealName, dateIso) {
+      var slug = String(mealName || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "pasto";
+      return "palestra-meal-" + dateIso + "-" + slug;
+    }
+
     function nativeWriteNutrition(mealName, dateIso) {
       var n = nativeV3();
       if (!n || typeof n.writeNutrition !== "function" || !mealName || !dateIso) return;
@@ -4297,11 +4305,10 @@
       var carb = Number(m.carb) || 0;
       var fat = Number(m.fat) || 0;
       if (kcal <= 0 && prot <= 0 && carb <= 0 && fat <= 0) return;
-      var slug = String(mealName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "pasto";
       var end = Date.now();
       try {
         n.writeNutrition(JSON.stringify({
-          id: "palestra-meal-" + dateIso + "-" + slug,
+          id: mealNutritionRecordId(mealName, dateIso),
           name: mealName,
           start: end - 15 * 60 * 1000,
           end: end,
@@ -4311,6 +4318,12 @@
           fat: fat
         }));
       } catch (err) {}
+    }
+
+    function nativeDeleteNutrition(mealName, dateIso) {
+      var n = nativeV3();
+      if (!n || typeof n.deleteNutrition !== "function" || !mealName || !dateIso) return;
+      try { n.deleteNutrition(mealNutritionRecordId(mealName, dateIso)); } catch (err) {}
     }
 
     function nativeHealthKick(openStart) {
@@ -4450,6 +4463,7 @@
       healthReading = false;
       try { healthCache = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { healthCache = { error: "read" }; }
+      flushPendingAutoTelegram();
       if (view === "settings" || view === "history" || view === "confirm" || view === "editor" || view === "charts") {
         viewNeedsPaint[view] = true;
         render(true);
@@ -5322,7 +5336,7 @@ function gmLiteFromRecent(recent) {
     function paintTimer() {
       var bar = document.getElementById("timerBar");
       if (!bar) return;
-      var sig = (restRunning ? 1 : 0) + "|" + (restJustFinished ? 1 : 0) + "|" + restLeft + "|" + restDefault + "|" + restTotal;
+      var sig = (restRunning ? 1 : 0) + "|" + (restJustFinished ? 1 : 0) + "|" + restLeft + "|" + restDefault + "|" + restTotal + "|" + (restSound.watchOnly ? 1 : 0);
       if (sig === _lastTimerSig) return;
       _lastTimerSig = sig;
       if (!restRunning && !restJustFinished && restLeft <= 0) {
@@ -5332,7 +5346,13 @@ function gmLiteFromRecent(recent) {
       bar.hidden = false;
       bar.className = "timer" + (restJustFinished ? " is-done" : "");
       var eyebrowEl = document.getElementById("timerEyebrow");
-      if (eyebrowEl) eyebrowEl.textContent = restJustFinished ? "Recupero finito" : "Recupero";
+      if (eyebrowEl) eyebrowEl.textContent = restJustFinished ? "Recupero finito" : (restSound.watchOnly ? "Recupero · ⌚ Solo Watch" : "Recupero");
+      var wBtn = document.getElementById("timerWatchBtn");
+      if (wBtn) {
+        wBtn.textContent = restSound.watchOnly ? "⌚ ON" : "⌚";
+        wBtn.setAttribute("aria-pressed", restSound.watchOnly ? "true" : "false");
+        wBtn.style.color = restSound.watchOnly ? "var(--accent)" : "";
+      }
       var valueEl = document.getElementById("timerValue");
       if (valueEl) valueEl.textContent = restJustFinished ? "Fatto" : formatRest(restLeft);
       var def = document.getElementById("timerDefault");
@@ -5613,7 +5633,11 @@ function gmLiteFromRecent(recent) {
         ? '<p class="muted">+' + esc(seriesWord(summary.addedSets)) + " aggiunte ora.</p>"
         : "";
       var peConfirm = window.PalestraEnhancements;
-      var durMinConfirm = sessionStartedAt ? Math.max(1, Math.round((Date.now() - sessionStartedAt) / 60000)) : 0;
+      var durMinConfirm = sessionStartedAt
+        ? Math.max(1, Math.round((Date.now() - sessionStartedAt) / 60000))
+        : (lastHealthWindow && lastHealthWindow.start && lastHealthWindow.end > lastHealthWindow.start
+            ? Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000))
+            : 0);
       var sessionGridHtml = peConfirm
         ? peConfirm.renderSessionSummaryGridHtml(summary, prs, durMinConfirm, {
             queued: !!(summary && summary.queued),
@@ -5861,6 +5885,7 @@ function gmLiteFromRecent(recent) {
           '<div class="session-ex-list">' + exRows + "</div>" +
           '<div class="session-actions">' +
             '<button class="secondary" type="button" data-action="repeat-session" data-index="' + idx + '">Ripeti questa</button>' +
+            (tgDirectStatusObj().configured ? '<button class="secondary" type="button" data-action="tg-direct-send-history" data-index="' + idx + '">Telegram</button>' : "") +
             '<button class="secondary" type="button" data-action="edit-session" data-index="' + idx + '">Modifica</button>' +
             '<button class="ghost danger" type="button" data-action="delete-session" data-index="' + idx + '">Elimina</button>' +
           "</div>" +
@@ -9959,7 +9984,42 @@ function gmLiteFromRecent(recent) {
       return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
-    function buildTelegramSessionMsg(code, date, statsObj, prsList, durMin) {
+    function formatTelegramExercises(exercisesList) {
+      if (!exercisesList || !exercisesList.length) return [];
+      var out = [];
+      for (var i = 0; i < exercisesList.length && out.length < 10; i++) {
+        var ex = exercisesList[i];
+        if (!ex || !ex.name) continue;
+        var sets = (ex.sets || []).filter(function (s) { return s && (s.reps || s.kg); });
+        if (!sets.length) continue;
+        var maxKg = 0;
+        var repsArr = [];
+        for (var j = 0; j < sets.length; j++) {
+          var k = parseNum(sets[j].kg) || 0;
+          if (k > maxKg) maxKg = k;
+          if (sets[j].reps != null && String(sets[j].reps).trim() !== "") repsArr.push(String(sets[j].reps).trim());
+        }
+        var repSummary = repsArr.length ? (repsArr.every(function (r) { return r === repsArr[0]; }) ? repsArr[0] : repsArr.slice(0, 4).join("/")) : "";
+        var line = "• " + tgEscHtml(ex.name) + ": " + sets.length + (repSummary ? "×" + tgEscHtml(repSummary) : " serie");
+        if (maxKg > 0) line += " @ " + tgEscHtml(itNum(maxKg)) + " kg";
+        out.push(line);
+      }
+      return out;
+    }
+
+    function flushPendingAutoTelegram() {
+      if (!pendingAutoTelegram) return;
+      var job = pendingAutoTelegram;
+      pendingAutoTelegram = null;
+      if (job.timer) clearTimeout(job.timer);
+      var n = nativeTgDirect();
+      if (!n) return;
+      try {
+        n.telegramDirectSend(buildTelegramSessionMsg(job.code, job.date, job.stats, job.prs, job.durMin, job.exercises), "auto");
+      } catch (err) {}
+    }
+
+    function buildTelegramSessionMsg(code, date, statsObj, prsList, durMin, exercisesList) {
       var lines = [];
       lines.push("🏋️ <b>Palestra · Scheda " + tgEscHtml(code || "") + "</b> (" + tgEscHtml(itDate(date)) + ")");
       var sets = (statsObj && Number(statsObj.sets)) || 0;
@@ -9982,6 +10042,11 @@ function gmLiteFromRecent(recent) {
       if (prsList && prsList.length) {
         var prNames = prsList.slice(0, 6).map(function (p) { return tgEscHtml(p.name || p); }).filter(Boolean);
         if (prNames.length) lines.push("🏆 <b>Nuovi record</b>: " + prNames.join(", "));
+      }
+      var exLines = formatTelegramExercises(exercisesList);
+      if (exLines.length) {
+        lines.push("");
+        for (var k = 0; k < exLines.length; k++) lines.push(exLines[k]);
       }
       if (healthCache && healthCache.sleep && healthCache.sleep.last && healthCache.sleep.last.minutes) {
         lines.push("😴 Sonno stanotte: " + tgEscHtml(sleepDurationIt(healthCache.sleep.last.minutes)));
@@ -11569,7 +11634,22 @@ function gmLiteFromRecent(recent) {
         tgDirectNote = "";
         render(true);
         var dMin = lastHealthWindow && lastHealthWindow.start ? Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000)) : 45;
-        try { nTgS.telegramDirectSend(buildTelegramSessionMsg(summary.code, summary.date, summary, prs, dMin), "session"); } catch (err) { tgDirectBusy = false; }
+        try { nTgS.telegramDirectSend(buildTelegramSessionMsg(summary.code, summary.date, summary, prs, dMin, lastSavedExercises), "session"); } catch (err) { tgDirectBusy = false; }
+        return;
+      }
+      if (action === "tg-direct-send-history") {
+        var nTgH = nativeTgDirect();
+        if (!nTgH || tgDirectBusy) return;
+        var hIdx = Number(button.getAttribute("data-index"));
+        var hList = (data && data.recent) || [];
+        var hSess = hList[hIdx];
+        if (!hSess) return;
+        tgDirectBusy = true;
+        tgDirectNote = "";
+        haptic(10);
+        try {
+          nTgH.telegramDirectSend(buildTelegramSessionMsg(hSess.code, hSess.date, hSess, [], 0, hSess.exercises || []), "history");
+        } catch (err) { tgDirectBusy = false; }
         return;
       }
       if (action === "tg-direct-send-report") {
@@ -11585,7 +11665,8 @@ function gmLiteFromRecent(recent) {
         restSound.watchOnly = !restSound.watchOnly;
         storeRestSound();
         haptic(8);
-        render(true);
+        paintTimer();
+        if (view === "settings") render(true);
         return;
       }
       if (action === "rest-warn-toggle") { restSound.warn = !restSound.warn; storeRestSound(); render(true); return; }
@@ -11788,15 +11869,23 @@ function gmLiteFromRecent(recent) {
         lastHealthWindow = { start: sessionStartedAt || (Date.now() - 45 * 60 * 1000), end: Date.now(), date: dateValue, code: savedCode };
         queueCalendarSession(calendarEventFromSession(savedCode, dateValue, list, sentStats, lastHealthWindow.start, lastHealthWindow.end, false));
         nativeWriteExercise(savedCode, dateValue, sentStats);
+        lastSavedExercises = exercisesPayload;
+        var hrStart = lastHealthWindow.start;
+        clearSessionStart();
         var tgDs = tgDirectStatusObj();
         if (tgDs.configured && tgDs.autoPostSave) {
           var durAuto = Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000));
-          try {
-            nativeTgDirect().telegramDirectSend(buildTelegramSessionMsg(savedCode, dateValue, sentStats, prs, durAuto), "auto");
-          } catch (err) {}
+          if (pendingAutoTelegram && pendingAutoTelegram.timer) clearTimeout(pendingAutoTelegram.timer);
+          pendingAutoTelegram = {
+            code: savedCode,
+            date: dateValue,
+            stats: sentStats,
+            prs: prs,
+            durMin: durAuto,
+            exercises: exercisesPayload,
+            timer: setTimeout(flushPendingAutoTelegram, 3500)
+          };
         }
-        var hrStart = lastHealthWindow.start;
-        clearSessionStart();
         nativeHealthKick(hrStart);
       }
       requestId = "";
@@ -11835,6 +11924,7 @@ function gmLiteFromRecent(recent) {
       var payload = { requestId: requestId, date: date, meal: meal, done: !!done };
       setLocalMealCheck(date, meal, !!done, requestId);
       if (done) nativeWriteNutrition(meal, date);
+      else nativeDeleteNutrition(meal, date);
       render(true);
       try {
         if (!navigator.onLine) throw new Error("offline");
