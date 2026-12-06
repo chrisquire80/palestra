@@ -161,6 +161,17 @@ public class NativeLogicTest {
     }
 
     @Test
+    public void watchOnlySilencesPhoneAndUsesWatchChannel() {
+        assertEquals(RestNotifier.CH_DONE_WATCH, WatchCopy.doneChannel(true));
+        assertEquals(RestNotifier.CH_DONE, WatchCopy.doneChannel(false));
+        assertFalse(WatchCopy.shouldPlayPhoneSound("tapping", true));
+        assertFalse(WatchCopy.shouldPlayPhoneSound("beep", true));
+        assertFalse(WatchCopy.shouldPlayPhoneSound("off", false));
+        assertTrue(WatchCopy.shouldPlayPhoneSound("tapping", false));
+        assertTrue(WatchCopy.shouldPlayPhoneSound("beep", false));
+    }
+
+    @Test
     public void exportNameStripsPathsAndKeepsTheExtension() {
         assertEquals("palestra-storico-2026-12-03.csv", ExportNames.safeName("palestra-storico-2026-12-03.csv"));
         assertEquals("palestra-storico.csv", ExportNames.safeName("../palestra/storico.csv"));

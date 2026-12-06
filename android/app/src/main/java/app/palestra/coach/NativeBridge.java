@@ -16,7 +16,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 12;
+    static final int API_VERSION = 13;
     private final MainActivity activity;
     private final Context app;
 
@@ -103,6 +103,17 @@ final class NativeBridge {
     @JavascriptInterface
     public void setRestPrefs(int seconds, String mode, double vol) {
         RestPrefs.save(app, seconds, mode, (float) vol);
+    }
+
+    /** Modalita' Solo Watch / Silenzioso in palestra: muta suono e vibrazione telefono a fine recupero. */
+    @JavascriptInterface
+    public void setWatchOnly(boolean on) {
+        RestPrefs.setWatchOnly(app, on);
+    }
+
+    @JavascriptInterface
+    public boolean isWatchOnly() {
+        return RestPrefs.isWatchOnly(app);
     }
 
     /**
