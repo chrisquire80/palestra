@@ -25,6 +25,16 @@ final class RestPrefs {
         return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("sec", 90);
     }
 
+    static void setWatchOnly(Context ctx, boolean on) {
+        ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean("watchOnly", on).apply();
+    }
+
+    static boolean isWatchOnly(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean("watchOnly", false);
+    }
+
     /** Avvia il recupero predefinito. Se uno e' gia' in corso non lo azzera. */
     static boolean startDefault(Context ctx) {
         Context app = ctx.getApplicationContext();

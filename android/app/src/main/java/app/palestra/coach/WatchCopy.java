@@ -29,6 +29,14 @@ final class WatchCopy {
         return clip(combined, MAX_LINE);
     }
 
+    static String doneChannel(boolean watchOnly) {
+        return watchOnly ? RestNotifier.CH_DONE_WATCH : RestNotifier.CH_DONE;
+    }
+
+    static boolean shouldPlayPhoneSound(String mode, boolean watchOnly) {
+        return !watchOnly && mode != null && !"off".equals(mode);
+    }
+
     private static String clip(String s, int max) {
         if (s.length() <= max) return s;
         return s.substring(0, max - 1).trim() + "…";

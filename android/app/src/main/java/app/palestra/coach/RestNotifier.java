@@ -26,6 +26,8 @@ final class RestNotifier {
     static final String CH_COUNT = "palestra_rest_count_v2";
     static final String CH_COUNT_OLD = "palestra_rest_count_v1";
     static final String CH_DONE = "palestra_rest_done_v1";
+    /** Canale Solo Watch: alta priorita' per inoltro immediato a Zepp/Amazfit, ma muto e senza vibrazione sul telefono. */
+    static final String CH_DONE_WATCH = "palestra_rest_watch_v1";
     /** Canale a parte, importanza DEFAULT: cosi' il tasto sta sul blocco schermo senza diventare un secondo chip. */
     static final String CH_SET = "palestra_set_done_v1";
     static final int ID_COUNT = 7101;
@@ -62,6 +64,14 @@ final class RestNotifier {
         doneCh.setShowBadge(false);
         doneCh.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(doneCh);
+
+        NotificationChannel watchCh = new NotificationChannel(CH_DONE_WATCH, ctx.getString(R.string.ch_done_watch_name), NotificationManager.IMPORTANCE_HIGH);
+        watchCh.setDescription(ctx.getString(R.string.ch_done_watch_desc));
+        watchCh.setSound(null, null);
+        watchCh.enableVibration(false);
+        watchCh.setShowBadge(false);
+        watchCh.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(watchCh);
 
         NotificationChannel setCh = new NotificationChannel(CH_SET, ctx.getString(R.string.ch_set_name), NotificationManager.IMPORTANCE_DEFAULT);
         setCh.setDescription(ctx.getString(R.string.ch_set_desc));
@@ -318,7 +328,8 @@ final class RestNotifier {
         cancelSetDone(ctx);
         IslandOverlay.showDoneFlash(ctx);
         boolean notifOn = nm.areNotificationsEnabled();
-        Notification n = new Notification.Builder(ctx, CH_DONE)
+        boolean watchOnly = RestPrefs.isWatchOnly(ctx);
+        Notification n = new Notification.Builder(ctx, WatchCopy.doneChannel(watchOnly))
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle(WatchCopy.doneTitle())
                 .setContentText(WatchCopy.doneBody(s.label, watchDetail))
@@ -334,14 +345,14 @@ final class RestNotifier {
                 .build();
         try { nm.notify(ID_DONE, n); } catch (SecurityException ignored) {}
         SessionNotifier.onRestBoundary(ctx);
-        if (!notifOn) { // senza permesso notifiche il canale non vibra: vibra direttamente
+        if (!notifOn && !watchOnly) { // senza permesso notifiche il canale non vibra: vibra direttamente
             Vibrator v = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
             if (v != null && v.hasVibrator()) {
                 v.vibrate(VibrationEffect.createWaveform(VIBRATE, -1), new AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
             }
         }
-        if ("off".equals(s.mode)) { whenFinished.run(); return; }
+        if (!WatchCopy.shouldPlayPhoneSound(s.mode, watchOnly)) { whenFinished.run(); return; }
         SoundPlayer.play(ctx, s.mode, s.vol, whenFinished);
     }
 }

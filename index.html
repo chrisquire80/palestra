@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.21.0"></script>
+  <script src="./assets/enhancements.js?v=3.22.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1798,7 +1798,7 @@
       .chart { height: 160px; }
     }
   </style>
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.21.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.22.0">
 </head>
 <body>
   <div class="shell">
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.21.0</span></h1>
+          <h1>Palestra <span class="ver">v3.22.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3161,7 +3161,7 @@
 
     // ---------- Recupero: suono, blocco schermo, notifiche (v3.10) ----------
     var SOUND_KEY = "palestra-rest-sound";
-    var restSound = { mode: "tapping", vol: 0.9, warn: false, lock: false, notif: true };
+    var restSound = { mode: "tapping", vol: 0.9, warn: false, lock: false, notif: true, watchOnly: false };
     var restEndAt = 0;
     var restEndTimeout = null;
     var restLockEndTimer = null;
@@ -3185,11 +3185,12 @@
         // un "lock" salvato da versioni precedenti (lv < 2) non viene piu` rispettato.
         if (typeof raw.lock === "boolean" && Number(raw.lv) >= 2) restSound.lock = raw.lock;
         if (typeof raw.notif === "boolean") restSound.notif = raw.notif;
+        if (typeof raw.watchOnly === "boolean") restSound.watchOnly = raw.watchOnly;
       } catch (err) {}
     }
 
     function storeRestSound() {
-      try { localStorage.setItem(SOUND_KEY, JSON.stringify({ lv: 2, mode: restSound.mode, vol: restSound.vol, warn: restSound.warn, lock: restSound.lock, notif: restSound.notif })); } catch (err) {}
+      try { localStorage.setItem(SOUND_KEY, JSON.stringify({ lv: 2, mode: restSound.mode, vol: restSound.vol, warn: restSound.warn, lock: restSound.lock, notif: restSound.notif, watchOnly: !!restSound.watchOnly })); } catch (err) {}
       nativePushCoach();
     }
 
@@ -4035,6 +4036,7 @@
       if (!n) return;
       try {
         if (typeof n.setRestPrefs === "function") n.setRestPrefs(restDefault, restSound.mode, restSound.vol);
+        if (typeof n.setWatchOnly === "function") n.setWatchOnly(!!restSound.watchOnly);
       } catch (err) {}
       try {
         if (typeof n.setReminders === "function") {
@@ -4698,7 +4700,7 @@
     function restOnSecond() {
       if (nativeRest()) return;
       restMediaUpdate(false);
-      if (restSound.warn && restSound.mode !== "off" && restLeft >= 1 && restLeft <= 3 && !restWarned[restLeft]) {
+      if (restSound.warn && !restSound.watchOnly && restSound.mode !== "off" && restLeft >= 1 && restLeft <= 3 && !restWarned[restLeft]) {
         restWarned[restLeft] = true;
         playRestSound("tick", 3 - restLeft);
         telegramHaptic("tick");
@@ -4726,11 +4728,13 @@
         paintTimer();
         return;
       }
-      if (!prefersReducedMotion()) {
-        try { if (navigator.vibrate) navigator.vibrate(restVibratePattern(kind)); } catch (err) {}
+      if (!restSound.watchOnly) {
+        if (!prefersReducedMotion()) {
+          try { if (navigator.vibrate) navigator.vibrate(restVibratePattern(kind)); } catch (err) {}
+        }
+        telegramHaptic("done");
+        if (kind !== "off") playRestSound(kind);
       }
-      telegramHaptic("done");
-      if (kind !== "off") playRestSound(kind);
       restMediaUpdate(true);
       restNotifyDone();
       restSwCancel();
@@ -10014,6 +10018,7 @@ function gmLiteFromRecent(recent) {
         '<input type="range" id="restVol" min="20" max="100" step="5" value="' + pct + '" aria-label="Volume suono fine recupero"></label>' +
         '<div class="remind-ics"><button class="secondary" type="button" data-action="rest-sound-test">Prova suono</button></div>' +
         '<div class="tg-toggles">' +
+          toggleRow("rest-watch-only-toggle", "Solo Watch / Silenzioso in palestra", "Muta suono e vibrazione sul telefono a fine recupero e invia la notifica prioritaria solo allo smartwatch (Amazfit / Zepp).", !!restSound.watchOnly, false) +
           toggleRow("rest-warn-toggle", "Avviso 3-2-1", "Tre brevi toni negli ultimi tre secondi.", restSound.warn, false) +
           lockHtml +
         "</div></article>";
@@ -11364,6 +11369,13 @@ function gmLiteFromRecent(recent) {
         storeGmCfg(); haptic(8); render(true); return;
       }
       if (action === "gm-goal-auto") { gmCfg.goal = 0; storeGmCfg(); render(true); return; }
+      if (action === "rest-watch-only-toggle") {
+        restSound.watchOnly = !restSound.watchOnly;
+        storeRestSound();
+        haptic(8);
+        render(true);
+        return;
+      }
       if (action === "rest-warn-toggle") { restSound.warn = !restSound.warn; storeRestSound(); render(true); return; }
       if (action === "rest-lock-toggle") {
         restSound.lock = !restSound.lock;
