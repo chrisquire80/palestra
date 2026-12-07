@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
+import android.net.Uri;
 import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -28,7 +29,8 @@ final class RestNotifier {
     static final String CH_DONE = "palestra_rest_done_v1";
     /** Canale Solo Watch: alta priorita' per inoltro immediato a Zepp/Amazfit, ma muto e senza vibrazione sul telefono. */
     static final String CH_DONE_WATCH_OLD = "palestra_rest_watch_v1";
-    static final String CH_DONE_WATCH = "palestra_rest_watch_v2";
+    static final String CH_DONE_WATCH_OLD2 = "palestra_rest_watch_v2";
+    static final String CH_DONE_WATCH = "palestra_rest_watch_v3";
     /** Canale a parte, importanza DEFAULT: cosi' il tasto sta sul blocco schermo senza diventare un secondo chip. */
     static final String CH_SET = "palestra_set_done_v1";
     static final int ID_COUNT = 7101;
@@ -67,12 +69,18 @@ final class RestNotifier {
         nm.createNotificationChannel(doneCh);
 
         try { nm.deleteNotificationChannel(CH_DONE_WATCH_OLD); } catch (Exception ignored) {}
+        try { nm.deleteNotificationChannel(CH_DONE_WATCH_OLD2); } catch (Exception ignored) {}
         NotificationChannel watchCh = new NotificationChannel(CH_DONE_WATCH, ctx.getString(R.string.ch_done_watch_name), NotificationManager.IMPORTANCE_HIGH);
         watchCh.setDescription(ctx.getString(R.string.ch_done_watch_desc));
-        watchCh.setSound(null, null);
-        // Micro-impulso da 1ms: impercettibile sul telefono ma evita che Android/Zepp classifichino il canale come silenzioso e lo blocchino sull'Amazfit.
+        // URI audio silenzioso (50ms a 0 dB): Android e Zepp vedono il canale come alerting con suono e lo inoltrano all'Amazfit, ma il telefono resta muto.
+        Uri silentUri = Uri.parse("android.resource://" + ctx.getPackageName() + "/" + R.raw.rest_silent);
+        AudioAttributes notifAttr = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+        watchCh.setSound(silentUri, notifAttr);
         watchCh.enableVibration(true);
-        watchCh.setVibrationPattern(new long[]{0, 1});
+        watchCh.setVibrationPattern(new long[]{0, 20});
         watchCh.setShowBadge(false);
         watchCh.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(watchCh);
@@ -337,7 +345,7 @@ final class RestNotifier {
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle(WatchCopy.doneTitle())
                 .setContentText(WatchCopy.doneBody(s.label, watchDetail))
-                .setCategory(Notification.CATEGORY_EVENT)
+                .setCategory(Notification.CATEGORY_MESSAGE)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setLocalOnly(false)
                 .setAutoCancel(true)
