@@ -38,6 +38,25 @@ final class TelegramDirect {
         return chatId != null && CHAT_ID_RE.matcher(chatId.trim()).matches();
     }
 
+    static boolean isConfigured(Context ctx) {
+        SharedPreferences p = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return isValidToken(p.getString(KEY_TOKEN, "")) && isValidChatId(p.getString(KEY_CHAT, ""));
+    }
+
+    static void sendWatchPingAsync(final Context ctx, final String text, final Runnable onDone) {
+        final Context app = ctx.getApplicationContext();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    sendSync(app, text, "watch-ping");
+                } catch (Exception ignored) {
+                } finally {
+                    if (onDone != null) onDone.run();
+                }
+            }
+        }, "tg-watch-ping").start();
+    }
+
     static String statusJson(Context ctx) {
         SharedPreferences p = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String tok = p.getString(KEY_TOKEN, "");
