@@ -19,8 +19,8 @@ android {
         applicationId 'app.palestra.coach'
         minSdk 26
         targetSdk 34
-        versionCode 26
-        versionName '1.0.25'
+        versionCode 27
+        versionName '1.0.26'
         buildConfigField 'String', 'START_URL', '"https://chrisquire80.github.io/palestra/"'
     }
 

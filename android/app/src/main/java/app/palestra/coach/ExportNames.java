@@ -12,7 +12,7 @@ final class ExportNames {
     }
 
     static String safeMime(String mime) {
-        if ("text/csv".equals(mime) || "application/pdf".equals(mime)) return mime;
+        if ("text/csv".equals(mime) || "application/pdf".equals(mime) || "image/png".equals(mime)) return mime;
         return "application/octet-stream";
     }
 }
