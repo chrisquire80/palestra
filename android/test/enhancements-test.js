@@ -167,3 +167,25 @@ test("coach briefing adapts to readiness level and progression", () => {
   const bDeload = pe.buildCoachBriefing({ level: "deload" }, []);
   assert.ok(bDeload.includes("Scarico"));
 });
+
+test("share card PNG data normalizer formats tonnage, kcal, PRs, and exercises", () => {
+  const c = pe.prepareShareCardData({
+    code: "A",
+    dateIso: "2026-12-07",
+    dateLabel: "7 dicembre 2026",
+    sets: 18,
+    tonnage: 8450,
+    delta: 4.2,
+    durationMin: 52,
+    bodyWeightKg: 81,
+    hrAvg: 134,
+    hrMax: 166,
+    prs: [{ name: "Panca piana" }],
+    exercises: [{ name: "Panca piana", sets: [{ reps: 8, kg: 80 }, { reps: 8, kg: 80 }] }]
+  });
+  assert.strictEqual(c.fileName, "palestra-scheda-A-2026-12-07.png");
+  assert.strictEqual(c.tonnageText, "8.450");
+  assert.ok(c.kcal >= 300 && c.kcal <= 600);
+  assert.strictEqual(c.exercises.length, 1);
+  assert.ok(c.exercises[0].meta.includes("2×8"));
+});

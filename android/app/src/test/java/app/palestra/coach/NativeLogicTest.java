@@ -197,6 +197,7 @@ public class NativeLogicTest {
         assertEquals("palestra-storico.csv", ExportNames.safeName(".htaccess"));
         assertEquals("text/csv", ExportNames.safeMime("text/csv"));
         assertEquals("application/pdf", ExportNames.safeMime("application/pdf"));
+        assertEquals("image/png", ExportNames.safeMime("image/png"));
         assertEquals("application/octet-stream", ExportNames.safeMime("text/html"));
     }
 

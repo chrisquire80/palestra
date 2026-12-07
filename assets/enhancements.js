@@ -880,6 +880,273 @@
       '</div>' + chips;
   }
 
+  // ---------- 12. Strava-style PNG Share Card (1080x1350 Canvas) ----------
+  function prepareShareCardData(opts) {
+    var o = opts || {};
+    var sets = Math.max(0, Number(o.sets) || 0);
+    var tonnage = Math.max(0, Math.round(Number(o.tonnage) || 0));
+    var durMin = Math.max(0, Math.round(Number(o.durationMin) || 0));
+    var kcal = Math.max(0, Math.round(Number(o.kcal) || 0));
+    if (!kcal && durMin > 0) {
+      var bw = (Number(o.bodyWeightKg) >= 35 && Number(o.bodyWeightKg) <= 200) ? Number(o.bodyWeightKg) : 75;
+      var met = 5.0 + Math.min(1.0, Math.max(0, (sets / durMin - 0.25) * 2.0));
+      kcal = Math.max(15, Math.min(1800, Math.round(met * bw * (durMin / 60))));
+    }
+    var exOut = [];
+    var rawEx = Array.isArray(o.exercises) ? o.exercises : [];
+    for (var i = 0; i < rawEx.length && exOut.length < 6; i++) {
+      var ex = rawEx[i];
+      if (!ex || !ex.name) continue;
+      var doneSets = (ex.sets || []).filter(function (s) { return s && (s.reps || s.kg); });
+      if (!doneSets.length) continue;
+      var maxKg = 0;
+      var repsArr = [];
+      for (var j = 0; j < doneSets.length; j++) {
+        var k = Number(String(doneSets[j].kg || "").replace(",", ".")) || 0;
+        if (k > maxKg) maxKg = k;
+        if (doneSets[j].reps != null && String(doneSets[j].reps).trim() !== "") repsArr.push(String(doneSets[j].reps).trim());
+      }
+      var repLabel = repsArr.length ? (repsArr.every(function (r) { return r === repsArr[0]; }) ? repsArr[0] : repsArr.slice(0, 3).join("/")) : "";
+      exOut.push({
+        name: String(ex.name).slice(0, 34),
+        meta: doneSets.length + (repLabel ? ("×" + repLabel) : " serie") + (maxKg > 0 ? (" · " + fmtNum(maxKg) + " kg") : "")
+      });
+    }
+    var prNames = (Array.isArray(o.prs) ? o.prs : [])
+      .map(function (p) { return typeof p === "string" ? p : (p && p.name ? String(p.name) : ""); })
+      .filter(Boolean)
+      .slice(0, 4);
+    var safeDate = String(o.dateIso || "").replace(/[^0-9-]/g, "") || "oggi";
+    var safeCode = String(o.code || "A").replace(/[^A-Za-z0-9_-]/g, "") || "A";
+    return {
+      code: String(o.code || "A"),
+      dateLabel: String(o.dateLabel || safeDate).toUpperCase(),
+      fileName: "palestra-scheda-" + safeCode + "-" + safeDate + ".png",
+      sets: sets,
+      tonnage: tonnage,
+      tonnageText: String(tonnage).replace(/\B(?=(\d{3})+(?!\d))/g, "."),
+      delta: Number(o.delta) || 0,
+      durationMin: durMin,
+      kcal: kcal,
+      hrAvg: Number(o.hrAvg) || 0,
+      hrMax: Number(o.hrMax) || 0,
+      prs: prNames,
+      exercises: exOut,
+      version: String(o.version || "v3.25.0")
+    };
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function renderShareCardDataUrl(opts) {
+    if (typeof document === "undefined") return null;
+    var d = prepareShareCardData(opts);
+    var W = 1080, H = 1350;
+    var canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    // 1. OLED background + subtle ambient lime/emerald radial glows
+    var bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#080b07");
+    bg.addColorStop(0.5, "#0d130b");
+    bg.addColorStop(1, "#070907");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    var glow1 = ctx.createRadialGradient(W * 0.88, H * 0.08, 20, W * 0.88, H * 0.08, 520);
+    glow1.addColorStop(0, "rgba(212, 240, 90, 0.20)");
+    glow1.addColorStop(1, "rgba(212, 240, 90, 0)");
+    ctx.fillStyle = glow1;
+    ctx.fillRect(0, 0, W, H);
+
+    var glow2 = ctx.createRadialGradient(W * 0.12, H * 0.92, 20, W * 0.12, H * 0.92, 460);
+    glow2.addColorStop(0, "rgba(74, 222, 128, 0.11)");
+    glow2.addColorStop(1, "rgba(74, 222, 128, 0)");
+    ctx.fillStyle = glow2;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle outer border
+    roundRectPath(ctx, 28, 28, W - 56, H - 56, 40);
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    var fontStack = "Outfit, 'Segoe UI', system-ui, -apple-system, sans-serif";
+
+    // 2. Header: Brand mark + Date + Scheda pill
+    ctx.beginPath();
+    ctx.arc(92, 108, 16, 0, Math.PI * 2);
+    ctx.fillStyle = "#d4f05a";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(92, 108, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#080b07";
+    ctx.fill();
+
+    ctx.fillStyle = "#f4f7f1";
+    ctx.font = "800 34px " + fontStack;
+    ctx.fillText("PALESTRA", 124, 120);
+
+    ctx.fillStyle = "rgba(244, 247, 241, 0.56)";
+    ctx.font = "600 22px " + fontStack;
+    ctx.fillText(d.dateLabel, 124, 152);
+
+    // Scheda pill (top right)
+    var pillText = "SCHEDA " + d.code.toUpperCase();
+    ctx.font = "800 26px " + fontStack;
+    var pw = Math.max(190, ctx.measureText(pillText).width + 54);
+    roundRectPath(ctx, W - 76 - pw, 84, pw, 56, 28);
+    ctx.fillStyle = "#d4f05a";
+    ctx.fill();
+    ctx.fillStyle = "#11160c";
+    ctx.textAlign = "center";
+    ctx.fillText(pillText, W - 76 - pw / 2, 121);
+    ctx.textAlign = "left";
+
+    // 3. Hero Tonnage (Strava style)
+    ctx.fillStyle = "rgba(212, 240, 90, 0.85)";
+    ctx.font = "700 22px " + fontStack;
+    ctx.fillText("TONNELLAGGIO TOTALE", 76, 244);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 132px " + fontStack;
+    ctx.fillText(d.tonnageText, 72, 366);
+    var tonW = ctx.measureText(d.tonnageText).width;
+    ctx.fillStyle = "#d4f05a";
+    ctx.font = "800 44px " + fontStack;
+    ctx.fillText("KG", 72 + tonW + 18, 362);
+
+    if (d.delta !== 0) {
+      var sign = d.delta > 0 ? "+" : "";
+      var deltaStr = sign + Math.round(d.delta) + "% rispetto all'ultima volta";
+      ctx.fillStyle = d.delta > 0 ? "#86efac" : "#fca5a5";
+      ctx.font = "700 26px " + fontStack;
+      ctx.fillText(deltaStr, 76, 412);
+    }
+
+    // 4. 2x2 KPI Grid
+    var kpis = [
+      { label: "SERIE COMPLETATE", value: String(d.sets), accent: false },
+      { label: "DURATA", value: d.durationMin > 0 ? (d.durationMin + " min") : "—", accent: false },
+      { label: "CALORIE STIMATE", value: d.kcal > 0 ? ("~" + d.kcal + " kcal") : "—", accent: false },
+      d.hrAvg > 0
+        ? { label: "CUORE AMAZFIT", value: d.hrAvg + " bpm", sub: d.hrMax > 0 ? ("max " + d.hrMax) : "", accent: true }
+        : { label: "ESERCIZI", value: String(d.exercises.length || "—"), accent: false }
+    ];
+    var gx = 76, gy = 452, gw = (W - 152 - 24) / 2, gh = 148;
+    for (var k = 0; k < 4; k++) {
+      var col = k % 2, row = Math.floor(k / 2);
+      var cx = gx + col * (gw + 24), cy = gy + row * (gh + 22);
+      roundRectPath(ctx, cx, cy, gw, gh, 26);
+      ctx.fillStyle = "rgba(255,255,255,0.045)";
+      ctx.fill();
+      ctx.strokeStyle = kpis[k].accent ? "rgba(212,240,90,0.34)" : "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(244,247,241,0.58)";
+      ctx.font = "700 20px " + fontStack;
+      ctx.fillText(kpis[k].label, cx + 28, cy + 44);
+
+      ctx.fillStyle = kpis[k].accent ? "#d4f05a" : "#ffffff";
+      ctx.font = "800 50px " + fontStack;
+      ctx.fillText(kpis[k].value, cx + 28, cy + 108);
+
+      if (kpis[k].sub) {
+        ctx.fillStyle = "rgba(244,247,241,0.65)";
+        ctx.font = "600 22px " + fontStack;
+        ctx.fillText(kpis[k].sub, cx + 250, cy + 105);
+      }
+    }
+
+    var cursorY = gy + 2 * gh + 52;
+
+    // 5. PR Trophy Banner (if any)
+    if (d.prs.length) {
+      roundRectPath(ctx, 76, cursorY, W - 152, 86, 22);
+      var prGrad = ctx.createLinearGradient(76, cursorY, W - 76, cursorY);
+      prGrad.addColorStop(0, "rgba(212, 240, 90, 0.22)");
+      prGrad.addColorStop(1, "rgba(250, 204, 21, 0.14)");
+      ctx.fillStyle = prGrad;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(212, 240, 90, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "#d4f05a";
+      ctx.font = "800 22px " + fontStack;
+      ctx.fillText("🏆  NUOVI RECORD", 104, cursorY + 34);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 24px " + fontStack;
+      var prLine = d.prs.join(" · ");
+      if (prLine.length > 56) prLine = prLine.slice(0, 55) + "…";
+      ctx.fillText(prLine, 104, cursorY + 67);
+      cursorY += 110;
+    }
+
+    // 6. Exercises List
+    if (d.exercises.length) {
+      ctx.fillStyle = "rgba(244,247,241,0.58)";
+      ctx.font = "700 20px " + fontStack;
+      ctx.fillText("ESERCIZI PRINCIPALI", 76, cursorY + 12);
+      cursorY += 32;
+      var maxRows = d.prs.length ? 4 : 5;
+      for (var e = 0; e < Math.min(maxRows, d.exercises.length); e++) {
+        var rowY = cursorY + e * 68;
+        roundRectPath(ctx, 76, rowY, W - 152, 56, 16);
+        ctx.fillStyle = "rgba(255,255,255,0.035)";
+        ctx.fill();
+        // Left lime bar
+        roundRectPath(ctx, 76, rowY + 12, 5, 32, 3);
+        ctx.fillStyle = "#d4f05a";
+        ctx.fill();
+
+        ctx.fillStyle = "#f4f7f1";
+        ctx.font = "700 24px " + fontStack;
+        ctx.fillText(d.exercises[e].name, 100, rowY + 37);
+
+        ctx.fillStyle = "#d4f05a";
+        ctx.font = "700 23px " + fontStack;
+        ctx.textAlign = "right";
+        ctx.fillText(d.exercises[e].meta, W - 100, rowY + 37);
+        ctx.textAlign = "left";
+      }
+    }
+
+    // 7. Footer
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(76, H - 108);
+    ctx.lineTo(W - 76, H - 108);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(244,247,241,0.55)";
+    ctx.font = "600 22px " + fontStack;
+    ctx.fillText("Palestra · Allenamento registrato", 76, H - 64);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(212,240,90,0.8)";
+    ctx.font = "700 22px " + fontStack;
+    ctx.fillText(d.version, W - 76, H - 64);
+    ctx.textAlign = "left";
+
+    return {
+      dataUrl: canvas.toDataURL("image/png"),
+      fileName: d.fileName
+    };
+  }
+
   return {
     cycleSupersetGroup: cycleSupersetGroup,
     supersetMeta: supersetMeta,
@@ -902,6 +1169,8 @@
     renderUpdateBannerHtml: renderUpdateBannerHtml,
     renderReadinessCardHtml: renderReadinessCardHtml,
     renderMuscleVolumeHtml: renderMuscleVolumeHtml,
-    renderSessionSummaryGridHtml: renderSessionSummaryGridHtml
+    renderSessionSummaryGridHtml: renderSessionSummaryGridHtml,
+    prepareShareCardData: prepareShareCardData,
+    renderShareCardDataUrl: renderShareCardDataUrl
   };
 }));

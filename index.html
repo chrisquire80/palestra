@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.24.1"></script>
+  <script src="./assets/enhancements.js?v=3.25.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1798,7 +1798,7 @@
       .chart { height: 160px; }
     }
   </style>
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.24.1">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.25.0">
 </head>
 <body>
   <div class="shell">
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.24.1</span></h1>
+          <h1>Palestra <span class="ver">v3.25.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -5660,6 +5660,7 @@ function gmLiteFromRecent(recent) {
         (summary.replayed ? '<p class="muted">Questo salvataggio era già nel diario: non ho aggiunto righe doppie.</p>' : "") +
         (errorText ? '<p class="muted">' + esc(errorText) + "</p>" : '<p class="muted">' + defaultMsg + "</p>") +
         '<div class="confirm-actions">' + mainBtn + '</div>' +
+        '<div class="confirm-actions"><button class="secondary" type="button" data-action="share-card-session">Condividi card PNG</button></div>' +
         tgDirectBtn +
         '<div class="confirm-actions"><button class="secondary" type="button" data-action="records">Vedi i record</button></div>' +
         '<div class="confirm-actions"><button class="secondary" type="button" data-action="history">Vedi lo storico</button></div></section>';
@@ -5885,6 +5886,7 @@ function gmLiteFromRecent(recent) {
           '<div class="session-ex-list">' + exRows + "</div>" +
           '<div class="session-actions">' +
             '<button class="secondary" type="button" data-action="repeat-session" data-index="' + idx + '">Ripeti questa</button>' +
+            '<button class="secondary" type="button" data-action="share-card-history" data-index="' + idx + '">Card PNG</button>' +
             (tgDirectStatusObj().configured ? '<button class="secondary" type="button" data-action="tg-direct-send-history" data-index="' + idx + '">Telegram</button>' : "") +
             '<button class="secondary" type="button" data-action="edit-session" data-index="' + idx + '">Modifica</button>' +
             '<button class="ghost danger" type="button" data-action="delete-session" data-index="' + idx + '">Elimina</button>' +
@@ -9963,6 +9965,38 @@ function gmLiteFromRecent(recent) {
       });
     }
 
+    function shareWorkoutPngCard(opts) {
+      var pe = window.PalestraEnhancements;
+      if (!pe || typeof pe.renderShareCardDataUrl !== "function") return;
+      var card = null;
+      try { card = pe.renderShareCardDataUrl(opts); } catch (err) { card = null; }
+      if (!card || !card.dataUrl) return;
+      var base64 = card.dataUrl.split(",")[1] || "";
+      var n = nativeV3();
+      if (n && typeof n.exportFile === "function" && base64) {
+        try { n.exportFile(card.fileName, "image/png", base64, "share"); return; } catch (err) {}
+      }
+      try {
+        var bin = atob(base64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        var blob = new Blob([bytes], { type: "image/png" });
+        var file = typeof File === "function" ? new File([blob], card.fileName, { type: "image/png" }) : null;
+        if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: "Palestra · Scheda " + (opts.code || "") }).catch(function () {});
+          return;
+        }
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = card.fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+      } catch (err) {}
+    }
+
     function nativeTgDirect() {
       var n = nativeV3();
       return (n && typeof n.telegramDirectStatus === "function") ? n : null;
@@ -11625,6 +11659,50 @@ function gmLiteFromRecent(recent) {
         try { nTgA.telegramDirectSave("", curA.chatId || "", !curA.autoPostSave); } catch (err) {}
         haptic(8);
         render(true);
+        return;
+      }
+      if (action === "share-card-session") {
+        if (!summary) return;
+        haptic(10);
+        var scDur = lastHealthWindow && lastHealthWindow.start && lastHealthWindow.end > lastHealthWindow.start
+          ? Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000))
+          : 0;
+        var scHr = (healthCache && healthCache.openHr) || {};
+        shareWorkoutPngCard({
+          code: summary.code,
+          dateIso: summary.date,
+          dateLabel: itDate(summary.date),
+          sets: summary.sets,
+          tonnage: summary.tonnage,
+          delta: summary.delta,
+          durationMin: scDur,
+          bodyWeightKg: latestBodyWeightKg(),
+          hrAvg: scHr.avg || 0,
+          hrMax: scHr.max || 0,
+          prs: prs || [],
+          exercises: lastSavedExercises || [],
+          version: "v3.25.0"
+        });
+        return;
+      }
+      if (action === "share-card-history") {
+        var scIdx = Number(button.getAttribute("data-index"));
+        var scSess = ((data && data.recent) || [])[scIdx];
+        if (!scSess) return;
+        haptic(10);
+        shareWorkoutPngCard({
+          code: scSess.code,
+          dateIso: scSess.date,
+          dateLabel: itDate(scSess.date),
+          sets: scSess.sets,
+          tonnage: scSess.tonnage,
+          delta: 0,
+          durationMin: 0,
+          bodyWeightKg: latestBodyWeightKg(),
+          prs: [],
+          exercises: scSess.exercises || [],
+          version: "v3.25.0"
+        });
         return;
       }
       if (action === "tg-direct-send-session") {
