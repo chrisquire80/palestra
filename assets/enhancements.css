@@ -857,9 +857,8 @@ html[data-theme="light"] .stepper {
 .tabbar {
   background: rgba(11, 13, 10, 0.84) !important;
   backdrop-filter: blur(12px) saturate(150%);
-  transform: translateZ(0);
   -webkit-backdrop-filter: blur(12px) saturate(150%);
-  transform: translateZ(0);
+  transform: translate3d(-50%, 0, 0);
   border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom)) !important;
 }
