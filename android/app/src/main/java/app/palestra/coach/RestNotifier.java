@@ -27,7 +27,8 @@ final class RestNotifier {
     static final String CH_COUNT_OLD = "palestra_rest_count_v1";
     static final String CH_DONE = "palestra_rest_done_v1";
     /** Canale Solo Watch: alta priorita' per inoltro immediato a Zepp/Amazfit, ma muto e senza vibrazione sul telefono. */
-    static final String CH_DONE_WATCH = "palestra_rest_watch_v1";
+    static final String CH_DONE_WATCH_OLD = "palestra_rest_watch_v1";
+    static final String CH_DONE_WATCH = "palestra_rest_watch_v2";
     /** Canale a parte, importanza DEFAULT: cosi' il tasto sta sul blocco schermo senza diventare un secondo chip. */
     static final String CH_SET = "palestra_set_done_v1";
     static final int ID_COUNT = 7101;
@@ -65,10 +66,13 @@ final class RestNotifier {
         doneCh.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(doneCh);
 
+        try { nm.deleteNotificationChannel(CH_DONE_WATCH_OLD); } catch (Exception ignored) {}
         NotificationChannel watchCh = new NotificationChannel(CH_DONE_WATCH, ctx.getString(R.string.ch_done_watch_name), NotificationManager.IMPORTANCE_HIGH);
         watchCh.setDescription(ctx.getString(R.string.ch_done_watch_desc));
         watchCh.setSound(null, null);
-        watchCh.enableVibration(false);
+        // Micro-impulso da 1ms: impercettibile sul telefono ma evita che Android/Zepp classifichino il canale come silenzioso e lo blocchino sull'Amazfit.
+        watchCh.enableVibration(true);
+        watchCh.setVibrationPattern(new long[]{0, 1});
         watchCh.setShowBadge(false);
         watchCh.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(watchCh);
