@@ -364,7 +364,16 @@ final class RestNotifier {
                         .setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
             }
         }
-        if (!WatchCopy.shouldPlayPhoneSound(s.mode, watchOnly)) { whenFinished.run(); return; }
+        if (!WatchCopy.shouldPlayPhoneSound(s.mode, watchOnly)) {
+            if (watchOnly && TelegramDirect.isConfigured(ctx)) {
+                String body = WatchCopy.doneBody(s.label, watchDetail);
+                String ping = "⏱ <b>" + WatchCopy.doneTitle() + "</b>" + (body.isEmpty() ? "" : ("\n" + body));
+                TelegramDirect.sendWatchPingAsync(ctx, ping, whenFinished);
+                return;
+            }
+            whenFinished.run();
+            return;
+        }
         SoundPlayer.play(ctx, s.mode, s.vol, whenFinished);
     }
 }
