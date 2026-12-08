@@ -97,7 +97,9 @@ const server = http.createServer((req, res) => {
   await new Promise((r) => setTimeout(r, 600));
 
   check('no page errors', errors.length === 0, errors.slice(0, 3));
-  check('version banner', /v\d+\.\d+\.\d+/.test(await page.$eval('h1', (el) => el.textContent)));
+  const swVerMatch = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/APP_VERSION\s*=\s*['"](v[\d.]+)['"]/);
+  const expectedVer = swVerMatch ? swVerMatch[1] : '';
+  check('version banner matches sw.js APP_VERSION', !!expectedVer && (await page.$eval('h1', (el) => el.textContent)).indexOf(expectedVer) !== -1, expectedVer);
 
   await page.click('[data-action="weight"]');
   await page.waitForFunction(() => document.querySelector('[data-action="view-peso"]'));
@@ -126,7 +128,8 @@ const server = http.createServer((req, res) => {
   await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'dark'); });
   await page.click('[data-action="chart-load"][data-mode="tonnage"]');
   const darkSvg = await page.$eval('[data-chart="weight-load"] svg', (el) => el.outerHTML);
-  check('dark theme renders colored weight line in svg', /stroke="#[0-9a-f]{6}"/i.test(darkSvg));
+  const darkAccent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toLowerCase());
+  check('dark theme weight line uses active --accent token', !!darkAccent && darkSvg.toLowerCase().indexOf(darkAccent) !== -1, darkAccent);
 
   await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'light'); });
   await page.click('[data-action="history"]');
