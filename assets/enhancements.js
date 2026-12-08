@@ -1449,6 +1449,73 @@
     '</article>';
   }
 
+  var PALESTRA_CHANGELOG = [
+    {
+      version: "v3.32.0",
+      date: "Oggi",
+      items: [
+        "Schermata «Novità» in app: scopri subito cosa cambia dopo ogni aggiornamento (riapribile da Impostazioni).",
+        "Suite di test automatici su assets/calc.js per blindare XP, livelli, streak, 1RM Epley e record."
+      ]
+    },
+    {
+      version: "v3.30.0 – v3.31.0",
+      date: "Recente",
+      items: [
+        "Refactor modulare: CSS principale estratto in assets/app.css e calcoli gamification in assets/calc.js."
+      ]
+    },
+    {
+      version: "v3.27.0 – v3.29.0",
+      date: "Recente",
+      items: [
+        "Nuova grafica Material 3 Expressive su tutta l'app (tema chiaro e scuro).",
+        "✦ Coach Insight triangolati (Google Fit, Health Connect, Zepp e sessioni) su Oggi, Storico, Dieta, Peso e Record."
+      ]
+    }
+  ];
+
+  function openChangelogModal(currentVer) {
+    if (typeof document === "undefined") return false;
+    var existing = document.getElementById("palChangelogModal");
+    if (existing) existing.remove();
+    var ver = String(currentVer || PALESTRA_CHANGELOG[0].version);
+    var bodyHtml = PALESTRA_CHANGELOG.map(function (rel) {
+      return '<div class="m3-cl-block">' +
+        '<div class="m3-cl-head"><span class="m3-cl-ver">' + escHtml(rel.version) + '</span><span class="m3-cl-date">' + escHtml(rel.date) + '</span></div>' +
+        '<ul>' + rel.items.map(function (it) { return '<li>' + escHtml(it) + '</li>'; }).join("") + '</ul>' +
+      '</div>';
+    }).join("");
+    var wrap = document.createElement("div");
+    wrap.id = "palChangelogModal";
+    wrap.className = "m3-cl-backdrop";
+    wrap.setAttribute("role", "dialog");
+    wrap.setAttribute("aria-modal", "true");
+    wrap.innerHTML = '<div class="m3-cl-sheet">' +
+      '<div class="m3-cl-top"><span class="m3-sparkle">✦</span><h3>Novità di Palestra</h3><span class="m3-cl-pill">' + escHtml(ver) + '</span></div>' +
+      '<div class="m3-cl-body">' + bodyHtml + '</div>' +
+      '<button type="button" class="primary m3-cl-close">Ho capito</button>' +
+    '</div>';
+    function close() {
+      try { localStorage.setItem("palestra-seen-version", ver); } catch (e) {}
+      wrap.remove();
+    }
+    wrap.addEventListener("click", function (ev) {
+      if (ev.target === wrap || ev.target.closest(".m3-cl-close")) close();
+    });
+    document.body.appendChild(wrap);
+    return true;
+  }
+
+  function maybeShowChangelog(currentVer) {
+    if (typeof document === "undefined" || typeof localStorage === "undefined") return false;
+    var ver = String(currentVer || PALESTRA_CHANGELOG[0].version);
+    try {
+      if (localStorage.getItem("palestra-seen-version") === ver) return false;
+    } catch (e) { return false; }
+    return openChangelogModal(ver);
+  }
+
   return {
     cycleSupersetGroup: cycleSupersetGroup,
     supersetMeta: supersetMeta,
@@ -1477,6 +1544,9 @@
     buildTriangulatedInsights: buildTriangulatedInsights,
     renderHealthCoachHeroHtml: renderHealthCoachHeroHtml,
     renderRecoveryIndicatorsHtml: renderRecoveryIndicatorsHtml,
-    renderContextualInsightHtml: renderContextualInsightHtml
+    renderContextualInsightHtml: renderContextualInsightHtml,
+    PALESTRA_CHANGELOG: PALESTRA_CHANGELOG,
+    openChangelogModal: openChangelogModal,
+    maybeShowChangelog: maybeShowChangelog
   };
 }));
