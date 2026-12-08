@@ -1037,3 +1037,210 @@ html[data-theme="light"] .m3-range-pill.is-ok { background: #dcfce7; color: #166
 .m3-zbar { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
 html[data-theme="light"] .m3-zbar { background: rgba(20,24,20,0.08); }
 .m3-zbar i { display: block; height: 100%; border-radius: 999px; }
+
+
+/* ===== FULL MATERIAL 3 EXPRESSIVE UI OVERHAUL (v3.28.0) ===== */
+:root {
+  --bg: #0c1017 !important;
+  --surface: #151b26 !important;
+  --surface-2: #1c2433 !important;
+  --card: #151b26 !important;
+  --line: rgba(148, 163, 184, 0.14) !important;
+  --ink: #eef2ff !important;
+  --fg: #eef2ff !important;
+  --muted: #94a3b8 !important;
+  --accent: #4f8cff !important;
+  --accent-ink: #081226 !important;
+  --bar-bg: rgba(15, 20, 30, 0.92) !important;
+}
+html[data-theme="light"] {
+  --bg: #f3f6fc !important;
+  --surface: #ffffff !important;
+  --surface-2: #edf2fa !important;
+  --card: #ffffff !important;
+  --line: rgba(15, 23, 42, 0.08) !important;
+  --ink: #111827 !important;
+  --fg: #111827 !important;
+  --muted: #5b6475 !important;
+  --accent: #1a73e8 !important;
+  --accent-ink: #ffffff !important;
+  --bar-bg: rgba(255, 255, 255, 0.96) !important;
+}
+
+body {
+  background: var(--bg) !important;
+  background-image: none !important;
+  color: var(--ink) !important;
+}
+
+/* Header: clean Material 3 Expressive top bar */
+header {
+  padding-top: 8px !important;
+  margin-bottom: 14px !important;
+}
+header .ver {
+  background: rgba(79, 140, 255, 0.20) !important;
+  color: #93c5fd !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 3px 10px !important;
+  font-weight: 800 !important;
+}
+html[data-theme="light"] header .ver {
+  background: #d3e3fd !important;
+  color: #041e49 !important;
+}
+header .icon-link, header button.icon-link {
+  background: var(--surface-2) !important;
+  border: none !important;
+  border-radius: 999px !important;
+}
+
+/* Cards: generous 26px Material 3 Expressive containers */
+.card,
+.history details.session,
+.record,
+.meal-card,
+.coach-card,
+.m3-insight-card {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 26px !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.16) !important;
+}
+html[data-theme="light"] .card,
+html[data-theme="light"] .history details.session,
+html[data-theme="light"] .record,
+html[data-theme="light"] .meal-card,
+html[data-theme="light"] .coach-card,
+html[data-theme="light"] .m3-insight-card {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.06) !important;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05) !important;
+}
+
+/* Buttons: Material 3 Expressive full pills */
+button.primary,
+.primary {
+  background: #1a73e8 !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 999px !important;
+  box-shadow: 0 4px 14px rgba(26, 115, 232, 0.28) !important;
+  font-weight: 800 !important;
+}
+button.secondary,
+.secondary {
+  background: rgba(79, 140, 255, 0.16) !important;
+  color: #bfdbfe !important;
+  border: none !important;
+  border-radius: 999px !important;
+  font-weight: 800 !important;
+}
+html[data-theme="light"] button.secondary,
+html[data-theme="light"] .secondary {
+  background: #d3e3fd !important;
+  color: #041e49 !important;
+}
+button.ghost,
+.ghost {
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+  border: none !important;
+  border-radius: 999px !important;
+}
+
+/* Segmented controls & workout tabs */
+.seg-btn,
+.pick,
+.day-pick {
+  border-radius: 999px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+}
+.seg-btn.is-on,
+.pick.is-on,
+.day-pick.is-on,
+.seg-btn[aria-pressed="true"],
+.seg-btn[aria-checked="true"] {
+  background: #1a73e8 !important;
+  color: #ffffff !important;
+  border-color: #1a73e8 !important;
+  box-shadow: 0 3px 10px rgba(26, 115, 232, 0.26) !important;
+}
+
+/* Set rows & exercise inputs */
+.set {
+  background: var(--surface-2) !important;
+  border: 1px solid transparent !important;
+  border-radius: 20px !important;
+}
+.set.is-done {
+  background: rgba(34, 197, 94, 0.12) !important;
+  border-color: rgba(34, 197, 94, 0.30) !important;
+}
+html[data-theme="light"] .set.is-done {
+  background: #ecfdf5 !important;
+  border-color: #bbf7d0 !important;
+}
+input, select, textarea, .ex-cue, .extra input {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 16px !important;
+  color: var(--ink) !important;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none !important;
+  border-color: #1a73e8 !important;
+  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.20) !important;
+}
+
+/* Floating Rest Timer: Material 3 Expressive */
+.timer {
+  background: var(--surface) !important;
+  border: 1px solid rgba(79, 140, 255, 0.42) !important;
+  border-radius: 26px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32) !important;
+}
+html[data-theme="light"] .timer {
+  background: #ffffff !important;
+  border-color: #bfdbfe !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14) !important;
+}
+.timer-prog { stroke: #1a73e8 !important; }
+
+/* Bottom Tab Bar: Material 3 Expressive pill indicator (centered via translate3d) */
+.tabbar {
+  background: var(--bar-bg) !important;
+  border-top: 1px solid var(--line) !important;
+  transform: translate3d(-50%, 0, 0) !important;
+  padding: 6px 10px calc(8px + env(safe-area-inset-bottom)) !important;
+}
+.tab-btn {
+  border-radius: 999px !important;
+  color: var(--muted) !important;
+  font-weight: 700 !important;
+}
+.tab-btn[aria-current="page"] {
+  background: rgba(79, 140, 255, 0.24) !important;
+  color: #93c5fd !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] .tab-btn[aria-current="page"] {
+  background: #d3e3fd !important;
+  color: #041e49 !important;
+  box-shadow: none !important;
+}
+
+/* PR badges & chips */
+.pr-badge, .sync-chip {
+  background: rgba(79, 140, 255, 0.18) !important;
+  color: #93c5fd !important;
+  border-radius: 999px !important;
+}
+html[data-theme="light"] .pr-badge,
+html[data-theme="light"] .sync-chip {
+  background: #d3e3fd !important;
+  color: #041e49 !important;
+}
