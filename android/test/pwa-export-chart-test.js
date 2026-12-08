@@ -170,9 +170,8 @@ const server = http.createServer((req, res) => {
   check('print uses the native dialog, not window.print', printed.native === true && printed.web === 0, printed);
 
   await page.evaluate(() => document.querySelector('[data-action="settings"]').click());
-  await page.waitForFunction(() => document.body.innerText.indexOf('Amazfit') !== -1, { timeout: 4000 });
-  await new Promise((r) => setTimeout(r, 200));
-  const settings = await page.evaluate(() => document.body.innerText);
+  await page.waitForFunction(() => document.body.textContent.indexOf('Health Connect') !== -1 && document.body.textContent.indexOf('Corsa') !== -1, { timeout: 4000 });
+  const settings = await page.evaluate(() => document.body.textContent);
   check('settings explain the Zepp path', settings.indexOf('Collegamento account di terze parti') !== -1 && settings.indexOf('Health Connect') !== -1);
   check('settings show the watch workout', settings.indexOf('Corsa') !== -1 && settings.indexOf('Zepp') !== -1 && /8[.\u00a0\u202f]?432/.test(settings), settings.slice(settings.indexOf('Health Connect'), settings.indexOf('Health Connect') + 700));
 
