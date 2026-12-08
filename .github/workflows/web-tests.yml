@@ -25,3 +25,10 @@ jobs:
           node android/test/enhancements-test.js
           node android/test/recovery-calendar-test.js
           node android/test/session-snapshot-test.js
+      - name: Install puppeteer-core for browser E2E
+        run: npm install --no-save puppeteer-core
+      - name: Run browser E2E smoke & chart export tests
+        run: |
+          CHROME_PATH=$(which google-chrome-stable || which google-chrome)
+          CHROME_PATH="$CHROME_PATH" node android/test/pwa-smoke-e2e-test.js
+          CHROME_PATH="$CHROME_PATH" node android/test/pwa-export-chart-test.js
