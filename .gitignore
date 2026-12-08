@@ -1,6 +1,4 @@
-.github/
 icons/*.b64
-scripts/
 android/.gradle/
 android/build/
 android/app/build/

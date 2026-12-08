@@ -1,0 +1,9 @@
+# Enforce consistent LF line endings across OSes
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.wav binary
+*.ogg binary
