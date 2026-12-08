@@ -1370,6 +1370,85 @@
       zonesHtml;
   }
 
+
+  function renderContextualInsightHtml(tab, healthCache, data, extra) {
+    var hc = (healthCache && !healthCache.error) ? healthCache : {};
+    var d = data || {};
+    var ex = extra || {};
+    var title = "", body = "", sub = "";
+
+    if (tab === "history") {
+      var rec = Array.isArray(d.recent) ? d.recent : [];
+      var last3 = rec.slice(0, 3), prev3 = rec.slice(3, 6);
+      var avg = function (arr) {
+        if (!arr.length) return 0;
+        var sum = 0; for (var i = 0; i < arr.length; i++) sum += Number(arr[i].tonnage) || 0;
+        return Math.round(sum / arr.length);
+      };
+      var a1 = avg(last3), a2 = avg(prev3);
+      var watchW = (hc.workouts || []).filter(function (w) { return w && w.source !== "palestra"; });
+      if (a1 > 0 && a2 > 0) {
+        var pct = Math.round(((a1 - a2) / a2) * 100);
+        title = pct >= 0 ? ("Volume in crescita (+" + pct + "%)") : ("Volume più leggero (" + pct + "%)");
+        body = "Media ultime " + last3.length + " sessioni: " + fmtNum(a1) + " kg (vs " + fmtNum(a2) + " kg precedenti).";
+      } else {
+        title = rec.length + " sessioni registrate nello storico";
+        body = rec.length ? ("Ultima sessione: Scheda " + rec[0].code + " · " + fmtNum(Math.round(rec[0].tonnage || 0)) + " kg.") : "Registra la prima sessione per attivare il trend di carico.";
+      }
+      sub = "Incrocio Zepp / Fit: " + (watchW.length ? (watchW.length + " attività cardio/esterne negli ultimi 21 gg") : "nessuna attività cardio esterna recente") +
+        (hc.steps != null ? (" · " + String(hc.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " passi oggi.") : ".");
+    } else if (tab === "diet") {
+      var eatenKcal = Number(ex.eatenKcal) || 0;
+      var eatenProt = Number(ex.eatenProt) || 0;
+      var targetKcal = Number(ex.targetKcal) || 0;
+      var burned = hc.caloriesBurned != null ? Number(hc.caloriesBurned) : null;
+      if (burned != null && eatenKcal > 0) {
+        var diff = Math.round(burned - eatenKcal);
+        title = diff >= 0 ? ("Bilancio energetico: margine ~" + diff + " kcal") : ("Surplus di ~" + Math.abs(diff) + " kcal");
+        body = "Hai spuntato " + eatenKcal + " kcal (" + eatenProt + "g proteine) a fronte di " + burned + " kcal bruciate oggi su Google Fit / Health Connect.";
+      } else if (eatenKcal > 0) {
+        title = "Aderenza di oggi: " + eatenKcal + " kcal · " + eatenProt + "g prot";
+        body = targetKcal > 0 ? ("Sei al " + Math.min(100, Math.round((eatenKcal / targetKcal) * 100)) + "% del piano giornaliero (" + targetKcal + " kcal).") : "Continua a spuntare i pasti: vengono sincronizzati anche con Google Fit.";
+      } else {
+        title = "Pronto a tracciare i pasti di oggi";
+        body = burned != null ? ("Google Fit / Health Connect segna già " + burned + " kcal bruciate oggi.") : "Spunta i pasti man mano che li completi per vedere il bilancio energetico live.";
+      }
+      sub = (hc.steps != null ? ("Passi oggi: " + String(hc.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " · ") : "") + "Ogni pasto spuntato si sincronizza con Health Connect / Google Fit.";
+    } else if (tab === "weight") {
+      var ws = Array.isArray(d.weights) ? d.weights : [];
+      var latest = ws[0] ? Number(String(ws[0].kg).replace(",", ".")) : (hc.weightKg != null ? Number(hc.weightKg) : null);
+      var older = ws.length >= 2 ? Number(String(ws[Math.min(ws.length - 1, 6)].kg).replace(",", ".")) : null;
+      if (latest != null && older != null && isFinite(latest) && isFinite(older)) {
+        var dw = Math.round((latest - older) * 10) / 10;
+        title = Math.abs(dw) < 0.2 ? "Peso stabile (" + fmtNum(latest) + " kg)" : ("Trend peso: " + (dw > 0 ? "+" : "") + fmtNum(dw) + " kg");
+        body = "Ultimo peso " + fmtNum(latest) + " kg rispetto a " + fmtNum(older) + " kg nelle ultime pesate.";
+      } else {
+        title = latest != null ? ("Peso attuale: " + fmtNum(latest) + " kg") : "Inizia a registrare il peso";
+        body = "Aggiungi almeno 2 pesate per calcolare il trend reale e incrociarlo con dieta e volume.";
+      }
+      sub = "Ogni pesata salvata viene scritta automaticamente in Health Connect → Google Fit.";
+    } else if (tab === "records") {
+      var recs = Array.isArray(d.records) ? d.records : [];
+      var best = null;
+      for (var r = 0; r < recs.length; r++) {
+        if (!best || (Number(recs[r].maxLoad) || 0) > (Number(best.maxLoad) || 0)) best = recs[r];
+      }
+      title = recs.length ? (recs.length + " record personali attivi") : "Costruisci i tuoi primi record";
+      body = best ? ("Carico massimo attuale: " + best.name + " (" + fmtNum(best.maxLoad) + " kg" + (best.epley ? (", 1RM stimato " + fmtNum(Math.round(best.epley)) + " kg") : "") + ").") : "Completa una sessione per iniziare a tracciare i PR automatici.";
+      var sleepM = hc.sleep && hc.sleep.last && hc.sleep.last.minutes;
+      sub = sleepM ? ("Recupero: stanotte " + Math.floor(sleepM / 60) + "h " + (sleepM % 60) + "m di sonno" + (hc.hrv ? (" · HRV " + Math.round(hc.hrv) + " ms") : "") + " — i PR arrivano dopo notti sopra media.") : "I picchi di forza si costruiscono incrociando progressione dei carichi e recupero.";
+    } else {
+      return "";
+    }
+
+    return '<article class="m3-insight-card" style="margin-bottom:12px">' +
+      '<div class="m3-insight-head"><span class="m3-sparkle">✦</span><span>Coach Insight</span></div>' +
+      '<h3>' + escHtml(title) + '</h3>' +
+      '<p>' + escHtml(body) + '</p>' +
+      '<p class="m3-insight-sub">' + escHtml(sub) + '</p>' +
+    '</article>';
+  }
+
   return {
     cycleSupersetGroup: cycleSupersetGroup,
     supersetMeta: supersetMeta,
@@ -1397,6 +1476,7 @@
     renderShareCardDataUrl: renderShareCardDataUrl,
     buildTriangulatedInsights: buildTriangulatedInsights,
     renderHealthCoachHeroHtml: renderHealthCoachHeroHtml,
-    renderRecoveryIndicatorsHtml: renderRecoveryIndicatorsHtml
+    renderRecoveryIndicatorsHtml: renderRecoveryIndicatorsHtml,
+    renderContextualInsightHtml: renderContextualInsightHtml
   };
 }));

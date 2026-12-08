@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.28.0"></script>
+  <script src="./assets/enhancements.js?v=3.29.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1798,7 +1798,7 @@
       .chart { height: 160px; }
     }
   </style>
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.28.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.29.0">
 </head>
 <body>
   <div class="shell">
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.28.0</span></h1>
+          <h1>Palestra <span class="ver">v3.29.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -5955,7 +5955,9 @@ function gmLiteFromRecent(recent) {
           '<select id="historyExercise" class="history-select" aria-label="Filtra per esercizio">' + exOpts + "</select>" +
           "</div>";
       }
-      return '<section class="history"><div class="history-top"><h2>Storico</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
+      var peH = window.PalestraEnhancements;
+      var histIns = (peH && typeof peH.renderContextualInsightHtml === "function") ? peH.renderContextualInsightHtml("history", healthCache, data, null) : "";
+      return '<section class="history"><div class="history-top"><h2>Storico</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + histIns +
         '<div class="session-actions no-print" style="margin:0 0 8px"><button class="secondary" type="button" data-action="report">Esporta riepilogo</button></div>' +
         exportActionsHtml() +
         '<p class="muted no-print">Il CSV si apre in Excel in italiano: separatore punto e virgola, decimali con la virgola. Il PDF è lo storico delle serie, non solo il mese del riepilogo. Sono le sessioni presenti in app.</p>' +
@@ -7910,7 +7912,10 @@ function gmLiteFromRecent(recent) {
         return '<button class="ghost' + on + '" type="button" data-action="meal-day" data-day="' + esc(item.name) + '" aria-pressed="' + (selected ? "true" : "false") + '" aria-selected="' + (selected ? "true" : "false") + '">' + esc(short) + "</button>";
       }).join("");
       var note = plan.note ? '<p class="plan-note">' + esc(plan.note) + "</p>" : "";
-      var totals = day && day.totals ? '<p class="plan-totals">Totale ' + esc(day.name) + ": " + esc(formatMacros(day.totals)) + "</p>" : "";
+      var peD = window.PalestraEnhancements;
+      var doneM = (day && isToday) ? doneMacrosForDay(day, (data && data.today) || "") : null;
+      var dietIns = (peD && typeof peD.renderContextualInsightHtml === "function") ? peD.renderContextualInsightHtml("diet", healthCache, data, { eatenKcal: doneM && doneM.kcal, eatenProt: doneM && doneM.prot, targetKcal: day && day.totals && day.totals.kcal }) : "";
+      var totals = dietIns + (day && day.totals ? '<p class="plan-totals">Totale ' + esc(day.name) + ": " + esc(formatMacros(day.totals)) + "</p>" : "");
       var intro = '<p class="muted">' + (isToday ? "Piano di oggi, " : "Piano del ") + esc(day ? day.name : "") + ".</p>";
       var todayMacros = isToday ? paintTodayMacros(day) : "";
       var uploadUi = paintMealPlanUpload();
@@ -7956,7 +7961,9 @@ function gmLiteFromRecent(recent) {
       var tabs = '<div class="subnav" role="tablist" aria-label="Peso e dieta"><button class="ghost' + (pianoOn ? " is-on" : "") + '" type="button" role="tab" data-action="view-piano" aria-selected="' + (pianoOn ? "true" : "false") + '" aria-pressed="' + (pianoOn ? "true" : "false") + '">Piano</button>' +
         '<button class="ghost' + (pianoOn ? "" : " is-on") + '" type="button" role="tab" data-action="view-peso" aria-selected="' + (pianoOn ? "false" : "true") + '" aria-pressed="' + (pianoOn ? "false" : "true") + '">Peso</button></div>';
       var alert = errorText && view === "weight" && pianoOn ? '<p class="alert">' + esc(errorText) + "</p>" : "";
-      return '<section class="history"><div class="history-top"><h2>Peso e dieta</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
+      var peW = window.PalestraEnhancements;
+      var wIns = (peW && typeof peW.renderContextualInsightHtml === "function") ? peW.renderContextualInsightHtml("weight", healthCache, data, null) : "";
+      return '<section class="history"><div class="history-top"><h2>Peso e dieta</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + wIns +
         tabs + alert + (pianoOn ? paintMealPlan() : paintWeightLog()) + "</section>";
     }
 
@@ -8424,7 +8431,9 @@ function gmLiteFromRecent(recent) {
             seen[g].map(function (c) { return recordCardHtml(c, false); }).join("") + "</div>";
         }).join("");
       }
-      return '<section class="history records-view"><div class="history-top"><h2>Record personali</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
+      var peR = window.PalestraEnhancements;
+      var rIns = (peR && typeof peR.renderContextualInsightHtml === "function") ? peR.renderContextualInsightHtml("records", healthCache, data, null) : "";
+      return '<section class="history records-view"><div class="history-top"><h2>Record personali</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + rIns +
         recentBlock + miles + '<div class="record-section"><h3>Record per esercizio</h3>' + filterBar + "</div>" + body + "</section>";
     }
 
@@ -11687,7 +11696,7 @@ function gmLiteFromRecent(recent) {
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.28.0"
+          version: "v3.29.0"
         });
         return;
       }
@@ -11707,7 +11716,7 @@ function gmLiteFromRecent(recent) {
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.28.0"
+          version: "v3.29.0"
         });
         return;
       }

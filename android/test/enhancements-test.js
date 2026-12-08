@@ -206,3 +206,16 @@ test("Material 3 Health Coach triangulates Fit, Health Connect, Zepp, and sessio
   const ind = pe.renderRecoveryIndicatorsHtml({ restingHr: 58, hrv: 54, openHr: { avg: 128, max: 162 } }, [], "2026-12-08", 3, null);
   assert.ok(ind.includes("Zone battito cardiaco") && ind.includes("Nell'intervallo"));
 });
+
+test("Contextual Coach Insights render across history, diet, weight, and records", () => {
+  const hc = { steps: 6400, caloriesBurned: 2300, sleep: { last: { minutes: 440 } }, hrv: 58, workouts: [{ source: "zepp" }] };
+  const data = {
+    recent: [{ code: "A", tonnage: 8500 }, { code: "B", tonnage: 8200 }, { code: "A", tonnage: 8100 }, { code: "B", tonnage: 7500 }],
+    weights: [{ kg: 80.6 }, { kg: 81.2 }],
+    records: [{ name: "Squat", maxLoad: 115, epley: 134 }]
+  };
+  assert.ok(pe.renderContextualInsightHtml("history", hc, data).includes("Volume in crescita"));
+  assert.ok(pe.renderContextualInsightHtml("diet", hc, data, { eatenKcal: 1500, eatenProt: 120 }).includes("margine ~800 kcal"));
+  assert.ok(pe.renderContextualInsightHtml("weight", hc, data).includes("-0,6 kg"));
+  assert.ok(pe.renderContextualInsightHtml("records", hc, data).includes("Squat"));
+});
