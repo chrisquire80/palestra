@@ -391,63 +391,112 @@
 
   function renderBodyHeatmapHtml(recoveryMap, selectedKey) {
     if (!recoveryMap) return "";
-    function clsOf(key) {
+    function stateOf(key) {
       var info = recoveryMap[key] || { state: "fresh" };
-      return "hm-muscle is-" + info.state + (selectedKey === key ? " is-selected" : "");
+      return info.state || "fresh";
+    }
+    function clsOf(key) {
+      return "hm-muscle is-" + stateOf(key) + (selectedKey === key ? " is-selected" : "");
     }
     function attrOf(key) {
       return 'class="' + clsOf(key) + '" data-action="heatmap-pick" data-muscle="' + escHtml(key) + '" role="button" tabindex="0" aria-label="' + escHtml(key) + '"';
     }
 
+    var defs =
+      '<defs>' +
+        '<linearGradient id="hmGradFresh" x1="0%" y1="0%" x2="0%" y2="100%">' +
+          '<stop offset="0%" stop-color="#6ee7b7"/><stop offset="45%" stop-color="#34d399"/><stop offset="100%" stop-color="#15803d"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="hmGradRec" x1="0%" y1="0%" x2="0%" y2="100%">' +
+          '<stop offset="0%" stop-color="#fde047"/><stop offset="50%" stop-color="#eab308"/><stop offset="100%" stop-color="#a16207"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="hmGradFat" x1="0%" y1="0%" x2="0%" y2="100%">' +
+          '<stop offset="0%" stop-color="#fca5a5"/><stop offset="45%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/>' +
+        '</linearGradient>' +
+        '<filter id="hmGlowFresh" x="-25%" y="-25%" width="150%" height="150%">' +
+          '<feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#4ade80" flood-opacity="0.45"/>' +
+        '</filter>' +
+        '<filter id="hmGlowRec" x="-25%" y="-25%" width="150%" height="150%">' +
+          '<feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#facc15" flood-opacity="0.45"/>' +
+        '</filter>' +
+        '<filter id="hmGlowFat" x="-25%" y="-25%" width="150%" height="150%">' +
+          '<feDropShadow dx="0" dy="0" stdDeviation="3.0" flood-color="#f87171" flood-opacity="0.55"/>' +
+        '</filter>' +
+      '</defs>';
+
+    // Anatomical human silhouette (front & back share clean athletic proportions)
+    var bodyOutline =
+      '<path class="hm-body-sil" d="M90 12 C79 12 73 20 73 30 C73 38 77 45 81 48 L81 55 C70 59 54 63 44 71 C36 78 32 91 29 109 L23 145 L18 176 C17 183 22 187 27 185 L34 162 L40 132 L46 108 L49 124 L51 158 C48 176 46 196 47 216 L51 258 L49 294 L46 318 C46 325 53 328 60 326 L64 316 L67 284 L74 244 L83 196 L90 184 L97 196 L106 244 L113 284 L116 316 L120 326 C127 328 134 325 134 318 L131 294 L129 258 L133 216 C134 196 132 176 129 158 L131 124 L134 108 L140 132 L146 162 L153 185 C158 187 163 183 162 176 L157 145 L151 109 C148 91 144 78 136 71 C126 63 110 59 99 55 L99 48 C103 45 107 38 107 30 C107 20 101 12 90 12 Z"/>';
+
     var frontSvg =
-      '<svg class="hm-svg" viewBox="0 0 120 230" aria-label="Mappa muscolare anteriore">' +
-      '<circle class="hm-body" cx="60" cy="22" r="13"/>' +
-      '<rect class="hm-body" x="53" y="34" width="14" height="10" rx="4"/>' +
-      '<path class="hm-body" d="M36 46 Q60 40 84 46 L80 118 L40 118 Z"/>' +
-      // Spalle (front)
-      '<ellipse ' + attrOf("Spalle") + ' cx="32" cy="54" rx="10" ry="11"/>' +
-      '<ellipse ' + attrOf("Spalle") + ' cx="88" cy="54" rx="10" ry="11"/>' +
-      // Petto
-      '<path ' + attrOf("Petto") + ' d="M40 48 Q50 45 59 50 L59 70 Q47 73 39 65 Z"/>' +
-      '<path ' + attrOf("Petto") + ' d="M80 48 Q70 45 61 50 L61 70 Q73 73 81 65 Z"/>' +
-      // Braccia (Bicipiti + avambracci)
-      '<rect ' + attrOf("Braccia") + ' x="20" y="65" width="13" height="36" rx="6"/>' +
-      '<rect ' + attrOf("Braccia") + ' x="87" y="65" width="13" height="36" rx="6"/>' +
-      '<rect class="hm-body" x="19" y="103" width="11" height="26" rx="5"/>' +
-      '<rect class="hm-body" x="90" y="103" width="11" height="26" rx="5"/>' +
-      // Core (Addome)
-      '<rect ' + attrOf("Core") + ' x="45" y="74" width="30" height="40" rx="8"/>' +
-      // Gambe (Quadricipiti)
-      '<path ' + attrOf("Gambe") + ' d="M40 120 L58 120 L56 172 L42 172 Z"/>' +
-      '<path ' + attrOf("Gambe") + ' d="M62 120 L80 120 L78 172 L64 172 Z"/>' +
-      '<rect ' + attrOf("Gambe") + ' x="43" y="176" width="12" height="40" rx="5"/>' +
-      '<rect ' + attrOf("Gambe") + ' x="65" y="176" width="12" height="40" rx="5"/>' +
+      '<svg class="hm-svg hm-anat" viewBox="0 0 180 340" aria-label="Mappa muscolare anteriore">' +
+      defs + bodyOutline +
+      // Collo / Trapezi superiori (Spalle)
+      '<path ' + attrOf("Spalle") + ' d="M81 55 Q72 62 59 68 L74 71 L84 61 Z"/>' +
+      '<path ' + attrOf("Spalle") + ' d="M99 55 Q108 62 121 68 L106 71 L96 61 Z"/>' +
+      // Deltoidi anteriori/laterali (Spalle)
+      '<path ' + attrOf("Spalle") + ' d="M58 68 C45 71 37 82 37 97 C44 97 51 92 55 83 Z"/>' +
+      '<path ' + attrOf("Spalle") + ' d="M122 68 C135 71 143 82 143 97 C136 97 129 92 125 83 Z"/>' +
+      // Pettorali (Petto)
+      '<path ' + attrOf("Petto") + ' d="M56 71 C67 67 80 68 88 73 L88 100 C77 104 61 101 55 91 Z"/>' +
+      '<path ' + attrOf("Petto") + ' d="M124 71 C113 67 100 68 92 73 L92 100 C103 104 119 101 125 91 Z"/>' +
+      // Bicipiti + Avambracci (Braccia)
+      '<path ' + attrOf("Braccia") + ' d="M37 99 C33 112 32 125 36 135 C42 133 47 122 49 106 Z"/>' +
+      '<path ' + attrOf("Braccia") + ' d="M143 99 C147 112 148 125 144 135 C138 133 133 122 131 106 Z"/>' +
+      '<path ' + attrOf("Braccia") + ' d="M34 139 C29 151 25 163 25 174 C30 172 35 160 39 144 Z"/>' +
+      '<path ' + attrOf("Braccia") + ' d="M146 139 C151 151 155 163 155 174 C150 172 145 160 141 144 Z"/>' +
+      // Addominali 6-pack + Obliqui (Core)
+      '<rect ' + attrOf("Core") + ' x="75" y="105" width="13" height="14" rx="4"/>' +
+      '<rect ' + attrOf("Core") + ' x="92" y="105" width="13" height="14" rx="4"/>' +
+      '<rect ' + attrOf("Core") + ' x="75" y="122" width="13" height="15" rx="4"/>' +
+      '<rect ' + attrOf("Core") + ' x="92" y="122" width="13" height="15" rx="4"/>' +
+      '<rect ' + attrOf("Core") + ' x="76" y="140" width="12" height="15" rx="4"/>' +
+      '<rect ' + attrOf("Core") + ' x="92" y="140" width="12" height="15" rx="4"/>' +
+      '<path ' + attrOf("Core") + ' d="M77 158 L88 158 L88 176 L80 171 Z"/>' +
+      '<path ' + attrOf("Core") + ' d="M92 158 L103 158 L100 171 L92 176 Z"/>' +
+      '<path ' + attrOf("Core") + ' d="M57 104 C62 106 68 108 72 110 L71 154 C64 150 58 138 56 122 Z"/>' +
+      '<path ' + attrOf("Core") + ' d="M123 104 C118 106 112 108 108 110 L109 154 C116 150 122 138 124 122 Z"/>' +
+      // Quadricipiti (Retto femorale, Vasto laterale, Vasto mediale) + Tibiali (Gambe)
+      '<path ' + attrOf("Gambe") + ' d="M54 172 C49 193 50 218 56 239 C62 232 64 206 64 182 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M126 172 C131 193 130 218 124 239 C118 232 116 206 116 182 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M66 178 C64 202 64 226 67 244 C73 240 77 218 78 190 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M114 178 C116 202 116 226 113 244 C107 240 103 218 102 190 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M79 186 C78 206 76 224 73 238 C79 233 84 214 86 192 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M101 186 C102 206 104 224 107 238 C101 233 96 214 94 192 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M54 260 C51 278 52 298 56 312 C62 304 64 284 63 262 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M126 260 C129 278 128 298 124 312 C118 304 116 284 117 262 Z"/>' +
       '</svg>';
 
     var backSvg =
-      '<svg class="hm-svg" viewBox="0 0 120 230" aria-label="Mappa muscolare posteriore">' +
-      '<circle class="hm-body" cx="60" cy="22" r="13"/>' +
-      '<rect class="hm-body" x="53" y="34" width="14" height="10" rx="4"/>' +
-      '<path class="hm-body" d="M36 46 Q60 40 84 46 L80 118 L40 118 Z"/>' +
-      // Spalle (post)
-      '<ellipse ' + attrOf("Spalle") + ' cx="32" cy="54" rx="10" ry="11"/>' +
-      '<ellipse ' + attrOf("Spalle") + ' cx="88" cy="54" rx="10" ry="11"/>' +
-      // Dorso (Trapezio + Dorsali)
-      '<path ' + attrOf("Dorso") + ' d="M44 42 L76 42 L82 68 L74 102 L46 102 L38 68 Z"/>' +
-      // Braccia (Tricipiti)
-      '<rect ' + attrOf("Braccia") + ' x="20" y="65" width="13" height="36" rx="6"/>' +
-      '<rect ' + attrOf("Braccia") + ' x="87" y="65" width="13" height="36" rx="6"/>' +
-      '<rect class="hm-body" x="19" y="103" width="11" height="26" rx="5"/>' +
-      '<rect class="hm-body" x="90" y="103" width="11" height="26" rx="5"/>' +
-      // Gambe (Glutei + Femorali + Polpacci)
-      '<path ' + attrOf("Gambe") + ' d="M40 108 L80 108 L79 134 L41 134 Z"/>' +
-      '<rect ' + attrOf("Gambe") + ' x="41" y="137" width="16" height="36" rx="6"/>' +
-      '<rect ' + attrOf("Gambe") + ' x="63" y="137" width="16" height="36" rx="6"/>' +
-      '<rect ' + attrOf("Gambe") + ' x="43" y="177" width="12" height="39" rx="5"/>' +
-      '<rect ' + attrOf("Gambe") + ' x="65" y="177" width="12" height="39" rx="5"/>' +
+      '<svg class="hm-svg hm-anat" viewBox="0 0 180 340" aria-label="Mappa muscolare posteriore">' +
+      defs + bodyOutline +
+      // Trapezio completo (Dorso)
+      '<path ' + attrOf("Dorso") + ' d="M84 52 L96 52 L117 70 L90 124 L63 70 Z"/>' +
+      // Deltoidi posteriori (Spalle)
+      '<path ' + attrOf("Spalle") + ' d="M60 69 C45 72 37 83 37 98 C45 97 53 91 58 82 Z"/>' +
+      '<path ' + attrOf("Spalle") + ' d="M120 69 C135 72 143 83 143 98 C135 97 127 91 122 82 Z"/>' +
+      // Dorsali / Gran dorsale + Infraspinato + Lombari (Dorso)
+      '<path ' + attrOf("Dorso") + ' d="M60 85 L84 118 L76 150 C63 142 56 122 54 102 Z"/>' +
+      '<path ' + attrOf("Dorso") + ' d="M120 85 L96 118 L104 150 C117 142 124 122 126 102 Z"/>' +
+      '<path ' + attrOf("Dorso") + ' d="M81 126 L89 126 L88 158 L77 156 Z"/>' +
+      '<path ' + attrOf("Dorso") + ' d="M99 126 L91 126 L92 158 L103 156 Z"/>' +
+      // Tricipiti + Avambracci posteriori (Braccia)
+      '<path ' + attrOf("Braccia") + ' d="M37 100 C32 114 33 128 38 137 C45 134 49 121 50 105 Z"/>' +
+      '<path ' + attrOf("Braccia") + ' d="M143 100 C148 114 147 128 142 137 C135 134 131 121 130 105 Z"/>' +
+      '<path ' + attrOf("Braccia") + ' d="M35 140 C29 152 25 164 25 174 C31 171 36 159 40 144 Z"/>' +
+      '<path ' + attrOf("Braccia") + ' d="M145 140 C151 152 155 164 155 174 C149 171 144 159 140 144 Z"/>' +
+      // Glutei + Femorali + Polpacci (Gambe)
+      '<path ' + attrOf("Gambe") + ' d="M56 160 C68 156 82 158 88 166 L88 192 C76 196 58 191 54 176 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M124 160 C112 156 98 158 92 166 L92 192 C104 196 122 191 126 176 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M55 196 C52 216 54 236 60 250 C66 246 70 226 70 198 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M125 196 C128 216 126 236 120 250 C114 246 110 226 110 198 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M72 198 C71 220 71 238 74 249 C80 242 84 220 85 197 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M108 198 C109 220 109 238 106 249 C100 242 96 220 95 197 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M54 260 C50 278 52 298 58 311 C65 303 68 282 66 260 Z"/>' +
+      '<path ' + attrOf("Gambe") + ' d="M126 260 C130 278 128 298 122 311 C115 303 112 282 114 260 Z"/>' +
       '</svg>';
 
-    var detail = '<p class="hm-detail muted">Tocca un gruppo muscolare per vedere fatica e recupero.</p>';
+    var detail = '<div class="hm-detail hm-hint-box">👆 Tocca un gruppo muscolare per vedere fatica e recupero.</div>';
     if (selectedKey && recoveryMap[selectedKey]) {
       var d = recoveryMap[selectedKey];
       detail = '<div class="hm-detail is-' + d.state + '"><b>' + escHtml(d.key) + '</b> · ' +
@@ -457,8 +506,8 @@
     return '<article class="card chart-card hm-card" data-chart="body-heatmap">' +
       '<h3>Mappa recupero muscolare</h3>' +
       '<div class="hm-grid">' +
-      '<div class="hm-col"><span>Fronte</span>' + frontSvg + '</div>' +
-      '<div class="hm-col"><span>Retro</span>' + backSvg + '</div>' +
+      '<div class="hm-col"><span>FRONTE</span>' + frontSvg + '</div>' +
+      '<div class="hm-col"><span>RETRO</span>' + backSvg + '</div>' +
       '</div>' +
       '<div class="hm-legend">' +
       '<span><i class="hm-dot is-fresh"></i>Fresco</span>' +
@@ -1450,6 +1499,14 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {
+      version: "v3.35.0",
+      date: "Oggi",
+      items: [
+        "Nuova Mappa recupero muscolare anatomica scolpita (Fronte + Retro) con gradienti luminosi per stato di fatica.",
+        "Barre del Bilancio volume settimanale rifinite con marcatori dorati sulla fascia target."
+      ]
+    },
     {
       version: "v3.34.1",
       date: "Oggi",

@@ -1309,3 +1309,57 @@ html[data-text-scale="lg"] { font-size: 112%; }
 html[data-text-scale="xl"] { font-size: 124%; }
 html[data-contrast="high"] .card { border: 2px solid currentColor !important; }
 html[data-contrast="high"] .muted { opacity: 0.92 !important; }
+
+
+/* ===== Sculpted Anatomical Muscle Recovery Map & Volume Bars (v3.35.0) ===== */
+.hm-card .hm-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px; margin: 12px 0 8px; align-items: center;
+}
+.hm-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.hm-col > span {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
+  text-transform: uppercase; opacity: 0.68;
+}
+.hm-svg.hm-anat { width: 100%; max-width: 170px; height: auto; overflow: visible; }
+.hm-body-sil {
+  fill: #1b212a; stroke: #3b4554; stroke-width: 1.4; stroke-linejoin: round;
+}
+html[data-theme="light"] .hm-body-sil {
+  fill: #e2e8f0; stroke: #94a3b8; stroke-width: 1.4;
+}
+.hm-anat .hm-muscle {
+  cursor: pointer; stroke: rgba(10, 14, 20, 0.72); stroke-width: 1.1;
+  transition: transform 0.18s ease, filter 0.18s ease, opacity 0.18s ease;
+}
+html[data-theme="light"] .hm-anat .hm-muscle { stroke: rgba(255, 255, 255, 0.78); }
+.hm-anat .hm-muscle.is-fresh { fill: url(#hmGradFresh); filter: url(#hmGlowFresh); }
+.hm-anat .hm-muscle.is-recovering { fill: url(#hmGradRec); filter: url(#hmGlowRec); }
+.hm-anat .hm-muscle.is-fatigued { fill: url(#hmGradFat); filter: url(#hmGlowFat); }
+.hm-anat .hm-muscle.is-selected { stroke: #ffffff !important; stroke-width: 2.2 !important; }
+.hm-legend {
+  display: flex; justify-content: center; gap: 18px;
+  margin: 6px 0 12px; font-size: 0.82rem; font-weight: 600;
+}
+.hm-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.hm-dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
+.hm-dot.is-fresh { background: #4ade80; box-shadow: 0 0 8px rgba(74,222,128,0.65); }
+.hm-dot.is-recovering { background: #eab308; box-shadow: 0 0 8px rgba(234,179,8,0.65); }
+.hm-dot.is-fatigued { background: #f87171; box-shadow: 0 0 8px rgba(248,113,113,0.65); }
+.hm-hint-box {
+  text-align: center; padding: 12px 14px; border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line, rgba(255,255,255,0.09));
+  font-size: 0.84rem; color: var(--muted, #94a3b8); margin: 0;
+}
+html[data-theme="light"] .hm-hint-box { background: #f1f5f9; color: #475569; }
+.vol-track {
+  position: relative; height: 10px; border-radius: 999px;
+  background: rgba(255,255,255,0.07); overflow: visible; margin-top: 6px;
+}
+html[data-theme="light"] .vol-track { background: #e2e8f0; }
+.vol-target-band {
+  position: absolute; top: -2px; bottom: -2px;
+  background: rgba(234, 179, 8, 0.14);
+  border-left: 2px solid #eab308; border-right: 2px solid #eab308;
+  pointer-events: none;
+}
