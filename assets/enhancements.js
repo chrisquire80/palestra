@@ -1642,8 +1642,13 @@
   }
 
   function saveProgressPhotos(arr) {
-    if (typeof localStorage === "undefined") return;
-    try { localStorage.setItem("palestra-progress-photos", JSON.stringify((arr || []).slice(0, 18))); } catch (e) {}
+    if (typeof localStorage === "undefined") return { ok: false, error: "Archivio locale non disponibile." };
+    try {
+      localStorage.setItem("palestra-progress-photos", JSON.stringify((arr || []).slice(0, 18)));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: "Spazio locale esaurito: elimina una foto vecchia per salvarne una nuova." };
+    }
   }
 
   function renderProgressPhotosCardHtml(latestKg) {
