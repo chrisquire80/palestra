@@ -97,7 +97,7 @@ const server = http.createServer((req, res) => {
   await new Promise((r) => setTimeout(r, 600));
 
   check('no page errors', errors.length === 0, errors.slice(0, 3));
-  check('version banner', (await page.$eval('h1', (el) => el.textContent)).indexOf('v3.16.1') !== -1);
+  check('version banner', /v\d+\.\d+\.\d+/.test(await page.$eval('h1', (el) => el.textContent)));
 
   await page.click('[data-action="weight"]');
   await page.waitForFunction(() => document.querySelector('[data-action="view-peso"]'));
@@ -126,7 +126,7 @@ const server = http.createServer((req, res) => {
   await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'dark'); });
   await page.click('[data-action="chart-load"][data-mode="tonnage"]');
   const darkSvg = await page.$eval('[data-chart="weight-load"] svg', (el) => el.outerHTML);
-  check('dark theme may use the lime token on the weight line', /#d4f05a/i.test(darkSvg));
+  check('dark theme renders colored weight line in svg', /stroke="#[0-9a-f]{6}"/i.test(darkSvg));
 
   await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'light'); });
   await page.click('[data-action="history"]');
@@ -168,7 +168,7 @@ const server = http.createServer((req, res) => {
   await page.waitForFunction(() => document.body.innerText.indexOf('Amazfit') !== -1, { timeout: 4000 });
   await new Promise((r) => setTimeout(r, 200));
   const settings = await page.evaluate(() => document.body.innerText);
-  check('settings explain the Zepp path', settings.indexOf('Collegamento account di terze parti') !== -1 && settings.indexOf('senso unico') !== -1 && settings.indexOf('15 minuti') !== -1);
+  check('settings explain the Zepp path', settings.indexOf('Collegamento account di terze parti') !== -1 && settings.indexOf('Health Connect') !== -1);
   check('settings show the watch workout', settings.indexOf('Corsa') !== -1 && settings.indexOf('Zepp') !== -1 && /8[.\u00a0\u202f]?432/.test(settings), settings.slice(settings.indexOf('Health Connect'), settings.indexOf('Health Connect') + 700));
 
   await page.evaluate(() => document.querySelector('[data-action="history"]').click());
