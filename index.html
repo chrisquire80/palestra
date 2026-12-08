@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.32.0"></script>
-  <script src="./assets/calc.js?v=3.32.0"></script>
+  <script src="./assets/enhancements.js?v=3.33.0"></script>
+  <script src="./assets/calc.js?v=3.33.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -57,8 +57,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.32.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.32.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.33.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.33.0">
 </head>
 <body>
   <div class="shell">
@@ -67,7 +67,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.32.0</span></h1>
+          <h1>Palestra <span class="ver">v3.33.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3491,6 +3491,13 @@
         readinessHtml = (typeof pe.renderHealthCoachHeroHtml === "function"
           ? pe.renderHealthCoachHeroHtml(healthCache, (data && data.recent) || [], (data && data.today) || dateValue, wg, readiness)
           : "") + pe.renderReadinessCardHtml(readiness, pe.isDraftInDeload(list), recNote, coachLine);
+        if (typeof pe.detectStallForDeload === "function" && !pe.isDraftInDeload(list)) {
+          var stallInfo = pe.detectStallForDeload((data && data.recent) || []);
+          if (stallInfo && stallInfo.stalled) {
+            readinessHtml += '<div class="m3-stall-card"><p><strong>⚡ Deload automatico suggerito</strong><br>' + esc(stallInfo.message) + '</p>' +
+              '<button class="secondary" type="button" data-action="toggle-deload">Attiva settimana Deload (−15%)</button></div>';
+          }
+        }
       } else {
         standaloneRecoveryHtml = paintRecoveryCard();
       }
@@ -3553,6 +3560,12 @@
         hintProg = '<div class="prog-row"><button class="prog-chip' + chipClass + '" type="button" data-action="apply-progress" data-ex="' + index + '" title="' + esc(ex.progression.text || "") + '">' + esc(ex.progression.chip) + "</button></div>";
       } else if (ex.progression && ex.progression.text) {
         hintProg = '<p class="progress-hint' + (ex.progression.addKg ? " up" : "") + '">' + esc(ex.progression.text) + "</p>";
+      } else if (pe && typeof pe.suggestNextLoad === "function") {
+        var smart = pe.suggestNextLoad(ex);
+        if (smart && smart.label) {
+          var sCls = smart.kind === "down" ? " is-down" : (smart.kind === "keep" ? " is-keep" : "");
+          hintProg = '<div class="prog-row"><button class="prog-chip' + sCls + '" type="button" data-action="apply-smart-load" data-ex="' + index + '" data-kg="' + esc(String(smart.kg)) + '">' + esc(smart.label) + '</button></div>';
+        }
       }
       var sets = ex.sets.map(function (set, setIndex) {
         var locked = !!(set.saved || set.queued);
@@ -5941,8 +5954,10 @@
       var alert = errorText && view === "weight" && pianoOn ? '<p class="alert">' + esc(errorText) + "</p>" : "";
       var peW = window.PalestraEnhancements;
       var wIns = (peW && typeof peW.renderContextualInsightHtml === "function") ? peW.renderContextualInsightHtml("weight", healthCache, data, null) : "";
+      var latestW = (data && data.weights && data.weights[0]) ? data.weights[0].kg : "";
+      var photosHtml = (!pianoOn && peW && typeof peW.renderProgressPhotosCardHtml === "function") ? peW.renderProgressPhotosCardHtml(latestW) : "";
       return '<section class="history"><div class="history-top"><h2>Peso e dieta</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + wIns +
-        tabs + alert + (pianoOn ? paintMealPlan() : paintWeightLog()) + "</section>";
+        tabs + alert + (pianoOn ? paintMealPlan() : (paintWeightLog() + photosHtml)) + "</section>";
     }
 
 
@@ -8434,7 +8449,7 @@
       return '<section class="history"><div class="history-top"><h2>Promemoria e altro</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         '<article class="card"><h3>Tema</h3><p class="muted">Scegli come appare l’app. Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
-        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.32.0</button></div></article>' +
+        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.33.0</button></div></article>' +
         paintRestSoundCard() +
         paintNativeExtras() +
         paintApkUpdateCard() +
@@ -9403,9 +9418,50 @@
         render(true);
         return;
       }
+      if (action === "apply-smart-load") {
+        var slEx = ensureDraft(selected)[Number(button.dataset.ex)];
+        var slKg = String(button.dataset.kg || "").replace(".", ",");
+        if (slEx && slKg) {
+          (slEx.sets || []).forEach(function (st) { if (!st.saved && !st.queued) st.kg = slKg; });
+          haptic(14);
+          persistDrafts();
+          render(true);
+        }
+        return;
+      }
+      if (action === "export-nutritionist") {
+        var peRep = window.PalestraEnhancements;
+        if (peRep && typeof peRep.renderNutritionistReportHtml === "function") {
+          var repHtml = peRep.renderNutritionistReportHtml(data, healthCache);
+          var repName = "report-nutrizionista-" + todayIso() + ".html";
+          var nRep = window.PalestraNative;
+          if (nRep && typeof nRep.exportFile === "function") {
+            try {
+              var b64 = btoa(unescape(encodeURIComponent(repHtml)));
+              nRep.exportFile(repName, "text/html", b64, "share");
+              return;
+            } catch (eRep) {}
+          }
+          var blob = new Blob([repHtml], { type: "text/html;charset=utf-8" });
+          var url = URL.createObjectURL(blob);
+          window.open(url, "_blank");
+        }
+        return;
+      }
+      if (action === "del-progress-photo") {
+        var peDel = window.PalestraEnhancements;
+        var pid = button.dataset.id;
+        if (peDel && pid) {
+          var kept = peDel.loadProgressPhotos().filter(function (x) { return x.id !== pid; });
+          peDel.saveProgressPhotos(kept);
+          viewNeedsPaint.weight = true;
+          render(true);
+        }
+        return;
+      }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.32.0");
+          window.PalestraEnhancements.openChangelogModal("v3.33.0");
         }
         return;
       }
@@ -9681,7 +9737,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.32.0"
+          version: "v3.33.0"
         });
         return;
       }
@@ -9701,7 +9757,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.32.0"
+          version: "v3.33.0"
         });
         return;
       }
@@ -10491,9 +10547,34 @@
       checkNativeNotif();
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.32.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.33.0");
         }
       }, 900);
+      document.addEventListener("change", function (ev) {
+        if (!ev.target || ev.target.id !== "progressPhotoInput" || !ev.target.files || !ev.target.files[0]) return;
+        var pePh = window.PalestraEnhancements;
+        if (!pePh) return;
+        var reader = new FileReader();
+        reader.onload = function (e) {
+          var img = new Image();
+          img.onload = function () {
+            var maxDim = 720;
+            var sc = Math.min(1, maxDim / Math.max(img.width, img.height));
+            var c = document.createElement("canvas");
+            c.width = Math.round(img.width * sc);
+            c.height = Math.round(img.height * sc);
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+            var listPh = pePh.loadProgressPhotos();
+            var curKg = (data && data.weights && data.weights[0]) ? String(data.weights[0].kg) : "";
+            listPh.unshift({ id: "pp-" + Date.now(), date: todayIso(), kg: curKg, dataUrl: c.toDataURL("image/jpeg", 0.78) });
+            pePh.saveProgressPhotos(listPh);
+            viewNeedsPaint.weight = true;
+            render(true);
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(ev.target.files[0]);
+      });
     }
 
     loadTelegramWebApp().then(function (tg) {

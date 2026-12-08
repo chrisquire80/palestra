@@ -219,3 +219,36 @@ test("Contextual Coach Insights render across history, diet, weight, and records
   assert.ok(pe.renderContextualInsightHtml("weight", hc, data).includes("-0,6 kg"));
   assert.ok(pe.renderContextualInsightHtml("records", hc, data).includes("Squat"));
 });
+
+
+test("Smart load suggestion recommends +2.5kg at RIR 2+, maintain at RIR 1, and deload at RIR 0", () => {
+  const up = pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: "80", reps: "8", rir: "2" }, { kg: "80", reps: "8", rir: "2.5" }] });
+  assert.strictEqual(up.kind, "up");
+  assert.strictEqual(up.kg, 82.5);
+  const keep = pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: "80", reps: "8", rir: "1" }] });
+  assert.strictEqual(keep.kind, "keep");
+  assert.strictEqual(keep.kg, 80);
+  const down = pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: "80", reps: "6", rir: "0" }] });
+  assert.strictEqual(down.kind, "down");
+  assert.strictEqual(down.kg, 77.5);
+});
+
+test("Automatic 3-week stall detection proposes deload and nutritionist report renders HTML", () => {
+  const stalled = pe.detectStallForDeload([
+    { date: "2026-11-18", tonnage: 5000 },
+    { date: "2026-11-25", tonnage: 4950 },
+    { date: "2026-12-02", tonnage: 4900 }
+  ]);
+  assert.strictEqual(stalled.stalled, true);
+  assert.ok(stalled.message.includes("Deload"));
+
+  const growing = pe.detectStallForDeload([
+    { date: "2026-11-18", tonnage: 4500 },
+    { date: "2026-11-25", tonnage: 4900 },
+    { date: "2026-12-02", tonnage: 5300 }
+  ]);
+  assert.strictEqual(growing.stalled, false);
+
+  const html = pe.renderNutritionistReportHtml({ today: "2026-12-08", weights: [{ date: "2026-12-08", kg: 78.2 }], recent: [{ date: "2026-12-07", code: "A", sets: 16, tonnage: 5200 }] }, { steps: 8200, caloriesBurned: 2400 });
+  assert.ok(html.includes("Report Palestra") && html.includes("78.2 kg") && html.includes("8200"));
+});

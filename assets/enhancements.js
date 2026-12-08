@@ -1451,6 +1451,16 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.33.0",
+      date: "Oggi",
+      items: [
+        "Suggerimento carico smart basato sui RIR dell'ultima sessione (1 tap per applicare il peso consigliato).",
+        "Rilevamento automatico stallo (3 settimane senza crescita volume) con proposta Deload (−15%).",
+        "Report Nutrizionista esportabile (peso, allenamenti, medie Google Fit/Health Connect).",
+        "Galleria Foto Progressi locale collegata al peso attuale (in Peso e dieta → Peso)."
+      ]
+    },
+    {
       version: "v3.32.0",
       date: "Oggi",
       items: [
@@ -1516,6 +1526,143 @@
     return openChangelogModal(ver);
   }
 
+  function suggestNextLoad(ex) {
+    if (!ex || ex.kind === "cardio") return null;
+    var sets = Array.isArray(ex.lastSets) ? ex.lastSets : [];
+    var kgs = [], rirs = [];
+    for (var i = 0; i < sets.length; i++) {
+      var s = sets[i] || {};
+      var k = Number(String(s.kg == null ? "" : s.kg).replace(",", "."));
+      if (isFinite(k) && k > 0) kgs.push(k);
+      var rRaw = String(s.rir == null ? "" : s.rir).trim().replace(",", ".");
+      if (rRaw !== "") {
+        var rVal = Number(rRaw);
+        if (isFinite(rVal) && rVal >= 0 && rVal <= 6) rirs.push(rVal);
+      }
+    }
+    if (!kgs.length || !rirs.length) return null;
+    var topKg = Math.max.apply(null, kgs);
+    var avgRir = rirs.reduce(function (a, b) { return a + b; }, 0) / rirs.length;
+    var step = topKg >= 30 ? 2.5 : (topKg >= 12 ? 1.25 : 1);
+    var roundKg = function (v) { return Math.round(v * 4) / 4; };
+    if (avgRir >= 2) {
+      var nextUp = roundKg(topKg + step);
+      return {
+        kg: nextUp,
+        delta: step,
+        kind: "up",
+        label: "✦ Smart RIR " + Math.round(avgRir * 10) / 10 + ": prova " + String(nextUp).replace(".", ",") + " kg (+" + String(step).replace(".", ",") + ")"
+      };
+    }
+    if (avgRir >= 0.8) {
+      return {
+        kg: topKg,
+        delta: 0,
+        kind: "keep",
+        label: "✦ Smart RIR " + Math.round(avgRir * 10) / 10 + ": mantieni " + String(topKg).replace(".", ",") + " kg (+1 rip)"
+      };
+    }
+    var nextDown = Math.max(0, roundKg(topKg - step));
+    return {
+      kg: nextDown,
+      delta: -step,
+      kind: "down",
+      label: "✦ Smart RIR 0: consolida o scendi a " + String(nextDown).replace(".", ",") + " kg"
+    };
+  }
+
+  function detectStallForDeload(recentSessions) {
+    var rec = Array.isArray(recentSessions) ? recentSessions : [];
+    var byWeek = {};
+    for (var i = 0; i < rec.length; i++) {
+      var s = rec[i];
+      if (!s || !s.date) continue;
+      var ton = Number(s.tonnage) || 0;
+      if (ton <= 0) continue;
+      var d = new Date(s.date + "T12:00:00Z");
+      if (isNaN(d.getTime())) continue;
+      var dow = (d.getUTCDay() + 6) % 7;
+      d.setUTCDate(d.getUTCDate() - dow);
+      var wk = d.toISOString().slice(0, 10);
+      if (!byWeek[wk]) byWeek[wk] = { sum: 0, n: 0 };
+      byWeek[wk].sum += ton;
+      byWeek[wk].n += 1;
+    }
+    var keys = Object.keys(byWeek).sort();
+    if (keys.length < 3) return { stalled: false, weeks: keys.length };
+    var w1 = byWeek[keys[keys.length - 3]];
+    var w2 = byWeek[keys[keys.length - 2]];
+    var w3 = byWeek[keys[keys.length - 1]];
+    var a1 = Math.round(w1.sum / w1.n);
+    var a2 = Math.round(w2.sum / w2.n);
+    var a3 = Math.round(w3.sum / w3.n);
+    var stalled = a2 <= a1 * 1.01 && a3 <= a2 * 1.01;
+    return {
+      stalled: stalled,
+      weeks: 3,
+      avgs: [a1, a2, a3],
+      message: stalled
+        ? ("Stallo rilevato da 3 settimane (media " + fmtNum(a1) + " → " + fmtNum(a2) + " → " + fmtNum(a3) + " kg): consigliata una settimana di Deload (−15%).")
+        : ""
+    };
+  }
+
+  function renderNutritionistReportHtml(data, healthCache) {
+    var d = data || {};
+    var hc = (healthCache && !healthCache.error) ? healthCache : {};
+    var weights = Array.isArray(d.weights) ? d.weights.slice(0, 12) : [];
+    var recent = Array.isArray(d.recent) ? d.recent.slice(0, 12) : [];
+    var today = d.today || new Date().toISOString().slice(0, 10);
+    var wRows = weights.map(function (w) {
+      return "<tr><td>" + escHtml(w.date || "") + "</td><td><strong>" + escHtml(String(w.kg || "")) + " kg</strong></td><td>" + escHtml(w.note || "—") + "</td></tr>";
+    }).join("") || "<tr><td colspan='3'>Nessuna pesata registrata</td></tr>";
+    var sRows = recent.map(function (s) {
+      return "<tr><td>" + escHtml(s.date || "") + "</td><td>Scheda " + escHtml(s.code || "") + "</td><td>" + escHtml(String(s.sets || 0)) + " serie</td><td>" + escHtml(fmtNum(Math.round(s.tonnage || 0))) + " kg</td></tr>";
+    }).join("") || "<tr><td colspan='4'>Nessuna sessione recente</td></tr>";
+    var fitLine = "Passi oggi: " + (hc.steps != null ? hc.steps : "—") +
+      " · Kcal bruciate: " + (hc.caloriesBurned != null ? (hc.caloriesBurned + " kcal") : "—") +
+      " · Sonno: " + (hc.sleep && hc.sleep.last && hc.sleep.last.minutes ? (Math.floor(hc.sleep.last.minutes / 60) + "h " + (hc.sleep.last.minutes % 60) + "m") : "—") +
+      " · RHR: " + (hc.restingHr != null ? (hc.restingHr + " bpm") : "—");
+    return "<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'><title>Report Nutrizionista · " + escHtml(today) + "</title>" +
+      "<style>body{font-family:'Segoe UI',system-ui,sans-serif;max-width:780px;margin:24px auto;padding:0 16px;color:#1c1c1e;line-height:1.45}h1{margin:0 0 4px}h2{margin:22px 0 8px;border-bottom:2px solid #e5e7eb;padding-bottom:4px;font-size:1.05rem}.meta{color:#555;font-size:.9rem;margin-bottom:16px}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{border:1px solid #e5e7eb;padding:8px 10px;text-align:left}th{background:#f3f6fc}.box{background:#f3f6fc;border-radius:12px;padding:12px 14px;font-size:.92rem}@media print{button{display:none}}</style></head><body>" +
+      "<button onclick='window.print()' style='float:right;padding:8px 14px;border-radius:999px;border:0;background:#0b57d0;color:#fff;font-weight:700;cursor:pointer'>Stampa / Salva PDF</button>" +
+      "<h1>Report Palestra &amp; Ricomposizione</h1><p class='meta'>Generato il " + escHtml(today) + " · Palestra v3.33.0</p>" +
+      "<div class='box'><strong>Dati Google Fit / Health Connect / Zepp:</strong><br>" + escHtml(fitLine) + "</div>" +
+      "<h2>Andamento Peso (ultime 12 pesate)</h2><table><thead><tr><th>Data</th><th>Peso</th><th>Note</th></tr></thead><tbody>" + wRows + "</tbody></table>" +
+      "<h2>Allenamenti Recenti (ultime 12 sessioni)</h2><table><thead><tr><th>Data</th><th>Scheda</th><th>Serie</th><th>Volume</th></tr></thead><tbody>" + sRows + "</tbody></table>" +
+      "</body></html>";
+  }
+
+  function loadProgressPhotos() {
+    if (typeof localStorage === "undefined") return [];
+    try {
+      var arr = JSON.parse(localStorage.getItem("palestra-progress-photos") || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+
+  function saveProgressPhotos(arr) {
+    if (typeof localStorage === "undefined") return;
+    try { localStorage.setItem("palestra-progress-photos", JSON.stringify((arr || []).slice(0, 18))); } catch (e) {}
+  }
+
+  function renderProgressPhotosCardHtml(latestKg) {
+    var photos = loadProgressPhotos();
+    var grid = photos.length
+      ? ('<div class="pp-grid">' + photos.map(function (ph) {
+          return '<div class="pp-item"><img src="' + escHtml(ph.dataUrl) + '" alt="Progresso ' + escHtml(ph.date) + '">' +
+            '<div class="pp-meta"><span>' + escHtml(ph.date) + (ph.kg ? (' · ' + escHtml(ph.kg) + ' kg') : '') + '</span>' +
+            '<button type="button" class="ghost pp-del" data-action="del-progress-photo" data-id="' + escHtml(ph.id) + '" aria-label="Elimina foto">×</button></div></div>';
+        }).join("") + '</div>')
+      : '<p class="muted">Nessuna foto ancora. Restano solo sul tuo telefono (zero upload sul cloud).</p>';
+    return '<article class="card"><h3>📸 Foto Progressi (solo locale)</h3>' +
+      '<p class="muted">Collega una foto alla pesata attuale' + (latestKg ? (' (' + escHtml(latestKg) + ' kg)') : '') + ' per confrontare la ricomposizione nel tempo.</p>' +
+      '<div class="session-actions" style="margin:10px 0">' +
+        '<label class="secondary" style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:999px;cursor:pointer;font-weight:700">+ Aggiungi foto<input type="file" id="progressPhotoInput" accept="image/*" style="display:none"></label>' +
+        '<button class="secondary" type="button" data-action="export-nutritionist">📄 Report Nutrizionista</button>' +
+      '</div>' + grid + '</article>';
+  }
+
   return {
     cycleSupersetGroup: cycleSupersetGroup,
     supersetMeta: supersetMeta,
@@ -1547,6 +1694,12 @@
     renderContextualInsightHtml: renderContextualInsightHtml,
     PALESTRA_CHANGELOG: PALESTRA_CHANGELOG,
     openChangelogModal: openChangelogModal,
-    maybeShowChangelog: maybeShowChangelog
+    maybeShowChangelog: maybeShowChangelog,
+    suggestNextLoad: suggestNextLoad,
+    detectStallForDeload: detectStallForDeload,
+    renderNutritionistReportHtml: renderNutritionistReportHtml,
+    loadProgressPhotos: loadProgressPhotos,
+    saveProgressPhotos: saveProgressPhotos,
+    renderProgressPhotosCardHtml: renderProgressPhotosCardHtml
   };
 }));
