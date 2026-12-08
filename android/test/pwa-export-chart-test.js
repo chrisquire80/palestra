@@ -65,7 +65,8 @@ const server = http.createServer((req, res) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message || e)));
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  await page.evaluateOnNewDocument((pack) => {
+  const swVerInit = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/APP_VERSION\s*=\s*['"](v[\d.]+)['"]/) || [])[1] || '';
+  await page.evaluateOnNewDocument((pack, ver) => {
     sessionStorage.setItem('palestra-test', '1');
     localStorage.setItem('palestra-token', 'test-token-not-real');
     localStorage.setItem('palestra-theme', 'light');
@@ -92,7 +93,7 @@ const server = http.createServer((req, res) => {
       exportFile(name, mime, b64, mode) { window.__exports.push({ name, mime, mode, b64: String(b64).slice(0, 24) }); },
       printPage() { window.__printedNative = true; }
     };
-  }, state);
+  }, state, swVerInit);
   await page.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body && document.body.innerText.indexOf('Palestra') !== -1, { timeout: 8000 });
   await new Promise((r) => setTimeout(r, 600));
