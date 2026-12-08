@@ -69,6 +69,7 @@ const server = http.createServer((req, res) => {
     sessionStorage.setItem('palestra-test', '1');
     localStorage.setItem('palestra-token', 'test-token-not-real');
     localStorage.setItem('palestra-theme', 'light');
+    localStorage.setItem('palestra-seen-version', ver);
     localStorage.setItem('palestra-state', JSON.stringify({ savedAt: Date.now(), state: pack }));
     window.__prints = 0;
     window.print = () => { window.__prints++; };
@@ -128,8 +129,8 @@ const server = http.createServer((req, res) => {
   await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'dark'); });
   await page.click('[data-action="chart-load"][data-mode="tonnage"]');
   const darkSvg = await page.$eval('[data-chart="weight-load"] svg', (el) => el.outerHTML);
-  const darkAccent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toLowerCase());
-  check('dark theme weight line uses active --accent token', !!darkAccent && darkSvg.toLowerCase().indexOf(darkAccent) !== -1, darkAccent);
+  const darkChalk = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--chalk-text').trim().toLowerCase());
+  check('dark theme weight line uses active --chalk-text token', !!darkChalk && darkSvg.toLowerCase().indexOf(darkChalk) !== -1, darkChalk);
 
   await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'light'); });
   await page.click('[data-action="history"]');
