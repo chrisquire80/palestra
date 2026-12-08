@@ -954,3 +954,86 @@ button.primary:active, button.secondary:active, .seg-btn:active, .step-btn:activ
     animation: none !important;
   }
 }
+
+
+/* ===== Material 3 Expressive Health Coach Dashboard (v3.27.0) ===== */
+.m3-coach-wrap { margin-bottom: 14px; }
+.m3-hero-grid { display: grid; grid-template-columns: 138px 1fr; gap: 12px; align-items: stretch; margin-bottom: 12px; }
+.m3-ring-card {
+  position: relative; border-radius: 26px; background: var(--card, rgba(255,255,255,0.05));
+  border: 1px solid var(--line); display: grid; place-items: center; padding: 8px;
+}
+.m3-ring-svg { width: 120px; height: 120px; transform: rotate(-90deg); }
+.m3-ring-bg { fill: none; stroke: rgba(255,255,255,0.09); stroke-width: 11; }
+html[data-theme="light"] .m3-ring-bg { stroke: rgba(20,24,20,0.09); }
+.m3-ring-fg { fill: none; stroke: #4f7cff; stroke-width: 11; stroke-linecap: round; transition: stroke-dashoffset 0.7s cubic-bezier(0.22,1,0.36,1); }
+.m3-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+.m3-ring-lbl { font-size: 0.65rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.m3-ring-center b { font-size: 1.55rem; font-weight: 900; line-height: 1.1; }
+.m3-ring-center small { font-size: 0.7rem; color: var(--muted); font-weight: 700; }
+.m3-ring-pill { margin-top: 3px; font-size: 0.65rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #4f7cff; color: #fff; }
+.m3-pills-col { display: flex; flex-direction: column; gap: 8px; justify-content: space-between; }
+.m3-stat-pill {
+  position: relative; overflow: hidden; border-radius: 18px; padding: 9px 12px;
+  display: flex; align-items: center; gap: 10px; border: 1px solid rgba(255,255,255,0.08);
+}
+.m3-stat-pill::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--fill, 40%);
+  opacity: 0.28; transition: width 0.65s cubic-bezier(0.22,1,0.36,1);
+}
+.m3-stat-pill.is-steps { background: rgba(45, 212, 191, 0.14); }
+.m3-stat-pill.is-steps::before { background: #2dd4bf; }
+.m3-stat-pill.is-ready { background: rgba(251, 191, 36, 0.14); }
+.m3-stat-pill.is-ready::before { background: #fbbf24; }
+.m3-stat-pill.is-sleep { background: rgba(168, 85, 247, 0.16); }
+.m3-stat-pill.is-sleep::before { background: #a855f7; }
+html[data-theme="light"] .m3-stat-pill.is-steps { background: #ccfbf1; color: #0f3d37; border-color: rgba(15,118,110,0.12); }
+html[data-theme="light"] .m3-stat-pill.is-ready { background: #fef3c7; color: #451a03; border-color: rgba(180,83,9,0.12); }
+html[data-theme="light"] .m3-stat-pill.is-sleep { background: #f3e8ff; color: #3b0764; border-color: rgba(126,34,206,0.12); }
+.m3-stat-ic { position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 11px; background: rgba(0,0,0,0.18); display: grid; place-items: center; font-size: 1rem; flex: 0 0 auto; }
+html[data-theme="light"] .m3-stat-ic { background: rgba(255,255,255,0.7); }
+.m3-stat-body { position: relative; z-index: 1; line-height: 1.15; }
+.m3-stat-body span { display: block; font-size: 0.72rem; font-weight: 700; opacity: 0.82; }
+.m3-stat-body b { display: block; font-size: 1.08rem; font-weight: 900; }
+.m3-stat-body small { display: block; font-size: 0.72rem; font-weight: 700; opacity: 0.78; }
+
+.m3-insight-card {
+  border-radius: 24px; padding: 15px 16px; background: var(--card); border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+}
+.m3-insight-head { display: flex; align-items: center; gap: 6px; font-size: 0.76rem; font-weight: 800; color: #60a5fa; margin-bottom: 6px; }
+html[data-theme="light"] .m3-insight-head { color: #2563eb; }
+.m3-sparkle { font-size: 0.95rem; }
+.m3-insight-card h3 { margin: 0 0 6px; font-size: 1.08rem; font-weight: 800; line-height: 1.25; }
+.m3-insight-card p { margin: 4px 0; font-size: 0.88rem; line-height: 1.45; }
+.m3-insight-sub { color: var(--muted); font-size: 0.82rem !important; }
+
+.m3-sleep-card { border-radius: 24px !important; }
+.m3-sleep-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.m3-sleep-val { font-size: 1.55rem; font-weight: 900; margin-top: 2px; }
+.m3-sleep-badge { width: 54px; height: 54px; border-radius: 50%; border: 5px solid #a855f7; display: grid; place-items: center; font-size: 1.35rem; background: rgba(168,85,247,0.12); flex: 0 0 auto; }
+
+.m3-vitals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.m3-vital-card { margin: 0 !important; border-radius: 22px !important; padding: 13px !important; }
+.m3-vital-val { font-size: 1.42rem; font-weight: 900; margin: 4px 0 6px; }
+.m3-vital-val span { font-size: 0.82rem; font-weight: 700; color: var(--muted); }
+.m3-spark { width: 100%; height: 42px; display: block; margin-bottom: 6px; }
+.m3-range-pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
+.m3-range-pill.is-ok { background: rgba(74,222,128,0.18); color: #4ade80; }
+html[data-theme="light"] .m3-range-pill.is-ok { background: #dcfce7; color: #166534; }
+.m3-range-pill.is-warn { background: rgba(251,191,36,0.18); color: #fbbf24; }
+
+.m3-zones-card { border-radius: 24px !important; }
+.m3-hr-big { margin: 4px 0 2px; }
+.m3-hr-big b { font-size: 1.75rem; font-weight: 900; }
+.m3-hr-big span { font-size: 0.86rem; color: var(--muted); font-weight: 700; }
+.m3-zone-row { display: grid; grid-template-columns: 10px 70px 1fr 36px; gap: 8px; align-items: center; margin: 7px 0; font-size: 0.82rem; }
+.m3-zone-row b { text-align: right; font-variant-numeric: tabular-nums; }
+.z-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.z-peak { background: #ef4444; }
+.z-int { background: #f59e0b; }
+.z-mod { background: #22c55e; }
+.z-light { background: #38bdf8; }
+.m3-zbar { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+html[data-theme="light"] .m3-zbar { background: rgba(20,24,20,0.08); }
+.m3-zbar i { display: block; height: 100%; border-radius: 999px; }

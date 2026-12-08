@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.26.0"></script>
+  <script src="./assets/enhancements.js?v=3.27.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -1798,7 +1798,7 @@
       .chart { height: 160px; }
     }
   </style>
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.26.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.27.0">
 </head>
 <body>
   <div class="shell">
@@ -1807,7 +1807,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.26.0</span></h1>
+          <h1>Palestra <span class="ver">v3.27.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -5509,7 +5509,10 @@ function gmLiteFromRecent(recent) {
           }
         } catch (errRec) {}
         var coachLine = typeof pe.buildCoachBriefing === "function" ? pe.buildCoachBriefing(readiness, list) : "";
-        readinessHtml = pe.renderReadinessCardHtml(readiness, pe.isDraftInDeload(list), recNote, coachLine);
+        var wg = (gmCfg && gmCfg.goal) || ((gmModel() && gmModel().goal) || 3);
+        readinessHtml = (typeof pe.renderHealthCoachHeroHtml === "function"
+          ? pe.renderHealthCoachHeroHtml(healthCache, (data && data.recent) || [], (data && data.today) || dateValue, wg, readiness)
+          : "") + pe.renderReadinessCardHtml(readiness, pe.isDraftInDeload(list), recNote, coachLine);
       } else {
         standaloneRecoveryHtml = paintRecoveryCard();
       }
@@ -7594,9 +7597,12 @@ function gmLiteFromRecent(recent) {
       var recoveryCard = paintRecoveryCompare(recWeeks, !!sleepNights);
 
       var peCharts = window.PalestraEnhancements;
-      var bodyHeatmapCard = (peCharts && typeof peCharts.renderBodyHeatmapHtml === "function")
-        ? peCharts.renderBodyHeatmapHtml(peCharts.computeMuscleRecoveryMap(recent, model.today, model.muscleOf), heatmapSelectedMuscle)
+      var m3IndicatorsHtml = (peCharts && typeof peCharts.renderRecoveryIndicatorsHtml === "function")
+        ? peCharts.renderRecoveryIndicatorsHtml(healthCache, (data && data.recent) || [], (data && data.today) || dateValue, (gmCfg && gmCfg.goal) || 3, null)
         : "";
+      var bodyHeatmapCard = m3IndicatorsHtml + ((peCharts && typeof peCharts.renderBodyHeatmapHtml === "function")
+        ? peCharts.renderBodyHeatmapHtml(peCharts.computeMuscleRecoveryMap(recent, model.today, model.muscleOf), heatmapSelectedMuscle)
+        : "");
       var muscleBalanceCard = peCharts
         ? peCharts.renderMuscleVolumeHtml(peCharts.computeWeeklyMuscleVolume(recent, model.today, model.muscleOf))
         : "";
@@ -11681,7 +11687,7 @@ function gmLiteFromRecent(recent) {
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.26.0"
+          version: "v3.27.0"
         });
         return;
       }
@@ -11701,7 +11707,7 @@ function gmLiteFromRecent(recent) {
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.26.0"
+          version: "v3.27.0"
         });
         return;
       }

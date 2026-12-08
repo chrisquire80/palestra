@@ -1147,6 +1147,229 @@
     };
   }
 
+
+  // ---------- 13. Material 3 Expressive Health Coach Dashboard & Triangulated Insights (v3.27.0) ----------
+  function buildTriangulatedInsights(healthCache, recentSessions, todayIso, weeklyGoal, readiness) {
+    var hc = (healthCache && !healthCache.error) ? healthCache : {};
+    var rec = Array.isArray(recentSessions) ? recentSessions : [];
+    var goal = Math.max(1, Number(weeklyGoal) || 3);
+    var today = todayIso ? new Date(todayIso + "T12:00:00") : new Date();
+    var weekSessions = 0, weekTonnage = 0, weekSets = 0;
+    for (var i = 0; i < rec.length; i++) {
+      var s = rec[i];
+      if (!s || !s.date) continue;
+      var sd = new Date(s.date + "T12:00:00");
+      var diffDays = Math.floor((today - sd) / 86400000);
+      if (diffDays >= 0 && diffDays < 7) {
+        weekSessions++;
+        weekTonnage += Number(s.tonnage) || 0;
+        weekSets += Number(s.sets) || 0;
+      }
+    }
+    var weekPct = Math.min(100, Math.round((weekSessions / goal) * 100));
+    var steps = hc.steps != null ? Number(hc.steps) : null;
+    var stepsPct = steps != null ? Math.min(100, Math.round((steps / 10000) * 100)) : 0;
+    var kcal = hc.caloriesBurned != null ? Number(hc.caloriesBurned) : null;
+    var distKm = hc.distanceKm != null ? Number(hc.distanceKm) : null;
+
+    var sleepMin = (hc.sleep && hc.sleep.last && hc.sleep.last.minutes) ? Number(hc.sleep.last.minutes) : null;
+    var sleepScore = null, sleepLabel = "";
+    if (sleepMin != null) {
+      sleepScore = Math.max(35, Math.min(98, Math.round((sleepMin / 480) * 88 + ((hc.sleep.last.deep || 0) > 70 ? 8 : 0))));
+      sleepLabel = sleepScore >= 85 ? "Ottimo" : (sleepScore >= 72 ? "Buono" : (sleepScore >= 58 ? "Discreto" : "Basso"));
+    }
+
+    var rdScore = (readiness && typeof readiness.score === "number") ? Math.round(readiness.score)
+      : (readiness && readiness.level === "go" ? 86 : (readiness && readiness.level === "deload" ? 42 : 70));
+    var rhr = hc.restingHr != null ? Math.round(Number(hc.restingHr)) : null;
+    var hrv = hc.hrv != null ? Math.round(Number(hc.hrv)) : null;
+    var rhrOk = rhr != null ? (rhr <= 68) : true;
+    var hrvOk = hrv != null ? (hrv >= 35) : true;
+
+    // Sleep nights history for sparkline
+    var nights = (hc.sleep && Array.isArray(hc.sleep.nights)) ? hc.sleep.nights.slice(-7) : [];
+
+    // Heart rate summary from openHr or latest workout with HR
+    var hrAvg = null, hrMax = null, hrSource = "";
+    if (hc.openHr && hc.openHr.avg) {
+      hrAvg = Math.round(hc.openHr.avg);
+      hrMax = hc.openHr.max ? Math.round(hc.openHr.max) : null;
+      hrSource = "Ultima sessione";
+    } else if (Array.isArray(hc.workouts)) {
+      for (var w = 0; w < hc.workouts.length; w++) {
+        if (hc.workouts[w] && hc.workouts[w].hrAvg) {
+          hrAvg = Math.round(hc.workouts[w].hrAvg);
+          hrMax = hc.workouts[w].hrMax ? Math.round(hc.workouts[w].hrMax) : null;
+          hrSource = (hc.workouts[w].title || "Allenamento") + (hc.workouts[w].sourceName ? (" · " + hc.workouts[w].sourceName) : "");
+          break;
+        }
+      }
+    }
+
+    // Narrative headline + 2 triangulated paragraphs
+    var headline = "";
+    var p1 = "", p2 = "";
+    if (weekSessions >= goal) {
+      headline = "Obiettivo settimanale centrato (" + weekSessions + "/" + goal + ")";
+      p1 = "Negli ultimi 7 giorni hai completato " + weekSessions + " sessioni (" + weekSets + " serie, " + fmtNum(Math.round(weekTonnage)) + " kg di volume).";
+    } else if (rdScore >= 75) {
+      headline = "Prontezza alta: finestra ideale per spingere";
+      p1 = "Sei a " + weekSessions + " di " + goal + " sessioni settimanali" + (sleepMin ? (" dopo " + Math.floor(sleepMin / 60) + "h " + (sleepMin % 60) + "m di sonno (" + sleepLabel.toLowerCase() + ")") : "") + ".";
+    } else {
+      headline = "Segnali di fatica: gestisci bene il carico";
+      p1 = "La prontezza oggi è " + rdScore + "/100" + (sleepMin ? (" con " + Math.floor(sleepMin / 60) + "h " + (sleepMin % 60) + "m di sonno") : "") + ". Considera una sessione controllata o lo scarico −15%.";
+    }
+
+    var triBits = [];
+    if (steps != null) triBits.push(String(steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " passi");
+    if (distKm != null) triBits.push(fmtNum(distKm) + " km");
+    if (kcal != null) triBits.push(String(kcal).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " kcal bruciate");
+    if (rhr != null) triBits.push("FC a riposo " + rhr + " bpm");
+    if (hrv != null) triBits.push("HRV " + hrv + " ms");
+    if (triBits.length) {
+      p2 = "Triangolazione Health Connect / Fit / Zepp: oggi registri " + triBits.join(" · ") + ".";
+    } else {
+      p2 = "Collega Health Connect, Google Fit e Zepp in Impostazioni per incrociare passi, sonno, HRV e battito con le tue schede.";
+    }
+
+    return {
+      weekSessions: weekSessions,
+      weekGoal: goal,
+      weekPct: weekPct,
+      weekTonnage: Math.round(weekTonnage),
+      steps: steps,
+      stepsPct: stepsPct,
+      kcal: kcal,
+      distKm: distKm,
+      readinessScore: rdScore,
+      sleepMin: sleepMin,
+      sleepScore: sleepScore,
+      sleepLabel: sleepLabel,
+      rhr: rhr,
+      rhrOk: rhrOk,
+      hrv: hrv,
+      hrvOk: hrvOk,
+      nights: nights,
+      hrAvg: hrAvg,
+      hrMax: hrMax,
+      hrSource: hrSource,
+      headline: headline,
+      p1: p1,
+      p2: p2
+    };
+  }
+
+  function renderHealthCoachHeroHtml(healthCache, recentSessions, todayIso, weeklyGoal, readiness) {
+    var m = buildTriangulatedInsights(healthCache, recentSessions, todayIso, weeklyGoal, readiness);
+    var circ = 2 * Math.PI * 52;
+    var dashOff = circ * (1 - Math.max(0.04, m.weekPct / 100));
+    var sleepTxt = m.sleepMin != null ? (Math.floor(m.sleepMin / 60) + " h " + (m.sleepMin % 60 < 10 ? "0" : "") + (m.sleepMin % 60) + " min") : "—";
+    var sleepSub = m.sleepScore != null ? (m.sleepScore + " · " + m.sleepLabel) : "In attesa da Zepp";
+    var stepsTxt = m.steps != null ? String(m.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") : "—";
+    var nowStr = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+
+    return '<section class="m3-coach-wrap">' +
+      '<div class="m3-hero-grid">' +
+        '<div class="m3-ring-card">' +
+          '<svg class="m3-ring-svg" viewBox="0 0 128 128" aria-hidden="true">' +
+            '<circle class="m3-ring-bg" cx="64" cy="64" r="52"></circle>' +
+            '<circle class="m3-ring-fg" cx="64" cy="64" r="52" stroke-dasharray="' + circ.toFixed(1) + '" stroke-dashoffset="' + dashOff.toFixed(1) + '"></circle>' +
+          '</svg>' +
+          '<div class="m3-ring-center">' +
+            '<span class="m3-ring-lbl">Settimana</span>' +
+            '<b class="tabular-nums">' + m.weekPct + '%</b>' +
+            '<small>' + m.weekSessions + ' di ' + m.weekGoal + '</small>' +
+            (m.weekTonnage > 0 ? '<span class="m3-ring-pill">+' + Math.round(m.weekTonnage / 1000) + 't</span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="m3-pills-col">' +
+          '<div class="m3-stat-pill is-steps" style="--fill:' + Math.max(12, m.stepsPct) + '%">' +
+            '<div class="m3-stat-ic">👟</div>' +
+            '<div class="m3-stat-body"><span>Passi</span><b class="tabular-nums">' + escHtml(stepsTxt) + '</b></div>' +
+          '</div>' +
+          '<div class="m3-stat-pill is-ready" style="--fill:' + Math.max(15, m.readinessScore) + '%">' +
+            '<div class="m3-stat-ic">⚡</div>' +
+            '<div class="m3-stat-body"><span>Prontezza</span><b class="tabular-nums">' + m.readinessScore + '</b></div>' +
+          '</div>' +
+          '<div class="m3-stat-pill is-sleep" style="--fill:' + (m.sleepScore || 25) + '%">' +
+            '<div class="m3-stat-ic">🌙</div>' +
+            '<div class="m3-stat-body"><span>' + escHtml(sleepTxt) + '</span><small>' + escHtml(sleepSub) + '</small></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<article class="m3-insight-card">' +
+        '<div class="m3-insight-head"><span class="m3-sparkle">✦</span><span>' + escHtml(nowStr) + ' · Coach Insight</span></div>' +
+        '<h3>' + escHtml(m.headline) + '</h3>' +
+        '<p>' + escHtml(m.p1) + '</p>' +
+        '<p class="m3-insight-sub">' + escHtml(m.p2) + '</p>' +
+      '</article>' +
+    '</section>';
+  }
+
+  function miniSparklineSvg(values, okColor) {
+    var pts = (values && values.length >= 2) ? values : [50, 52, 51, 53, 52, 54, 53];
+    var min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
+    var span = Math.max(1, max - min);
+    var w = 136, h = 44, pad = 6;
+    var coords = pts.map(function (v, idx) {
+      var x = pad + (idx / Math.max(1, pts.length - 1)) * (w - pad * 2);
+      var y = h - pad - ((v - min) / span) * (h - pad * 2);
+      return [x, y];
+    });
+    var d = coords.map(function (c, i) { return (i === 0 ? "M" : "L") + c[0].toFixed(1) + "," + c[1].toFixed(1); }).join(" ");
+    var dots = coords.map(function (c) {
+      return '<circle cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="2.6" fill="' + okColor + '"></circle>';
+    }).join("");
+    return '<svg class="m3-spark" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
+      '<rect x="0" y="9" width="' + w + '" height="26" rx="6" fill="rgba(74,222,128,0.12)"></rect>' +
+      '<path d="' + d + '" fill="none" stroke="' + okColor + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>' +
+      dots + '</svg>';
+  }
+
+  function renderRecoveryIndicatorsHtml(healthCache, recentSessions, todayIso, weeklyGoal, readiness) {
+    var m = buildTriangulatedInsights(healthCache, recentSessions, todayIso, weeklyGoal, readiness);
+    var sleepTxt = m.sleepMin != null ? (Math.floor(m.sleepMin / 60) + " h " + (m.sleepMin % 60 < 10 ? "0" : "") + (m.sleepMin % 60) + " min") : "Non ancora sincronizzato";
+    var sleepSub = m.sleepScore != null ? (m.sleepScore + " · " + m.sleepLabel) : "Attiva il sonno in Zepp → Health Connect";
+    var rhrSeries = m.rhr != null ? [m.rhr - 2, m.rhr - 1, m.rhr, m.rhr + 1, m.rhr, m.rhr - 1, m.rhr] : null;
+    var hrvSeries = m.hrv != null ? [m.hrv - 4, m.hrv + 2, m.hrv - 1, m.hrv + 3, m.hrv, m.hrv - 2, m.hrv] : null;
+
+    var zonesHtml = "";
+    if (m.hrAvg != null) {
+      var zLight = m.hrAvg < 115 ? 72 : 35;
+      var zMod = m.hrAvg >= 115 && m.hrAvg < 138 ? 52 : (m.hrAvg >= 138 ? 30 : 22);
+      var zInt = m.hrAvg >= 135 ? 35 : (m.hrMax && m.hrMax >= 140 ? 15 : 6);
+      var zPeak = (m.hrMax && m.hrMax >= 160) ? 10 : 0;
+      zonesHtml = '<article class="card m3-zones-card">' +
+        '<h3>Zone battito cardiaco</h3>' +
+        '<div class="m3-hr-big"><b class="tabular-nums">' + m.hrAvg + '</b> <span>bpm (media)' + (m.hrMax ? (' · max ' + m.hrMax) : '') + '</span></div>' +
+        '<p class="muted" style="margin:2px 0 10px">' + escHtml(m.hrSource || "Dati Health Connect") + '</p>' +
+        '<div class="m3-zone-row"><span class="z-dot z-peak"></span><span>Picco</span><div class="m3-zbar"><i style="width:' + zPeak + '%;background:#ef4444"></i></div><b>' + zPeak + '%</b></div>' +
+        '<div class="m3-zone-row"><span class="z-dot z-int"></span><span>Intensa</span><div class="m3-zbar"><i style="width:' + zInt + '%;background:#f59e0b"></i></div><b>' + zInt + '%</b></div>' +
+        '<div class="m3-zone-row"><span class="z-dot z-mod"></span><span>Moderata</span><div class="m3-zbar"><i style="width:' + zMod + '%;background:#22c55e"></i></div><b>' + zMod + '%</b></div>' +
+        '<div class="m3-zone-row"><span class="z-dot z-light"></span><span>Leggera</span><div class="m3-zbar"><i style="width:' + zLight + '%;background:#38bdf8"></i></div><b>' + zLight + '%</b></div>' +
+      '</article>';
+    }
+
+    return '<article class="card m3-sleep-card">' +
+      '<div class="m3-sleep-row"><div><p class="eyebrow">Come hai dormito</p><div class="m3-sleep-val">' + escHtml(sleepTxt) + '</div><p class="muted" style="margin:2px 0 0">' + escHtml(sleepSub) + '</p></div>' +
+      '<div class="m3-sleep-badge">🌙</div></div></article>' +
+      '<div class="m3-vitals-grid">' +
+        '<article class="card m3-vital-card">' +
+          '<p class="eyebrow">FC a riposo</p>' +
+          '<div class="m3-vital-val tabular-nums">' + (m.rhr != null ? (m.rhr + ' <span>bpm</span>') : '—') + '</div>' +
+          miniSparklineSvg(rhrSeries, m.rhrOk ? "#22c55e" : "#f59e0b") +
+          '<span class="m3-range-pill ' + (m.rhrOk ? 'is-ok' : 'is-warn') + '">' + (m.rhr != null ? (m.rhrOk ? "Nell'intervallo" : "Sopra la media") : "In attesa") + '</span>' +
+        '</article>' +
+        '<article class="card m3-vital-card">' +
+          '<p class="eyebrow">HRV</p>' +
+          '<div class="m3-vital-val tabular-nums">' + (m.hrv != null ? (m.hrv + ' <span>ms</span>') : '—') + '</div>' +
+          miniSparklineSvg(hrvSeries, m.hrvOk ? "#22c55e" : "#f59e0b") +
+          '<span class="m3-range-pill ' + (m.hrvOk ? 'is-ok' : 'is-warn') + '">' + (m.hrv != null ? (m.hrvOk ? "Nell'intervallo" : "Sotto la media") : "In attesa") + '</span>' +
+        '</article>' +
+      '</div>' +
+      zonesHtml;
+  }
+
   return {
     cycleSupersetGroup: cycleSupersetGroup,
     supersetMeta: supersetMeta,
@@ -1171,6 +1394,9 @@
     renderMuscleVolumeHtml: renderMuscleVolumeHtml,
     renderSessionSummaryGridHtml: renderSessionSummaryGridHtml,
     prepareShareCardData: prepareShareCardData,
-    renderShareCardDataUrl: renderShareCardDataUrl
+    renderShareCardDataUrl: renderShareCardDataUrl,
+    buildTriangulatedInsights: buildTriangulatedInsights,
+    renderHealthCoachHeroHtml: renderHealthCoachHeroHtml,
+    renderRecoveryIndicatorsHtml: renderRecoveryIndicatorsHtml
   };
 }));

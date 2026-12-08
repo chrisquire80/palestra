@@ -189,3 +189,20 @@ test("share card PNG data normalizer formats tonnage, kcal, PRs, and exercises",
   assert.strictEqual(c.exercises.length, 1);
   assert.ok(c.exercises[0].meta.includes("2×8"));
 });
+
+test("Material 3 Health Coach triangulates Fit, Health Connect, Zepp, and sessions", () => {
+  const m = pe.buildTriangulatedInsights(
+    { steps: 5423, caloriesBurned: 1950, distanceKm: 4.2, restingHr: 58, hrv: 54, sleep: { last: { minutes: 460, deep: 85 } }, openHr: { avg: 128, max: 162 } },
+    [{ date: "2026-12-07", tonnage: 8200, sets: 18 }, { date: "2026-12-05", tonnage: 7900, sets: 16 }],
+    "2026-12-08", 3, { score: 84, level: "go" }
+  );
+  assert.strictEqual(m.weekSessions, 2);
+  assert.strictEqual(m.weekPct, 67);
+  assert.ok(m.sleepScore >= 80);
+  assert.strictEqual(m.rhrOk, true);
+  assert.strictEqual(m.hrvOk, true);
+  const hero = pe.renderHealthCoachHeroHtml({ steps: 5423 }, [], "2026-12-08", 3, { score: 84, level: "go" });
+  assert.ok(hero.includes("m3-hero-grid") && hero.includes("5.423"));
+  const ind = pe.renderRecoveryIndicatorsHtml({ restingHr: 58, hrv: 54, openHr: { avg: 128, max: 162 } }, [], "2026-12-08", 3, null);
+  assert.ok(ind.includes("Zone battito cardiaco") && ind.includes("Nell'intervallo"));
+});
