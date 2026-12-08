@@ -1,4 +1,4 @@
-const puppeteer = require('/workspace/palestra-v310/node/node_modules/puppeteer-core');
+const puppeteer = require('puppeteer-core');
 const fs = require('fs');
 const BASE = process.env.BASE || 'http://localhost:8771/index.html';
 const OUT = '/workspace/palestra-v3121/shots';

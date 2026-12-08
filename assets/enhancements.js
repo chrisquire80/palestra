@@ -1451,6 +1451,14 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.34.1",
+      date: "Oggi",
+      items: [
+        "Backup e ripristino JSON per le Foto Progressi + avviso prima di sovrascrivere la 18ª foto.",
+        "Test automatici JS integrati nella CI di GitHub Actions e versione dinamica nel Report Nutrizionista."
+      ]
+    },
+    {
       version: "v3.34.0",
       date: "Oggi",
       items: [
@@ -1636,7 +1644,7 @@
     return "<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'><title>Report Nutrizionista · " + escHtml(today) + "</title>" +
       "<style>body{font-family:'Segoe UI',system-ui,sans-serif;max-width:780px;margin:24px auto;padding:0 16px;color:#1c1c1e;line-height:1.45}h1{margin:0 0 4px}h2{margin:22px 0 8px;border-bottom:2px solid #e5e7eb;padding-bottom:4px;font-size:1.05rem}.meta{color:#555;font-size:.9rem;margin-bottom:16px}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{border:1px solid #e5e7eb;padding:8px 10px;text-align:left}th{background:#f3f6fc}.box{background:#f3f6fc;border-radius:12px;padding:12px 14px;font-size:.92rem}@media print{button{display:none}}</style></head><body>" +
       "<button onclick='window.print()' style='float:right;padding:8px 14px;border-radius:999px;border:0;background:#0b57d0;color:#fff;font-weight:700;cursor:pointer'>Stampa / Salva PDF</button>" +
-      "<h1>Report Palestra &amp; Ricomposizione</h1><p class='meta'>Generato il " + escHtml(today) + " · Palestra v3.33.0</p>" +
+      "<h1>Report Palestra &amp; Ricomposizione</h1><p class='meta'>Generato il " + escHtml(today) + " · Palestra " + escHtml((PALESTRA_CHANGELOG[0] && PALESTRA_CHANGELOG[0].version) || "v3.34.1") + "</p>" +
       "<div class='box'><strong>Dati Google Fit / Health Connect / Zepp:</strong><br>" + escHtml(fitLine) + "</div>" +
       "<h2>Andamento Peso (ultime 12 pesate)</h2><table><thead><tr><th>Data</th><th>Peso</th><th>Note</th></tr></thead><tbody>" + wRows + "</tbody></table>" +
       "<h2>Allenamenti Recenti (ultime 12 sessioni)</h2><table><thead><tr><th>Data</th><th>Scheda</th><th>Serie</th><th>Volume</th></tr></thead><tbody>" + sRows + "</tbody></table>" +
@@ -1670,10 +1678,12 @@
             '<button type="button" class="ghost pp-del" data-action="del-progress-photo" data-id="' + escHtml(ph.id) + '" aria-label="Elimina foto">×</button></div></div>';
         }).join("") + '</div>')
       : '<p class="muted">Nessuna foto ancora. Restano solo sul tuo telefono (zero upload sul cloud).</p>';
-    return '<article class="card"><h3>📸 Foto Progressi (solo locale)</h3>' +
-      '<p class="muted">Collega una foto alla pesata attuale' + (latestKg ? (' (' + escHtml(latestKg) + ' kg)') : '') + ' per confrontare la ricomposizione nel tempo.</p>' +
+    return '<article class="card"><h3>📸 Foto Progressi (' + photos.length + '/18 · locale)</h3>' +
+      '<p class="muted">Collega una foto alla pesata attuale' + (latestKg ? (' (' + escHtml(latestKg) + ' kg)') : '') + '. Usa Esporta JSON per farne un backup sicuro.</p>' +
       '<div class="session-actions" style="margin:10px 0">' +
         '<label class="secondary" style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:999px;cursor:pointer;font-weight:700">+ Aggiungi foto<input type="file" id="progressPhotoInput" accept="image/*" style="display:none"></label>' +
+        (photos.length ? '<button class="ghost" type="button" data-action="export-progress-photos">💾 Backup foto</button>' : '') +
+        '<label class="ghost" style="display:inline-flex;align-items:center;padding:8px 12px;border-radius:999px;cursor:pointer;font-weight:700">📥 Ripristina<input type="file" id="importProgressPhotosInput" accept="application/json" style="display:none"></label>' +
         '<button class="secondary" type="button" data-action="export-nutritionist">📄 Report Nutrizionista</button>' +
       '</div>' + grid + '</article>';
   }

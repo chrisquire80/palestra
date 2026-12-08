@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.34.0"></script>
-  <script src="./assets/calc.js?v=3.34.0"></script>
+  <script src="./assets/enhancements.js?v=3.34.1"></script>
+  <script src="./assets/calc.js?v=3.34.1"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -57,8 +57,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.34.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.34.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.34.1">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.34.1">
 </head>
 <body>
   <div class="shell">
@@ -67,7 +67,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.34.0</span></h1>
+          <h1>Palestra <span class="ver">v3.34.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -8462,7 +8462,7 @@
       return '<section class="history"><div class="history-top"><h2>Promemoria e altro</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         '<article class="card"><h3>Tema</h3><p class="muted">Scegli come appare l’app. Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
-        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.34.0</button></div>' +
+        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.34.1</button></div>' +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>' +
         paintRestSoundCard() +
         paintNativeExtras() +
@@ -9462,6 +9462,29 @@
         }
         return;
       }
+      if (action === "export-progress-photos") {
+        var peExP = window.PalestraEnhancements;
+        if (peExP && typeof peExP.loadProgressPhotos === "function") {
+          var phJson = JSON.stringify({ version: "v3.34.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phName = "palestra-foto-progressi-" + todayIso() + ".json";
+          var nPh = window.PalestraNative;
+          if (nPh && typeof nPh.exportFile === "function") {
+            try {
+              var phBytes = new TextEncoder().encode(phJson);
+              var phBin = "";
+              for (var pbi = 0; pbi < phBytes.length; pbi++) phBin += String.fromCharCode(phBytes[pbi]);
+              nPh.exportFile(phName, "application/json", btoa(phBin), "share");
+              return;
+            } catch (ePh) {}
+          }
+          var phBlob = new Blob([phJson], { type: "application/json" });
+          var phA = document.createElement("a");
+          phA.href = URL.createObjectURL(phBlob);
+          phA.download = phName;
+          phA.click();
+        }
+        return;
+      }
       if (action === "del-progress-photo") {
         var peDel = window.PalestraEnhancements;
         var pid = button.dataset.id;
@@ -9519,7 +9542,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.34.0");
+          window.PalestraEnhancements.openChangelogModal("v3.34.1");
         }
         return;
       }
@@ -9795,7 +9818,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.34.0"
+          version: "v3.34.1"
         });
         return;
       }
@@ -9815,7 +9838,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.34.0"
+          version: "v3.34.1"
         });
         return;
       }
@@ -10616,13 +10639,46 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.34.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.34.1");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
-        if (!ev.target || ev.target.id !== "progressPhotoInput" || !ev.target.files || !ev.target.files[0]) return;
+        if (!ev.target || !ev.target.files || !ev.target.files[0]) return;
         var pePh = window.PalestraEnhancements;
         if (!pePh) return;
+        if (ev.target.id === "importProgressPhotosInput") {
+          var rImp = new FileReader();
+          rImp.onload = function (eImp) {
+            try {
+              var parsed = JSON.parse(eImp.target.result);
+              var arr = Array.isArray(parsed && parsed.photos) ? parsed.photos : (Array.isArray(parsed) ? parsed : []);
+              if (!arr.length) throw new Error("empty");
+              var cur = pePh.loadProgressPhotos();
+              var seen = {};
+              var merged = [];
+              cur.concat(arr).forEach(function (it) {
+                if (it && it.id && it.dataUrl && !seen[it.id]) { seen[it.id] = true; merged.push(it); }
+              });
+              var impRes = pePh.saveProgressPhotos(merged);
+              if (impRes && !impRes.ok) errorText = impRes.error;
+              else errorText = "";
+            } catch (errImp) {
+              errorText = "File backup foto non valido.";
+            }
+            viewNeedsPaint.weight = true;
+            render(true);
+          };
+          rImp.readAsText(ev.target.files[0]);
+          return;
+        }
+        if (ev.target.id !== "progressPhotoInput") return;
+        var curList = pePh.loadProgressPhotos();
+        if (curList.length >= 18) {
+          if (typeof confirm === "function" && !confirm("Hai già 18 foto salvate: aggiungendo questa verrà sostituita la più vecchia. Fai prima «Backup foto» se vuoi conservarla. Continuare?")) {
+            ev.target.value = "";
+            return;
+          }
+        }
         var reader = new FileReader();
         reader.onload = function (e) {
           var img = new Image();

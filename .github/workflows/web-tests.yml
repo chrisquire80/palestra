@@ -1,0 +1,27 @@
+name: Web JS Unit Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  js-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Syntax check core JS files
+        run: |
+          node --check assets/calc.js
+          node --check assets/enhancements.js
+          node --check sw.js
+      - name: Run portable JS unit tests
+        run: |
+          node android/test/calc-test.js
+          node android/test/enhancements-test.js
+          node android/test/recovery-calendar-test.js
+          node android/test/session-snapshot-test.js
