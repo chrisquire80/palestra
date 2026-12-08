@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.33.1"></script>
-  <script src="./assets/calc.js?v=3.33.1"></script>
+  <script src="./assets/enhancements.js?v=3.34.0"></script>
+  <script src="./assets/calc.js?v=3.34.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -57,8 +57,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.33.1">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.33.1">
+  <link rel="stylesheet" href="./assets/app.css?v=3.34.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.34.0">
 </head>
 <body>
   <div class="shell">
@@ -67,7 +67,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.33.1</span></h1>
+          <h1>Palestra <span class="ver">v3.34.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3546,6 +3546,14 @@
       var ssCls = ssGrp ? (" is-superset is-superset-" + ssGrp) : "";
       var ssTag = ssGrp ? ('<span class="ss-row"><span class="ss-badge">' + esc(ssLabel) + '</span></span>') : "";
       var ssBtn = cardio ? "" : '<button class="ss-btn' + (ssGrp ? ' is-linked' : '') + '" type="button" data-action="superset-cycle" data-ex="' + index + '" title="Lega in superset o circuito (A, B, C)">🔗 ' + (ssGrp ? ('Superset ' + esc(ssGrp)) : 'Superset') + '</button>';
+      var subBtn = (!cardio && !hasLockedEarly && pe && typeof pe.suggestExerciseSubstitutes === "function")
+        ? ' <button class="ss-btn" type="button" data-action="toggle-sub-picker" data-ex="' + index + '" title="Attrezzo occupato? Sostituisci">⇄ Sostituisci</button>'
+        : "";
+      var subPickerHtml = (ex._showSub && pe && typeof pe.suggestExerciseSubstitutes === "function")
+        ? ('<div class="sub-picker">' + pe.suggestExerciseSubstitutes(ex.name, ex.muscle).map(function (cand) {
+            return '<button class="secondary sub-chip" type="button" data-action="apply-sub" data-ex="' + index + '" data-name="' + esc(cand) + '">⇄ ' + esc(cand) + '</button>';
+          }).join("") + '</div>')
+        : "";
       var hasLockedEarly = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
       var wuBtn = (!cardio && index === 0 && !hasLockedEarly && pe && !pe.hasWarmupSets(ex))
         ? '<button class="warmup-btn" type="button" data-action="add-warmup" data-ex="' + index + '" title="Aggiunge 2–3 serie progressive di riscaldamento">🔥 Riscaldamento</button>'
@@ -3597,7 +3605,7 @@
       var cue = '<input class="ex-cue" data-exname="' + esc(ex.name) + '" value="' + esc(exerciseNoteOf(ex.name)) + '" placeholder="Nota rapida (es. sedile a 4)" maxlength="200" aria-label="Nota per ' + esc(ex.name) + '">';
       var howto = '<button class="howto-btn" type="button" data-action="howto" data-name="' + esc(ex.name) + '" aria-label="Come si fa: ' + esc(ex.name) + '">Come si fa ▶</button>';
       var hasLockedInEx = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
-      return '<article class="card' + ssCls + '" data-ex-card="' + index + '"><div class="card-top"><div><p class="muscle">' + esc(ex.muscle || "Extra") + ssTag + "</p><h3>" + esc(ex.name) + "</h3>" + howto + " " + ssBtn + wuBtn + hint + cue + "</div>" +
+      return '<article class="card' + ssCls + '" data-ex-card="' + index + '"><div class="card-top"><div><p class="muscle">' + esc(ex.muscle || "Extra") + ssTag + "</p><h3>" + esc(ex.name) + "</h3>" + howto + " " + ssBtn + subBtn + wuBtn + subPickerHtml + hint + cue + "</div>" +
         (hasLockedInEx ? "" : '<button class="text-btn" type="button" data-action="skip" data-ex="' + index + '">Salta</button>') + "</div>" +
         last + hintProg +
         '<p class="source">' + source + "</p>" + sets +
@@ -3948,7 +3956,10 @@
       }
       var peH = window.PalestraEnhancements;
       var histIns = (peH && typeof peH.renderContextualInsightHtml === "function") ? peH.renderContextualInsightHtml("history", healthCache, data, null) : "";
-      return '<section class="history"><div class="history-top"><h2>Storico</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + histIns +
+      var monthCmpHtml = (peH && typeof peH.renderLastMonthCardHtml === "function") ? peH.renderLastMonthCardHtml((data && data.recent) || [], (data && data.today) || "") : "";
+      var corrHtml = (peH && typeof peH.renderRecoveryCorrelationCardHtml === "function") ? peH.renderRecoveryCorrelationCardHtml((data && data.recent) || [], healthCache) : "";
+      var searchHtml = '<input type="search" id="globalHistorySearch" class="global-search no-print" placeholder="🔍 Cerca esercizi, schede o note nello storico…">';
+      return '<section class="history"><div class="history-top"><h2>Storico</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + histIns + monthCmpHtml + corrHtml + searchHtml +
         '<div class="session-actions no-print" style="margin:0 0 8px"><button class="secondary" type="button" data-action="report">Esporta riepilogo</button></div>' +
         exportActionsHtml() +
         '<p class="muted no-print">Il CSV si apre in Excel in italiano: separatore punto e virgola, decimali con la virgola. Il PDF è lo storico delle serie, non solo il mese del riepilogo. Sono le sessioni presenti in app.</p>' +
@@ -5956,8 +5967,9 @@
       var wIns = (peW && typeof peW.renderContextualInsightHtml === "function") ? peW.renderContextualInsightHtml("weight", healthCache, data, null) : "";
       var latestW = (data && data.weights && data.weights[0]) ? data.weights[0].kg : "";
       var photosHtml = (!pianoOn && peW && typeof peW.renderProgressPhotosCardHtml === "function") ? peW.renderProgressPhotosCardHtml(latestW) : "";
+      var checkinHtml = (!pianoOn && peW && typeof peW.renderWeeklyCheckinCardHtml === "function") ? peW.renderWeeklyCheckinCardHtml() : "";
       return '<section class="history"><div class="history-top"><h2>Peso e dieta</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + wIns +
-        tabs + alert + (pianoOn ? paintMealPlan() : (paintWeightLog() + photosHtml)) + "</section>";
+        tabs + alert + (pianoOn ? paintMealPlan() : (paintWeightLog() + checkinHtml + photosHtml)) + "</section>";
     }
 
 
@@ -6426,7 +6438,8 @@
       }
       var peR = window.PalestraEnhancements;
       var rIns = (peR && typeof peR.renderContextualInsightHtml === "function") ? peR.renderContextualInsightHtml("records", healthCache, data, null) : "";
-      return '<section class="history records-view"><div class="history-top"><h2>Record personali</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + rIns +
+      var projHtml = (peR && typeof peR.render1RMProjectionCardHtml === "function") ? peR.render1RMProjectionCardHtml((data && data.records) || (gmModel() && gmModel().records) || []) : "";
+      return '<section class="history records-view"><div class="history-top"><h2>Record personali</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + rIns + projHtml +
         recentBlock + miles + '<div class="record-section"><h3>Record per esercizio</h3>' + filterBar + "</div>" + body + "</section>";
     }
 
@@ -8449,7 +8462,8 @@
       return '<section class="history"><div class="history-top"><h2>Promemoria e altro</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         '<article class="card"><h3>Tema</h3><p class="muted">Scegli come appare l’app. Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
-        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.33.1</button></div></article>' +
+        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.34.0</button></div>' +
+        '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>' +
         paintRestSoundCard() +
         paintNativeExtras() +
         paintApkUpdateCard() +
@@ -9459,9 +9473,53 @@
         }
         return;
       }
+      if (action === "toggle-sub-picker") {
+        var subEx = ensureDraft(selected)[Number(button.dataset.ex)];
+        if (subEx) { subEx._showSub = !subEx._showSub; render(true); }
+        return;
+      }
+      if (action === "apply-sub") {
+        var subEx2 = ensureDraft(selected)[Number(button.dataset.ex)];
+        var newName = button.dataset.name;
+        if (subEx2 && newName) {
+          subEx2.name = newName;
+          subEx2._showSub = false;
+          haptic(14);
+          persistDrafts();
+          render(true);
+        }
+        return;
+      }
+      if (action === "save-checkin") {
+        var peCi = window.PalestraEnhancements;
+        if (peCi && typeof peCi.saveWeeklyCheckin === "function") {
+          var vals = ["ciEnergy", "ciPain", "ciHunger", "ciSleep", "ciMotiv"].map(function (id) {
+            var el = document.getElementById(id); return el ? Number(el.value) || 3 : 3;
+          });
+          var avgCi = Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 10) / 10;
+          peCi.saveWeeklyCheckin({ date: todayIso(), vals: vals, avg: avgCi });
+          haptic(14);
+          viewNeedsPaint.weight = true;
+          render(true);
+        }
+        return;
+      }
+      if (action === "a11y-scale") {
+        try { localStorage.setItem("palestra-text-scale", button.dataset.val || "normal"); } catch (e) {}
+        if (window.PalestraEnhancements) window.PalestraEnhancements.applyA11yPrefs();
+        return;
+      }
+      if (action === "a11y-contrast") {
+        try {
+          var curHc = localStorage.getItem("palestra-high-contrast") === "1";
+          localStorage.setItem("palestra-high-contrast", curHc ? "0" : "1");
+        } catch (e) {}
+        if (window.PalestraEnhancements) window.PalestraEnhancements.applyA11yPrefs();
+        return;
+      }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.33.1");
+          window.PalestraEnhancements.openChangelogModal("v3.34.0");
         }
         return;
       }
@@ -9737,7 +9795,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.33.1"
+          version: "v3.34.0"
         });
         return;
       }
@@ -9757,7 +9815,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.33.1"
+          version: "v3.34.0"
         });
         return;
       }
@@ -10545,9 +10603,20 @@
       if (setup) setup.hidden = true;
       boot();
       checkNativeNotif();
+      if (window.PalestraEnhancements && typeof window.PalestraEnhancements.applyA11yPrefs === "function") {
+        window.PalestraEnhancements.applyA11yPrefs();
+      }
+      document.addEventListener("input", function (ev) {
+        if (!ev.target || ev.target.id !== "globalHistorySearch") return;
+        var q = String(ev.target.value || "").trim().toLowerCase();
+        var items = document.querySelectorAll("#historyList details.session, #historyList .card");
+        for (var i = 0; i < items.length; i++) {
+          items[i].style.display = (!q || items[i].textContent.toLowerCase().indexOf(q) !== -1) ? "" : "none";
+        }
+      });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.33.1");
+          window.PalestraEnhancements.maybeShowChangelog("v3.34.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

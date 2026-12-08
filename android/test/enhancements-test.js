@@ -252,3 +252,25 @@ test("Automatic 3-week stall detection proposes deload and nutritionist report r
   const html = pe.renderNutritionistReportHtml({ today: "2026-12-08", weights: [{ date: "2026-12-08", kg: 78.2 }], recent: [{ date: "2026-12-07", code: "A", sets: 16, tonnage: 5200 }] }, { steps: 8200, caloriesBurned: 2400 });
   assert.ok(html.includes("Report Palestra") && html.includes("78.2 kg") && html.includes("8200"));
 });
+
+
+test("Exercise substitutes, 12-week 1RM projection, last-month diff, and recovery correlation", () => {
+  const subs = pe.suggestExerciseSubstitutes("Panca piana", "Petto");
+  assert.strictEqual(subs.length, 3);
+  assert.ok(!subs.includes("Panca piana"));
+
+  const cmp = pe.compareWithLastMonth([
+    { date: "2026-12-05", tonnage: 5500 },
+    { date: "2026-11-01", tonnage: 5000 }
+  ], "2026-12-08");
+  assert.strictEqual(cmp.curSessions, 1);
+  assert.strictEqual(cmp.prevSessions, 1);
+  assert.strictEqual(cmp.deltaPct, 10);
+
+  const proj = pe.project1RM12Weeks([{ name: "Squat", e1rm: 120, sessions: 8 }]);
+  assert.strictEqual(proj.length, 1);
+  assert.ok(proj[0].projected12w > 120 && proj[0].projected12w <= 130);
+
+  const corr = pe.computeRecoveryPerformanceCorrelation([{ tonnage: 5200 }], { sleep: { last: { minutes: 480 } }, hrv: 48, restingHr: 60 });
+  assert.ok(corr.score >= 2 && corr.verdict.includes("ottimale"));
+});

@@ -1451,6 +1451,16 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.34.0",
+      date: "Oggi",
+      items: [
+        "Sostituto esercizio 1-tap (⇄ Sostituisci) quando un attrezzo è occupato in palestra.",
+        "Correlazione Sonno/HRV ↔ Prestazione e Confronto con il mese scorso nello Storico.",
+        "Previsione 1RM a 12 settimane nei Record personali.",
+        "Check-in settimanale guidato (5 indicatori), Ricerca rapida nello Storico e Accessibilità (testo grande + alto contrasto)."
+      ]
+    },
+    {
       version: "v3.33.0",
       date: "Oggi",
       items: [
@@ -1668,6 +1678,166 @@
       '</div>' + grid + '</article>';
   }
 
+  var SUBSTITUTE_BANK = {
+    Petto: ["Chest Press", "Panca piana manubri", "Panca inclinata manubri", "Croci ai cavi", "Dip alle parallele"],
+    Dorso: ["Lat Machine", "Pulley basso", "Rematore manubrio", "Rematore macchina", "Trazioni assistite"],
+    Gambe: ["Leg Press", "Hack Squat", "Bulgarian Split Squat", "Leg Extension", "Leg Curl"],
+    Spalle: ["Shoulder Press macchina", "Lento avanti manubri", "Alzate laterali cavi", "Alzate laterali manubri", "Face Pull"],
+    Bicipiti: ["Curl manubri alternato", "Curl ai cavi bassi", "Curl panca Scott", "Hammer Curl"],
+    Tricipiti: ["Pushdown cavi corda", "French Press manubri", "Estensioni sopra la testa", "Dip su panca"],
+    Addome: ["Crunch ai cavi", "Leg Raise", "Plank", "Ab Wheel"]
+  };
+
+  function suggestExerciseSubstitutes(name, muscle) {
+    var m = muscle || classifyMuscleGroup(name);
+    var pool = SUBSTITUTE_BANK[m] || SUBSTITUTE_BANK.Petto;
+    var low = String(name || "").toLowerCase();
+    return pool.filter(function (cand) { return cand.toLowerCase() !== low; }).slice(0, 3);
+  }
+
+  function compareWithLastMonth(recentSessions, todayIsoStr) {
+    var rec = Array.isArray(recentSessions) ? recentSessions : [];
+    var refMs = todayIsoStr ? Date.parse(todayIsoStr + "T12:00:00Z") : Date.now();
+    if (!isFinite(refMs)) refMs = Date.now();
+    var dayMs = 86400000;
+    var cur = { n: 0, vol: 0 }, prev = { n: 0, vol: 0 };
+    for (var i = 0; i < rec.length; i++) {
+      var s = rec[i];
+      if (!s || !s.date) continue;
+      var ms = Date.parse(s.date + "T12:00:00Z");
+      if (!isFinite(ms)) continue;
+      var age = (refMs - ms) / dayMs;
+      var ton = Number(s.tonnage) || 0;
+      if (age >= 0 && age < 30) { cur.n += 1; cur.vol += ton; }
+      else if (age >= 30 && age < 60) { prev.n += 1; prev.vol += ton; }
+    }
+    var curAvg = cur.n ? Math.round(cur.vol / cur.n) : 0;
+    var prevAvg = prev.n ? Math.round(prev.vol / prev.n) : 0;
+    var deltaPct = prevAvg > 0 ? Math.round(((curAvg - prevAvg) / prevAvg) * 100) : null;
+    return {
+      curSessions: cur.n, prevSessions: prev.n,
+      curVolume: Math.round(cur.vol), prevVolume: Math.round(prev.vol),
+      curAvg: curAvg, prevAvg: prevAvg, deltaPct: deltaPct
+    };
+  }
+
+  function renderLastMonthCardHtml(recentSessions, todayIsoStr) {
+    var c = compareWithLastMonth(recentSessions, todayIsoStr);
+    if (!c.curSessions && !c.prevSessions) return "";
+    var dBadge = c.deltaPct == null ? "—" : ((c.deltaPct >= 0 ? "+" : "") + c.deltaPct + "%");
+    return '<article class="card"><h3>📅 Confronto con il mese scorso</h3>' +
+      '<div class="m3-mini-grid">' +
+        '<div><span>Ultimi 30 gg</span><b>' + c.curSessions + ' sess.</b><small>' + fmtNum(c.curAvg) + ' kg/sess</small></div>' +
+        '<div><span>30–60 gg fa</span><b>' + c.prevSessions + ' sess.</b><small>' + fmtNum(c.prevAvg) + ' kg/sess</small></div>' +
+        '<div><span>Delta medio</span><b>' + escHtml(dBadge) + '</b><small>' + fmtNum(c.curVolume) + ' kg tot</small></div>' +
+      '</div></article>';
+  }
+
+  function computeRecoveryPerformanceCorrelation(recentSessions, healthCache) {
+    var rec = Array.isArray(recentSessions) ? recentSessions : [];
+    var hc = (healthCache && !healthCache.error) ? healthCache : {};
+    var sleepMin = hc.sleep && hc.sleep.last && hc.sleep.last.minutes ? Number(hc.sleep.last.minutes) : null;
+    var hrv = hc.hrv != null ? Number(hc.hrv) : null;
+    var rhr = hc.restingHr != null ? Number(hc.restingHr) : null;
+    var avgTon = 0;
+    var slice = rec.slice(0, 6);
+    for (var i = 0; i < slice.length; i++) avgTon += Number(slice[i].tonnage) || 0;
+    avgTon = slice.length ? Math.round(avgTon / slice.length) : 0;
+    var score = 0;
+    if (sleepMin != null) score += sleepMin >= 420 ? 1 : -1;
+    if (hrv != null) score += hrv >= 35 ? 1 : -1;
+    if (rhr != null) score += rhr <= 68 ? 1 : -1;
+    var verdict = score >= 2 ? "Recupero ottimale: finestra ideale per spingere sui carichi."
+      : (score <= -1 ? "Recupero sotto media: aspettati RPE più alto del solito, valuta carichi conservativi."
+      : "Recupero nella norma: segui la progressione standard.");
+    return { sleepMin: sleepMin, hrv: hrv, rhr: rhr, avgTonnage: avgTon, score: score, verdict: verdict };
+  }
+
+  function renderRecoveryCorrelationCardHtml(recentSessions, healthCache) {
+    var r = computeRecoveryPerformanceCorrelation(recentSessions, healthCache);
+    if (r.sleepMin == null && r.hrv == null && r.rhr == null) return "";
+    var sStr = r.sleepMin != null ? (Math.floor(r.sleepMin / 60) + "h " + (r.sleepMin % 60) + "m") : "—";
+    return '<article class="card"><h3>🧬 Correlazione Recupero ↔ Prestazione</h3>' +
+      '<p class="muted" style="margin:0 0 8px">' + escHtml(r.verdict) + '</p>' +
+      '<div class="m3-mini-grid">' +
+        '<div><span>Sonno</span><b>' + escHtml(sStr) + '</b></div>' +
+        '<div><span>HRV / RHR</span><b>' + (r.hrv != null ? Math.round(r.hrv) + 'ms' : '—') + '</b><small>' + (r.rhr != null ? r.rhr + ' bpm' : '') + '</small></div>' +
+        '<div><span>Media 6 sess.</span><b>' + fmtNum(r.avgTonnage) + ' kg</b></div>' +
+      '</div></article>';
+  }
+
+  function project1RM12Weeks(records) {
+    var recs = Array.isArray(records) ? records : [];
+    var out = [];
+    for (var i = 0; i < recs.length; i++) {
+      var r = recs[i];
+      var base = Number(r && (r.e1rm || r.epley || r.maxLoad)) || 0;
+      if (base <= 0) continue;
+      // Conservative 12-week progression: ~6% for beginners/few sessions, ~3.5% for seasoned lifts
+      var sess = Number(r.sessions) || 1;
+      var rate = sess >= 12 ? 0.035 : (sess >= 5 ? 0.05 : 0.065);
+      var proj = Math.round((base * (1 + rate)) * 2) / 2;
+      out.push({ name: r.name, current: Math.round(base * 10) / 10, projected12w: proj, gainKg: Math.round((proj - base) * 10) / 10 });
+    }
+    out.sort(function (a, b) { return b.current - a.current; });
+    return out.slice(0, 5);
+  }
+
+  function render1RMProjectionCardHtml(records) {
+    var list = project1RM12Weeks(records);
+    if (!list.length) return "";
+    var rows = list.map(function (it) {
+      return '<div class="m3-proj-row"><span>' + escHtml(it.name) + '</span><span>' + fmtNum(it.current) + ' → <b>' + fmtNum(it.projected12w) + ' kg</b> <small>(+' + fmtNum(it.gainKg) + ')</small></span></div>';
+    }).join("");
+    return '<article class="card"><h3>📈 Previsione 1RM a 12 settimane</h3>' +
+      '<p class="muted" style="margin:0 0 8px">Stima conservativa basata sui tuoi massimali attuali e continuità.</p>' + rows + '</article>';
+  }
+
+  function loadWeeklyCheckins() {
+    if (typeof localStorage === "undefined") return [];
+    try {
+      var arr = JSON.parse(localStorage.getItem("palestra-weekly-checkins") || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+
+  function saveWeeklyCheckin(entry) {
+    if (typeof localStorage === "undefined") return [];
+    var list = loadWeeklyCheckins();
+    list.unshift(entry);
+    list = list.slice(0, 16);
+    try { localStorage.setItem("palestra-weekly-checkins", JSON.stringify(list)); } catch (e) {}
+    return list;
+  }
+
+  function renderWeeklyCheckinCardHtml() {
+    var list = loadWeeklyCheckins();
+    var last = list[0];
+    var fields = [
+      { id: "ciEnergy", label: "Energia" },
+      { id: "ciPain", label: "Assenza dolori" },
+      { id: "ciHunger", label: "Controllo fame" },
+      { id: "ciSleep", label: "Qualità sonno" },
+      { id: "ciMotiv", label: "Motivazione" }
+    ];
+    var inputs = fields.map(function (f) {
+      return '<label class="ci-row"><span>' + f.label + '</span><input type="range" id="' + f.id + '" min="1" max="5" value="4"></label>';
+    }).join("");
+    var hist = last ? ('<p class="muted" style="margin:8px 0 0;font-size:.8rem">Ultimo check-in (' + escHtml(last.date) + '): media <strong>' + escHtml(String(last.avg)) + '/5</strong></p>') : "";
+    return '<article class="card"><h3>📝 Check-in settimanale (1–5)</h3>' + inputs +
+      '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="save-checkin">Salva check-in</button></div>' + hist + '</article>';
+  }
+
+  function applyA11yPrefs() {
+    if (typeof document === "undefined" || typeof localStorage === "undefined") return;
+    try {
+      var sc = localStorage.getItem("palestra-text-scale") || "normal";
+      var hc = localStorage.getItem("palestra-high-contrast") === "1";
+      document.documentElement.setAttribute("data-text-scale", sc);
+      document.documentElement.setAttribute("data-contrast", hc ? "high" : "normal");
+    } catch (e) {}
+  }
+
   return {
     cycleSupersetGroup: cycleSupersetGroup,
     supersetMeta: supersetMeta,
@@ -1705,6 +1875,17 @@
     renderNutritionistReportHtml: renderNutritionistReportHtml,
     loadProgressPhotos: loadProgressPhotos,
     saveProgressPhotos: saveProgressPhotos,
-    renderProgressPhotosCardHtml: renderProgressPhotosCardHtml
+    renderProgressPhotosCardHtml: renderProgressPhotosCardHtml,
+    suggestExerciseSubstitutes: suggestExerciseSubstitutes,
+    compareWithLastMonth: compareWithLastMonth,
+    renderLastMonthCardHtml: renderLastMonthCardHtml,
+    computeRecoveryPerformanceCorrelation: computeRecoveryPerformanceCorrelation,
+    renderRecoveryCorrelationCardHtml: renderRecoveryCorrelationCardHtml,
+    project1RM12Weeks: project1RM12Weeks,
+    render1RMProjectionCardHtml: render1RMProjectionCardHtml,
+    loadWeeklyCheckins: loadWeeklyCheckins,
+    saveWeeklyCheckin: saveWeeklyCheckin,
+    renderWeeklyCheckinCardHtml: renderWeeklyCheckinCardHtml,
+    applyA11yPrefs: applyA11yPrefs
   };
 }));
