@@ -47,7 +47,7 @@ const server = http.createServer((req, res) => {
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); res.end('missing'); return; }
     const ext = path.extname(file);
-    const type = ext === '.html' ? 'text/html' : ext === '.js' ? 'text/javascript' : 'application/octet-stream';
+    const type = ext === '.html' ? 'text/html' : ext === '.js' ? 'text/javascript' : ext === '.css' ? 'text/css' : 'application/octet-stream';
     res.writeHead(200, { 'Content-Type': type });
     res.end(buf);
   });
