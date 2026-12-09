@@ -899,8 +899,6 @@ html[data-theme="light"] .extra input {
 .timer {
   backdrop-filter: blur(12px) saturate(140%);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
-  border: 1px solid rgba(212, 240, 90, 0.32) !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48) !important;
   border-radius: 22px !important;
 }
 
@@ -937,8 +935,16 @@ html[data-theme="light"] .extra input {
 .timer:not([hidden]) {
   animation: palTimerPulse 2.2s ease-in-out infinite;
 }
+html[data-theme="light"] .timer:not([hidden]):not(.is-done) {
+  animation-name: palTimerPulseLight;
+}
+@keyframes palTimerPulseLight {
+  0%, 100% { box-shadow: var(--shadow), 0 0 0 0 rgba(47, 107, 16, 0.28); }
+  50% { box-shadow: var(--shadow), 0 0 0 9px rgba(47, 107, 16, 0); }
+}
 .timer.is-done {
-  border-color: rgba(74, 222, 128, 0.72) !important;
+  border-color: var(--chalk) !important;
+  background: var(--done-bg) !important;
   animation: palSpringPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 button.primary:active, button.secondary:active, .seg-btn:active, .step-btn:active {
@@ -1196,19 +1202,24 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.20) !important;
 }
 
-/* Floating Rest Timer: Material 3 Expressive */
+/* Floating Rest Timer: gesso, chiaro e scuro */
 .timer {
-  background: var(--surface) !important;
-  border: 1px solid rgba(79, 140, 255, 0.42) !important;
-  border-radius: 26px !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32) !important;
+  background: var(--card) !important;
+  border: 1px solid color-mix(in srgb, var(--chalk) 48%, var(--line)) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--shadow) !important;
 }
 html[data-theme="light"] .timer {
-  background: #ffffff !important;
-  border-color: #bfdbfe !important;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14) !important;
+  background: var(--card) !important;
+  box-shadow: var(--shadow) !important;
 }
-.timer-prog { stroke: #1a73e8 !important; }
+.timer.is-done {
+  background: var(--done-bg) !important;
+  border-color: var(--chalk) !important;
+}
+.timer-prog { stroke: var(--chalk) !important; }
+.timer .time { color: var(--ink); }
+.timer.is-done .time { color: var(--chalk-text) !important; }
 
 /* Bottom Tab Bar: Material 3 Expressive pill indicator (centered via translate3d) */
 .tabbar {

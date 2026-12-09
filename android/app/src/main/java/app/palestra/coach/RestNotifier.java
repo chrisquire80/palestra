@@ -114,12 +114,12 @@ final class RestNotifier {
 
     static Notification buildCountdown(Context ctx, RestState s) {
         long now = System.currentTimeMillis();
-        String title = s.label.isEmpty() ? "Recupero" : "Recupero · " + s.label;
         SetLog.Face face = SetLog.face(ctx);
         boolean showLoad = SetDoneCopy.visible(face.status);
         Notification.Builder b = new Notification.Builder(ctx, CH_COUNT)
                 .setSmallIcon(R.drawable.ic_stat_timer)
-                .setContentTitle(title)
+                .setContentTitle(CountdownTitle.of(s.label))
+                .setSubText(CountdownTitle.STATE)
                 .setContentText(CountdownDetail.line(hhmm(s.endAt),
                         showLoad ? face.reps : "", showLoad ? face.kg : "", showLoad ? face.rir : ""))
                 .setWhen(s.endAt)
@@ -132,7 +132,7 @@ final class RestNotifier {
                 .setAutoCancel(false)
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setColor(ctx.getColor(R.color.notif_accent))
+                .setColor(ctx.getColor(R.color.notif_chalk))
                 .setContentIntent(openApp(ctx))
                 .setTimeoutAfter(Math.max(5000, s.endAt - now + 30000))
                 .addAction(action(ctx, R.drawable.ic_action_minus, CountdownNote.MINUS, ACTION_MINUS, 11))
@@ -146,8 +146,12 @@ final class RestNotifier {
         // e DecoratedCustomViewStyle non e' fra gli stili promossi. Dopo «Fatto» il cronometro spariva dal blocco schermo.
         // I tasti restano tre (MAX_ACTION_BUTTONS). Un'azione contestuale non aggiunge il quarto: su una notifica
         // promossa getContextualActions() e' vuoto. «Serie fatta» e' la notifica ID_SET.
-        // Niente barra: ProgressStyle e' API 36, assente da compileSdk 34, e sia quella sia setProgress
-        // fissano un numero che il sistema non fa avanzare. Il cronometro invece scorre da solo.
+        // Niente setColorized: una notifica colorata non e' promuovibile, tranne CallStyle. Il gesso tinge solo
+        // l'icona e il nome (setColor). Niente large icon: sulla card promossa l'icona e' gia' nell'intestazione
+        // e un'icona grande accorcia il titolo, che e' la riga dove spariva la serie.
+        // Niente ProgressStyle. compileSdk e' 36, ma il progresso e' un intero che l'app deve riscrivere: il sistema
+        // non lo fa scorrere. Una barra fedele vorrebbe un aggiornamento al secondo; tra un ±15s e l'altro resterebbe
+        // ferma. Il cronometro (setUsesChronometer + setChronometerCountDown) scorre da solo. targetSdk resta 34.
         return b.build();
     }
 

@@ -274,3 +274,15 @@ test("Exercise substitutes, 12-week 1RM projection, last-month diff, and recover
   const corr = pe.computeRecoveryPerformanceCorrelation([{ tonnage: 5200 }], { sleep: { last: { minutes: 480 } }, hrv: 48, restingHr: 60 });
   assert.ok(corr.score >= 2 && corr.verdict.includes("ottimale"));
 });
+
+test("rest countdown label is exercise and compact set", () => {
+  assert.deepStrictEqual(pe.restCountdownParts("Lat pulldown", 3, 4), {
+    name: "Lat pulldown",
+    count: "3/4",
+    label: "Lat pulldown · 3/4"
+  });
+  assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
+  assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
+  assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.36.0");
+});

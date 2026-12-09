@@ -119,6 +119,13 @@ async function run() {
     assert.ok(bootInfo.tabCount >= 4, 'Bottom tabbar must render');
     console.log('PASS browser boot, globals, light theme, and tabbar');
 
+    // La scheda Novità (vista non aggiornata) copre la tab bar: va chiusa prima dei tocchi.
+    await page.waitForSelector('#palChangelogModal', { timeout: 2500 }).catch(() => {});
+    await page.evaluate(() => {
+      const modal = document.getElementById('palChangelogModal');
+      if (modal) modal.remove();
+    });
+
     // Navigate across main tabs and verify zero uncaught errors
     const tabs = await page.$$('.tab-btn');
     for (let i = 0; i < tabs.length; i++) {

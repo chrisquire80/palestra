@@ -568,34 +568,69 @@
     .timer {
       display: flex;
       align-items: center;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 10px 12px;
       margin: 0 0 12px;
       padding: 10px 12px;
       border-radius: var(--r-lg);
       background: var(--card);
-      border: 1px solid var(--line);
+      border: 1px solid color-mix(in srgb, var(--chalk) 48%, var(--line));
       box-shadow: var(--shadow-soft);
       position: sticky;
       top: calc(env(safe-area-inset-top));
       z-index: 8;
     }
-    .timer-ring { width: 58px; height: 58px; flex: none; transform: rotate(-90deg); }
-    .timer-ring .timer-track { fill: none; stroke: var(--bar-track); stroke-width: 6; }
-    .timer-ring .timer-prog { fill: none; stroke: var(--chalk); stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 200ms linear; }
+    .timer-face { width: 72px; height: 72px; flex: none; }
+    .timer-ring { width: 72px; height: 72px; display: block; transform: rotate(-90deg); }
+    .timer-ring .timer-track { fill: none; stroke: var(--bar-track); stroke-width: 5; }
+    .timer-ring .timer-prog { fill: none; stroke: var(--chalk); stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 200ms linear; }
+    .timer-copy { flex: 1 1 128px; min-width: 0; }
+    .timer-copy .eyebrow { margin: 0; }
+    .timer-set {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+      margin: 2px 0 0;
+      color: var(--ink);
+      font-size: var(--fs-sm);
+      font-weight: 700;
+      line-height: 1.25;
+    }
+    .timer-set[hidden] { display: none; }
+    .timer-ex {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .timer-count {
+      flex: none;
+      color: var(--chalk-text);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
     .timer.is-done { border-color: var(--chalk); background: var(--done-bg); }
     .timer.is-done .timer-prog { stroke: var(--chalk); }
+    .timer.is-done .time { color: var(--chalk-text); }
     .timer.is-done [data-action="rest-minus"], .timer.is-done [data-action="rest-plus"] { display: none; }
     .timer .time {
-      font-size: var(--fs-2xl);
-      font-weight: 750;
+      font-size: var(--fs-3xl);
+      font-weight: 800;
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.04em;
-      min-width: 4.2rem;
+      line-height: 1;
+      margin: 1px 0;
     }
-    .timer .timer-actions { margin-left: auto; display: flex; gap: 6px; }
-    .timer .timer-actions { gap: 4px; min-width: 0; }
+    .timer .timer-actions {
+      margin-left: auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
     .timer .timer-actions button { min-width: 44px; min-height: 44px; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
-    .timer { gap: 10px; }
     /* ---- Gamification (v3.11) ---- */
     .gm-card { display: block; width: 100%; text-align: left; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-soft); color: var(--ink); }
     .gm-top { display: flex; align-items: baseline; gap: 8px; }
