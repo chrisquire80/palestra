@@ -52,6 +52,23 @@ test("readiness traffic light evaluates sleep and training load", () => {
     "2026-12-04"
   );
   assert.strictEqual(deload.level, "deload");
+
+  // Sonno in forma sleep.last (Health Connect) + scala 0-100 coerente col semaforo
+  const short = pe.computeReadiness(
+    { sleep: { last: { minutes: 296 } }, restingHr: 59 },
+    [{ date: "2026-12-07" }],
+    "2026-12-09"
+  );
+  assert.strictEqual(short.level, "normal");
+  assert.strictEqual(short.score100, 58);
+  const m = pe.buildTriangulatedInsights(
+    { steps: 3307, sleep: { last: { minutes: 296 } } }, [], "2026-12-09", 3, short
+  );
+  assert.strictEqual(m.readinessScore, 58);
+  assert.ok(!m.headline.includes("fatica"));
+  // Compat: score semaforo grezzo non va mai letto come voto /100
+  const legacy = pe.buildTriangulatedInsights({}, [], "2026-12-09", 3, { score: 1, level: "normal" });
+  assert.strictEqual(legacy.readinessScore, 82);
 });
 
 test("deload reduces weight by 15% and drops 1 set, then reverts cleanly", () => {
@@ -203,6 +220,16 @@ test("Material 3 Health Coach triangulates Fit, Health Connect, Zepp, and sessio
   assert.strictEqual(m.hrvOk, true);
   const hero = pe.renderHealthCoachHeroHtml({ steps: 5423 }, [], "2026-12-08", 3, { score: 84, level: "go" });
   assert.ok(hero.includes("m3-hero-grid") && hero.includes("5.423"));
+  // Triangolazione solo in dettaglio espandibile, niente numeri ripetuti in prosa
+  assert.ok(hero.includes("<details") && hero.includes("Dettagli salute"));
+  assert.ok(!hero.includes("/100"));
+  const focus = pe.renderReadinessCardHtml(
+    { level: "normal", label: "Prontezza: Normale", reason: "FC riposo 59 bpm" },
+    false, "<p>Stanotte 4h 56m</p>", "Coach: salto su Seated row (+2,5 kg)"
+  );
+  assert.ok(focus.includes("Focus di oggi") && focus.includes("Seated row"));
+  assert.ok(!focus.includes("Prontezza:"));
+  assert.ok(focus.includes("Dettagli recupero") && focus.includes("FC riposo 59 bpm"));
   const ind = pe.renderRecoveryIndicatorsHtml({ restingHr: 58, hrv: 54, openHr: { avg: 128, max: 162 } }, [], "2026-12-08", 3, null);
   assert.ok(ind.includes("Zone battito cardiaco") && ind.includes("Nell'intervallo"));
 });
@@ -284,5 +311,5 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.38.0");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.39.0");
 });
