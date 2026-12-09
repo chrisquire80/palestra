@@ -1,11 +1,12 @@
-/* Palestra service worker v3.36.0 */
-const APP_VERSION = 'v3.36.0';
-const CACHE = 'palestra-shell-v3.36.0';
+/* Palestra service worker v3.37.0 */
+const APP_VERSION = 'v3.37.0';
+const CACHE = 'palestra-shell-v3.37.0';
 const SHELL = [
   './',
   './index.html',
   './assets/app.css',
   './assets/enhancements.css',
+  './assets/coach.js',
   './assets/enhancements.js',
   './assets/calc.js',
   './manifest.webmanifest',
@@ -106,7 +107,7 @@ self.addEventListener('fetch', function (event) {
   if (url.origin !== self.location.origin) return;
   if (/\/sw\.js$/.test(url.pathname)) return;
   var path = url.pathname;
-  var isShell = request.mode === 'navigate' || /\/$|index\.html$|manifest\.webmanifest$|assets\/(enhancements\.(js|css)|app\.css|calc\.js)$/.test(path);
+  var isShell = request.mode === 'navigate' || /\/$|index\.html$|manifest\.webmanifest$|assets\/(enhancements\.(js|css)|app\.css|calc\.js|coach\.js)$/.test(path);
   if (isShell) {
     // Stale-While-Revalidate: apertura istantanea (0 ms) dalla cache locale + aggiornamento silenzioso in background
     event.respondWith(
