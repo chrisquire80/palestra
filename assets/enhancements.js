@@ -1192,6 +1192,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.39.1",
+      date: "Oggi",
+      items: [
+        "Sicurezza: rimosso il link diretto al foglio dalla schermata di benvenuto. La configurazione resta con Incolla dagli appunti o link a mano."
+      ]
+    },
+    {
       version: "v3.39.0",
       date: "Oggi",
       items: [
