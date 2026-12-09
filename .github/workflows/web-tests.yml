@@ -18,6 +18,8 @@ jobs:
         run: |
           node --check assets/calc.js
           node --check assets/enhancements.js
+          node --check assets/coach.js
+          node --check assets/data.js
           node --check sw.js
       - name: Run portable JS unit tests
         run: |
