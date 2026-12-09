@@ -134,6 +134,19 @@
   }
 }
 
+/* Dettagli espandibili home (triangolazione, recupero) */
+.home-details { margin: 6px 0 10px; }
+.home-details > summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0.75;
+  padding: 4px 0;
+  list-style-position: inside;
+}
+.home-details[open] > summary { opacity: 1; margin-bottom: 6px; }
+.m3-insight-card .home-details { margin-bottom: 0; }
+
 /* === Superset / Circuiti === */
 .card.is-superset {
   border-left: 4px solid #d4f05a;

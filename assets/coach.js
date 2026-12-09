@@ -84,8 +84,13 @@
       sleepLabel = sleepScore >= 85 ? "Ottimo" : (sleepScore >= 72 ? "Buono" : (sleepScore >= 58 ? "Discreto" : "Basso"));
     }
 
-    var rdScore = (readiness && typeof readiness.score === "number") ? Math.round(readiness.score)
+    // Unica fonte: score100 del semaforo. Compat: score>10 = già scala 100,
+    // score piccolo = semaforo grezzo, da convertire (mai leggerlo come /100).
+    var rdScore = (readiness && typeof readiness.score100 === "number") ? Math.round(readiness.score100)
+      : (readiness && typeof readiness.score === "number" && readiness.score > 10) ? Math.round(readiness.score)
+      : (readiness && typeof readiness.score === "number") ? Math.max(5, Math.min(98, 70 + readiness.score * 12))
       : (readiness && readiness.level === "go" ? 86 : (readiness && readiness.level === "deload" ? 42 : 70));
+    var rdLevel = (readiness && readiness.level) || (rdScore >= 82 ? "go" : (rdScore <= 46 ? "deload" : "normal"));
     var rhr = hc.restingHr != null ? Math.round(Number(hc.restingHr)) : null;
     var hrv = hc.hrv != null ? Math.round(Number(hc.hrv)) : null;
     var rhrOk = rhr != null ? (rhr <= 68) : true;
@@ -117,12 +122,17 @@
     if (weekSessions >= goal) {
       headline = "Obiettivo settimanale centrato (" + weekSessions + "/" + goal + ")";
       p1 = "Negli ultimi 7 giorni hai completato " + weekSessions + " sessioni (" + weekSets + " serie, " + fmtNum(Math.round(weekTonnage)) + " kg di volume).";
-    } else if (rdScore >= 75) {
+    } else if (rdLevel === "go") {
       headline = "Prontezza alta: finestra ideale per spingere";
-      p1 = "Sei a " + weekSessions + " di " + goal + " sessioni settimanali" + (sleepMin ? (" dopo " + Math.floor(sleepMin / 60) + "h " + (sleepMin % 60) + "m di sonno (" + sleepLabel.toLowerCase() + ")") : "") + ".";
-    } else {
+      p1 = "Recupero e sonno sono dalla tua parte: oggi puoi cercare il salto di carico previsto dalla scheda.";
+    } else if (rdLevel === "deload") {
       headline = "Segnali di fatica: gestisci bene il carico";
-      p1 = "La prontezza oggi è " + rdScore + "/100" + (sleepMin ? (" con " + Math.floor(sleepMin / 60) + "h " + (sleepMin % 60) + "m di sonno") : "") + ". Considera una sessione controllata o lo scarico −15%.";
+      p1 = "Il recupero è sotto tono: sessione controllata o scarico −15%, senza inseguire i carichi massimi.";
+    } else {
+      headline = "Prontezza nella norma: sessione regolare";
+      p1 = sleepLabel === "Basso"
+        ? "Notte corta, ma il resto dei segnali tiene: conferma i carichi e valuta il riscaldamento prima di spingere."
+        : "Segnali equilibrati: conferma i carichi dell'ultima volta e lascia decidere alla prima serie.";
     }
 
     var triBits = [];
@@ -206,7 +216,7 @@
         '<div class="m3-insight-head"><span class="m3-sparkle">✦</span><span>' + escHtml(nowStr) + ' · Coach Insight</span></div>' +
         '<h3>' + escHtml(m.headline) + '</h3>' +
         '<p>' + escHtml(m.p1) + '</p>' +
-        '<p class="m3-insight-sub">' + escHtml(m.p2) + '</p>' +
+        '<details class="home-details"><summary>Dettagli salute</summary><p class="m3-insight-sub">' + escHtml(m.p2) + '</p></details>' +
       '</article>' +
     '</section>';
   }

@@ -104,15 +104,17 @@
 
     // 1. Sleep from Health Connect
     var sleep = healthCache && healthCache.sleep;
-    if (sleep && typeof sleep.minutes === "number" && sleep.minutes > 0) {
+    var sleepMinutes = sleep && typeof sleep.minutes === "number" ? sleep.minutes
+      : (sleep && sleep.last && typeof sleep.last.minutes === "number" ? sleep.last.minutes : null);
+    if (sleepMinutes != null && sleepMinutes > 0) {
       hasSignals = true;
-      var h = Math.floor(sleep.minutes / 60);
-      var m = sleep.minutes % 60;
+      var h = Math.floor(sleepMinutes / 60);
+      var m = sleepMinutes % 60;
       var dur = h + "h " + (m < 10 ? "0" : "") + m + "m";
-      if (sleep.minutes >= 435) {
+      if (sleepMinutes >= 435) {
         score += 2;
         reasons.push("Sonno ottimo (" + dur + ")");
-      } else if (sleep.minutes >= 360) {
+      } else if (sleepMinutes >= 360) {
         score += 0;
         reasons.push("Sonno nella norma (" + dur + ")");
       } else {
@@ -183,6 +185,8 @@
       level: level,
       label: label,
       score: score,
+      // Scala 0-100 derivata dallo stesso semaforo: unica fonte per tile e Coach.
+      score100: hasSignals ? Math.max(5, Math.min(98, 70 + score * 12)) : 70,
       reason: reasons.join(" · ")
     };
   }
@@ -845,23 +849,24 @@
 
   function renderReadinessCardHtml(readiness, deloadActive, recoveryNoteHtml, coachBriefing) {
     if (!readiness) return "";
-    var cls = "readiness-card is-" + (readiness.level || "normal");
+    var cls = "readiness-card focus-card is-" + (readiness.level || "normal");
     var btnLabel = deloadActive
       ? "Modalità Scarico attiva (−15% kg / −1 serie) · Ripristina"
       : "Attiva Modalità Scarico (−15% kg / −1 serie)";
     var coachBlock = coachBriefing
       ? '<p class="coach-briefing">' + escHtml(coachBriefing) + '</p>'
       : "";
-    var noteBlock = recoveryNoteHtml
-      ? '<div class="readiness-sleep-note">' + recoveryNoteHtml + '</div>'
+    var detailsBits = "";
+    if (readiness.reason) detailsBits += '<p class="readiness-reason">' + escHtml(readiness.reason) + '</p>';
+    if (recoveryNoteHtml) detailsBits += '<div class="readiness-sleep-note">' + recoveryNoteHtml + '</div>';
+    var detailsBlock = detailsBits
+      ? '<details class="home-details"><summary>Dettagli recupero</summary>' + detailsBits + '</details>'
       : "";
     return '<article class="card ' + cls + '">' +
-      '<div class="readiness-head"><span class="readiness-pill"><span class="readiness-dot"></span>' +
-      escHtml(readiness.label) + '</span>' +
+      '<div class="readiness-head"><span class="readiness-pill"><span class="readiness-dot"></span>Focus di oggi</span>' +
       '<button class="focus-launch-btn" type="button" data-action="focus-open">🎯 Focus</button></div>' +
-      '<p class="readiness-reason">' + escHtml(readiness.reason) + '</p>' +
       coachBlock +
-      noteBlock +
+      detailsBlock +
       '<button class="deload-toggle' + (deloadActive ? " is-active" : "") + '" type="button" data-action="toggle-deload">' +
       escHtml(btnLabel) + '</button></article>';
   }
@@ -1186,6 +1191,14 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {
+      version: "v3.39.0",
+      date: "Oggi",
+      items: [
+        "Home più snella: tile con i numeri, Coach Insight con il solo verdetto, card Focus di oggi con il consiglio sul carico. Dettagli salute e recupero espandibili.",
+        "Prontezza unificata: tile, Coach e Focus leggono lo stesso calcolo (prima il punteggio semaforo veniva letto come voto su 100)."
+      ]
+    },
     {
       version: "v3.38.0",
       date: "Oggi",
