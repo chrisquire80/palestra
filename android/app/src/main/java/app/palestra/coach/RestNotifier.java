@@ -11,6 +11,8 @@ import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 
@@ -47,6 +49,14 @@ final class RestNotifier {
     static final String ACTION_EXTRA_30 = "app.palestra.coach.REST_EXTRA_30";
     static final long[] VIBRATE = {0, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 60, 420};
     static final int STEP_SEC = 15;
+
+    /** Cancello del ripubblico. Il lock è l'istanza: notify e cancel stanno nella stessa sezione. */
+    private static final CountdownTicks TICKS = new CountdownTicks();
+    /** Stato di questo processo. I tick non rileggono le preferenze: apply() può essere in ritardo. */
+    private static RestState liveState;
+    private static Handler tickHandler;
+    private static Runnable tickTask;
+    private static boolean tickPending;
 
     static void ensureChannels(Context ctx) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -116,10 +126,11 @@ final class RestNotifier {
         long now = System.currentTimeMillis();
         SetLog.Face face = SetLog.face(ctx);
         boolean showLoad = SetDoneCopy.visible(face.status);
+        int barTotal = RestProgress.barTotal(s.totalSec, s.endAt, now);
+        int elapsed = RestProgress.elapsed(s.totalSec, s.endAt, now);
         Notification.Builder b = new Notification.Builder(ctx, CH_COUNT)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle(CountdownTitle.of(s.label))
-                .setSubText(CountdownTitle.STATE)
                 .setContentText(CountdownDetail.line(hhmm(s.endAt),
                         showLoad ? face.reps : "", showLoad ? face.kg : "", showLoad ? face.rir : ""))
                 .setWhen(s.endAt)
@@ -140,31 +151,57 @@ final class RestNotifier {
                 .addAction(action(ctx, R.drawable.ic_action_stop, CountdownNote.STOP, ACTION_STOP, 13));
         // Android 16 (API 36+): promozione Live Update sul blocco schermo e chip nella barra di stato.
         b.getExtras().putBoolean("android.requestPromotedOngoing", true);
-        // Niente setStyle e niente RemoteViews, neanche solo sulla vista espansa.
-        // setCustomContentView + DecoratedCustomViewStyle (messi dalla 1.0.3 quando una serie e' armata)
-        // falliscono hasPromotableCharacteristics: containsCustomViews e' vero per content, big e heads-up,
-        // e DecoratedCustomViewStyle non e' fra gli stili promossi. Dopo «Fatto» il cronometro spariva dal blocco schermo.
-        // I tasti restano tre (MAX_ACTION_BUTTONS). Un'azione contestuale non aggiunge il quarto: su una notifica
-        // promossa getContextualActions() e' vuoto. «Serie fatta» e' la notifica ID_SET.
-        // Niente setColorized: una notifica colorata non e' promuovibile, tranne CallStyle. Il gesso tinge solo
-        // l'icona e il nome (setColor). Niente large icon: sulla card promossa l'icona e' gia' nell'intestazione
-        // e un'icona grande accorcia il titolo, che e' la riga dove spariva la serie.
-        // Niente ProgressStyle. compileSdk e' 36, ma il progresso e' un intero che l'app deve riscrivere: il sistema
-        // non lo fa scorrere. Una barra fedele vorrebbe un aggiornamento al secondo; tra un ±15s e l'altro resterebbe
-        // ferma. Il cronometro (setUsesChronometer + setChronometerCountDown) scorre da solo. targetSdk resta 34.
+        // Niente RemoteViews. setCustomContentView + DecoratedCustomViewStyle falliscono
+        // hasPromotableCharacteristics (containsCustomViews, stile non ammesso).
+        // I tasti restano tre (MAX_ACTION_BUTTONS). «Serie fatta» è la notifica ID_SET.
+        // Niente setSubText: sulla card promossa titolo, subText e cronometro sono una riga sola
+        // e «Recupero» tagliava la serie. Niente setColorized: col flag uiRichOngoing una notifica
+        // colorizzata non è promuovibile. setColor tinge solo l'icona. Niente large icon.
+        // ProgressStyle (API 36) è uno stile ammesso. Il sistema non fa avanzare l'intero: lo riscrive
+        // il tick ogni secondo. Sotto API 36 resta lo stile standard. targetSdk resta 34.
+        if (RestProgress.useBar(Build.VERSION.SDK_INT, barTotal)) {
+            int[] seg = RestProgress.segments(barTotal);
+            CountdownBars.apply(b, ctx, elapsed, seg[0], ctx.getColor(R.color.notif_chalk),
+                    seg[1], ctx.getColor(R.color.notif_warn));
+        }
         return b.build();
     }
 
     /** Ripubblica il conto alla rovescia se e' ancora in corso (dopo «Serie fatta»). */
     static void refresh(Context ctx) {
-        RestState s = RestState.load(ctx);
-        if (!s.running) {
+        RestState snap = snapshot(ctx);
+        if (snap == null || !snap.running) {
             cancelSetDone(ctx);
             return;
         }
+        boolean still;
+        synchronized (TICKS) {
+            // Stesso lock di Ferma: se il recupero si è spento nel frattempo non si riaccende il tick.
+            still = liveState != null && liveState.running && liveState.endAt == snap.endAt
+                    && liveState.totalSec == snap.totalSec;
+            if (still) ensureTickLocked(ctx);
+        }
+        if (!still) return;
         ensureChannels(ctx);
-        postCountdown(ctx, s);
+        publish(ctx, snap, buildCountdown(ctx, snap));
         postSetDone(ctx);
+    }
+
+    /**
+     * Se il processo è stato ucciso e l'utente riapre l'app, il cronometro di sistema è ancora
+     * in moto ma la barra no. Riparte il tick solo se il recupero è acceso e nessuno sta già scrivendo.
+     */
+    static void ensureTicking(Context ctx) {
+        RestState snap;
+        synchronized (TICKS) {
+            if (TICKS.isLive() && tickPending) return;
+            snap = liveState != null ? liveState.copy() : RestState.load(ctx);
+            if (!snap.running || snap.endAt <= System.currentTimeMillis()) return;
+            if (liveState == null) liveState = snap;
+            ensureTickLocked(ctx);
+        }
+        ensureChannels(ctx);
+        publish(ctx, snap, buildCountdown(ctx, snap));
     }
 
     /**
@@ -235,8 +272,7 @@ final class RestNotifier {
     }
 
     static void postCountdown(Context ctx, RestState s) {
-        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        try { nm.notify(ID_COUNT, buildCountdown(ctx, s)); } catch (SecurityException ignored) {}
+        publish(ctx, s, buildCountdown(ctx, s));
     }
 
     private static PendingIntent alarmIntent(Context ctx) {
@@ -282,39 +318,59 @@ final class RestNotifier {
         s.label = label == null ? "" : label;
         s.mode = mode == null ? "tapping" : mode;
         s.vol = vol;
-        s.save(ctx);
-        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        nm.cancel(ID_DONE);
-        scheduleAlarm(ctx, endAt);
-        postCountdown(ctx, s);
+        RestState snap;
+        synchronized (TICKS) {
+            liveState = s;
+            s.save(ctx);
+            TICKS.disarm();
+            removeTickLocked();
+            int token = TICKS.arm();
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            nm.cancel(ID_DONE);
+            scheduleAlarm(ctx, endAt);
+            scheduleLocked(ctx, token);
+            snap = s.copy();
+        }
+        publish(ctx, snap, buildCountdown(ctx, snap));
         if (syncSet) postSetDone(ctx);
         touchSurfaces(ctx);
         SessionNotifier.onRestBoundary(ctx);
     }
 
-    /** Dalle azioni della notifica: sposta la fine di deltaSec. */
+    /** Dalle azioni della notifica: sposta la fine di deltaSec. Il totale cresce se +15s allunga il recupero. */
     static void adjust(Context ctx, int deltaSec) {
-        RestState s = RestState.load(ctx);
-        if (!s.running) return;
-        long now = System.currentTimeMillis();
-        s.endAt = Math.max(now + 1000, s.endAt + deltaSec * 1000L);
-        s.totalSec = Math.max(s.totalSec, (int) Math.ceil((s.endAt - now) / 1000.0));
-        s.save(ctx);
-        scheduleAlarm(ctx, s.endAt);
-        postCountdown(ctx, s);
+        RestState snap;
+        synchronized (TICKS) {
+            RestState s = liveState != null ? liveState : RestState.load(ctx);
+            if (!s.running) return;
+            long now = System.currentTimeMillis();
+            s.endAt = Math.max(now + 1000, s.endAt + deltaSec * 1000L);
+            s.totalSec = Math.max(s.totalSec, (int) Math.ceil((s.endAt - now) / 1000.0));
+            liveState = s;
+            s.save(ctx);
+            scheduleAlarm(ctx, s.endAt);
+            ensureTickLocked(ctx);
+            snap = s.copy();
+        }
+        publish(ctx, snap, buildCountdown(ctx, snap));
         touchSurfaces(ctx);
     }
 
     static void stop(Context ctx) {
-        RestState s = RestState.load(ctx);
-        s.running = false;
-        s.done = false;
-        s.save(ctx);
+        synchronized (TICKS) {
+            TICKS.disarm();
+            removeTickLocked();
+            RestState s = liveState != null ? liveState : RestState.load(ctx);
+            s.running = false;
+            s.done = false;
+            liveState = s;
+            s.save(ctx);
+            cancelAlarm(ctx);
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            nm.cancel(ID_COUNT);
+            nm.cancel(ID_DONE);
+        }
         SetLog.clearArmed(ctx);
-        cancelAlarm(ctx);
-        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        nm.cancel(ID_COUNT);
-        nm.cancel(ID_DONE);
         cancelSetDone(ctx);
         touchSurfaces(ctx);
         SessionNotifier.onRestBoundary(ctx);
@@ -322,17 +378,35 @@ final class RestNotifier {
 
     /** Allarme scaduto: notifica di fine (alta priorita', vibrazione) + suono con audio focus transitorio. */
     static void onAlarm(final Context ctx, final Runnable whenFinished) {
-        RestState s = RestState.load(ctx);
-        long now = System.currentTimeMillis();
-        if (!s.running) { whenFinished.run(); return; }
-        if (s.endAt > now + 1500) { // allarme vecchio (il recupero e' stato esteso): riprogramma
-            scheduleAlarm(ctx, s.endAt);
-            whenFinished.run();
-            return;
+        final RestState s;
+        final boolean ended;
+        synchronized (TICKS) {
+            RestState cur = liveState != null ? liveState : RestState.load(ctx);
+            long now = System.currentTimeMillis();
+            if (!cur.running) {
+                TICKS.disarm();
+                removeTickLocked();
+                ended = false;
+                s = cur;
+            } else if (cur.endAt > now + 1500) { // allarme vecchio (il recupero e' stato esteso): riprogramma
+                scheduleAlarm(ctx, cur.endAt);
+                ensureTickLocked(ctx);
+                ended = false;
+                s = cur;
+            } else {
+                TICKS.disarm();
+                removeTickLocked();
+                cur.running = false;
+                cur.done = true;
+                liveState = cur;
+                cur.save(ctx);
+                NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                nm.cancel(ID_COUNT);
+                ended = true;
+                s = cur;
+            }
         }
-        s.running = false;
-        s.done = true;
-        s.save(ctx);
+        if (!ended) { whenFinished.run(); return; }
         SetLog.Face face = SetLog.face(ctx);
         String watchDetail = SetDoneCopy.visible(face.status)
                 ? CountdownDetail.load(face.reps, face.kg, face.rir) : "";
@@ -379,5 +453,93 @@ final class RestNotifier {
             return;
         }
         SoundPlayer.play(ctx, s.mode, s.vol, whenFinished);
+    }
+
+    /** Stato da cui costruire la notifica, senza tenere il lock durante SetLog. */
+    private static RestState snapshot(Context ctx) {
+        synchronized (TICKS) {
+            if (liveState != null) return liveState.copy();
+            RestState loaded = RestState.load(ctx);
+            if (loaded.running) liveState = loaded;
+            return loaded.running ? loaded.copy() : loaded;
+        }
+    }
+
+    /**
+     * Pubblica solo se questo è ancora lo stesso recupero. Ferma e la fine disarmamo prima del cancel,
+     * quindi un tick che ha già costruito la notifica non la rimette.
+     */
+    private static boolean publish(Context ctx, RestState snap, Notification n) {
+        synchronized (TICKS) {
+            RestState cur = liveState;
+            if (cur == null || !cur.running || !snap.running) return false;
+            if (cur.endAt != snap.endAt || cur.totalSec != snap.totalSec) return false;
+            if (cur.endAt <= System.currentTimeMillis()) return false;
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            try { nm.notify(ID_COUNT, n); } catch (SecurityException ignored) { return false; }
+            return true;
+        }
+    }
+
+    private static void ensureTickLocked(Context ctx) {
+        if (!TICKS.isLive()) {
+            scheduleLocked(ctx, TICKS.arm());
+            return;
+        }
+        if (!tickPending) scheduleLocked(ctx, TICKS.epoch());
+    }
+
+    private static void scheduleLocked(final Context ctx, final int token) {
+        if (tickHandler != null && tickTask != null) tickHandler.removeCallbacks(tickTask);
+        final Context app = ctx.getApplicationContext();
+        final Runnable task = new Runnable() {
+            @Override public void run() { onTick(app, token, this); }
+        };
+        tickTask = task;
+        tickPending = true;
+        ticks().postDelayed(task, RestProgress.TICK_MS);
+    }
+
+    private static void onTick(Context app, int token, Runnable self) {
+        RestState snap;
+        synchronized (TICKS) {
+            if (tickTask != self || !TICKS.epochMatches(token)) return;
+            tickPending = false;
+            RestState cur = liveState;
+            long now = System.currentTimeMillis();
+            if (cur == null || !TICKS.mayPost(token, cur.running, cur.endAt, now)) return;
+            snap = cur.copy();
+        }
+        Notification n = buildCountdown(app, snap);
+        synchronized (TICKS) {
+            if (tickTask != self || !TICKS.epochMatches(token)) return;
+            RestState cur = liveState;
+            long now = System.currentTimeMillis();
+            if (cur == null || !TICKS.mayPost(token, cur.running, cur.endAt, now)) return;
+            if (cur.endAt != snap.endAt || cur.totalSec != snap.totalSec) {
+                tickPending = true;
+                ticks().postDelayed(self, RestProgress.TICK_MS);
+                return;
+            }
+            try {
+                NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+                nm.notify(ID_COUNT, n);
+            } catch (SecurityException ignored) {}
+            if (tickTask == self && TICKS.epochMatches(token)) {
+                tickPending = true;
+                ticks().postDelayed(self, RestProgress.TICK_MS);
+            }
+        }
+    }
+
+    private static void removeTickLocked() {
+        if (tickHandler != null && tickTask != null) tickHandler.removeCallbacks(tickTask);
+        tickTask = null;
+        tickPending = false;
+    }
+
+    private static Handler ticks() {
+        if (tickHandler == null) tickHandler = new Handler(Looper.getMainLooper());
+        return tickHandler;
     }
 }

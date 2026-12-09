@@ -2,6 +2,8 @@
 <resources>
     <color name="splash_bg">#0E0F0C</color>
     <color name="notif_accent">#2F6B10</color>
-    <!-- Gesso del tema scuro: sul blocco schermo tinge l'icona senza colorare lo sfondo (setColorized spegne la promozione). -->
+    <!-- Gesso del tema scuro: icona e segmento della barra. setColorized spegne la promozione. -->
     <color name="notif_chalk">#D4F05A</color>
+    <!-- Stesso rosso dell'isola negli ultimi secondi: segmento finale della barra. -->
+    <color name="notif_warn">#FF9C94</color>
 </resources>

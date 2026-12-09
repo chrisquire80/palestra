@@ -9,6 +9,7 @@ import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -387,6 +388,88 @@ public class NativeLogicTest {
         String pill = CountdownTitle.of("Lat pulldown · serie 3 di 4", 18);
         assertEquals("Lat pulldown · 3/4", pill);
         assertTrue(pill.length() <= 18);
+        assertEquals(18, CountdownTitle.MAX);
+        assertTrue(CountdownTitle.MAX >= 16 && CountdownTitle.MAX <= 18);
+        String french = CountdownTitle.of("French press (a 2 mani) · serie 3 di 4");
+        assertEquals("French press · 3/4", french);
+        assertTrue(french.endsWith("3/4"));
+        assertFalse(french.contains("("));
+        assertTrue(french.length() <= CountdownTitle.MAX);
+        assertEquals("French press · 3/4", CountdownTitle.of("Recupero · French press (a 2 mani) · serie 3 di 4"));
+        assertEquals("French press (a 2 mani) · 3/4",
+                CountdownTitle.of("French press (a 2 mani) · serie 3 di 4", 40));
+        String wide = CountdownTitle.of("French press (a 2 mani) · serie 12 di 12");
+        assertTrue(wide.endsWith("12/12"));
+        assertTrue(wide.length() <= CountdownTitle.MAX);
+        assertFalse(wide.contains("serie"));
+    }
+
+    @Test
+    public void restBarIsElapsedOfTotalAndTurnsInTheLastSeconds() {
+        long now = 1_000_000L;
+        assertEquals(70, RestProgress.remainingSec(now + 70_000L, now));
+        assertEquals(0, RestProgress.remainingSec(now, now));
+        assertEquals(20, RestProgress.elapsed(90, now + 70_000L, now));
+        assertArrayEquals(new int[]{80, 10}, RestProgress.segments(90));
+        assertArrayEquals(new int[]{10, 10}, RestProgress.segments(20));
+        assertArrayEquals(new int[]{0, 8}, RestProgress.segments(8));
+        assertArrayEquals(new int[]{0, 0}, RestProgress.segments(0));
+        int[] full = RestProgress.segments(90);
+        assertEquals(90, full[0] + full[1]);
+        int late = RestProgress.elapsed(90, now + 8_000L, now);
+        assertTrue(late >= full[0] && late <= 90);
+        int early = RestProgress.elapsed(90, now + 30_000L, now);
+        assertTrue(early < full[0]);
+        assertEquals(RestProgress.WARN, 0xFFFF9C94);
+        assertEquals(RestProgress.CHALK, 0xFFD4F05A);
+        assertEquals(10, RestProgress.WARN_SEC);
+        assertFalse(RestProgress.useBar(35, 90));
+        assertTrue(RestProgress.useBar(36, 90));
+        assertFalse(RestProgress.useBar(36, 0));
+        // +15s oltre il totale: la barra si allunga e l'elapsed riparte da zero finché il totale non è aggiornato.
+        assertEquals(70, RestProgress.barTotal(60, now + 70_000L, now));
+        assertEquals(0, RestProgress.elapsed(60, now + 70_000L, now));
+        int grown = Math.max(90, RestProgress.remainingSec(now + 25_000L, now));
+        assertEquals(90, grown);
+        assertEquals(65, RestProgress.elapsed(grown, now + 25_000L, now));
+        // -15s: il totale resta, l'elapsed cresce.
+        assertEquals(50, RestProgress.elapsed(90, now + 40_000L, now));
+        assertEquals(65, RestProgress.elapsed(90, now + 25_000L, now));
+        assertEquals(90, RestProgress.barTotal(90, now + 25_000L, now));
+    }
+
+    @Test
+    public void ticksDoNotRepostAfterStopOrAfterTheEnd() {
+        CountdownTicks gate = new CountdownTicks();
+        int token = gate.arm();
+        assertTrue(gate.mayPost(token, true, 5_000L, 1_000L));
+        int stopped = gate.disarm();
+        assertFalse(gate.isLive());
+        assertFalse(gate.mayPost(token, true, 5_000L, 1_000L));
+        assertTrue(stopped != token);
+        int again = gate.arm();
+        assertFalse(gate.mayPost(token, true, 5_000L, 1_000L));
+        assertTrue(gate.mayPost(again, true, 5_000L, 1_000L));
+        assertFalse(gate.mayPost(again, false, 5_000L, 1_000L));
+        assertFalse(gate.mayPost(again, true, 1_000L, 1_000L));
+        assertFalse(gate.mayPost(again, true, 999L, 1_000L));
+    }
+
+    @Test
+    public void progressStyleStaysPromotableAndColorizedDoesNot() {
+        assertTrue(CountdownNote.liveUpdate(true, true, true, false, null, false, false));
+        assertTrue(CountdownNote.liveUpdate(true, true, true, false, "ProgressStyle", false, false));
+        assertTrue(CountdownNote.liveUpdate(true, true, true, false, "BigTextStyle", false, false));
+        assertTrue(CountdownNote.liveUpdate(true, true, true, false, "CallStyle", false, false));
+        assertTrue(CountdownNote.liveUpdate(true, true, true, false, "MetricStyle", false, false));
+        assertFalse(CountdownNote.liveUpdate(true, true, true, false, "ProgressStyle", false, true));
+        assertFalse(CountdownNote.liveUpdate(false, true, true, false, "ProgressStyle", false, false));
+        assertFalse(CountdownNote.liveUpdate(true, false, true, false, "ProgressStyle", false, false));
+        assertFalse(CountdownNote.liveUpdate(true, true, false, false, "ProgressStyle", false, false));
+        assertFalse(CountdownNote.liveUpdate(true, true, true, true, "ProgressStyle", false, false));
+        assertFalse(CountdownNote.liveUpdate(true, true, true, false, "ProgressStyle", true, false));
+        assertFalse(CountdownNote.liveUpdate(true, true, true, false, "DecoratedCustomViewStyle", false, false));
+        assertTrue(CountdownNote.shapeUsedForCountdown());
     }
 
     @Test

@@ -625,6 +625,7 @@ public class MainActivity extends Activity {
         super.onResume();
         live = new WeakReference<>(this);
         RestNotifier.cancelDone(this);
+        RestNotifier.ensureTicking(this);
         IslandOverlay.setAppForeground(this, true);
         if (web != null) {
             web.onResume();
