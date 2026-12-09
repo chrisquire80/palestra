@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/enhancements.js?v=3.35.0"></script>
-  <script src="./assets/calc.js?v=3.35.0"></script>
+  <script src="./assets/enhancements.js?v=3.36.0"></script>
+  <script src="./assets/calc.js?v=3.36.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -57,8 +57,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.35.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.35.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.36.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.36.0">
 </head>
 <body>
   <div class="shell">
@@ -67,7 +67,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.35.0</span></h1>
+          <h1>Palestra <span class="ver">v3.36.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -108,14 +108,20 @@
       <button class="ghost" type="button" data-action="plan-open">Apri</button>
       <button class="ghost" type="button" data-action="plan-dismiss">Ok</button>
     </div>
-    <div id="timerBar" class="timer" hidden>
-      <svg class="timer-ring" viewBox="0 0 58 58" aria-hidden="true">
-        <circle class="timer-track" cx="29" cy="29" r="26"></circle>
-        <circle class="timer-prog" id="timerRing" cx="29" cy="29" r="26"></circle>
-      </svg>
-      <div>
+    <div id="timerBar" class="timer" hidden role="timer">
+      <div class="timer-face">
+        <svg class="timer-ring" viewBox="0 0 58 58" aria-hidden="true">
+          <circle class="timer-track" cx="29" cy="29" r="26"></circle>
+          <circle class="timer-prog" id="timerRing" cx="29" cy="29" r="26"></circle>
+        </svg>
+      </div>
+      <div class="timer-copy">
         <p class="eyebrow" id="timerEyebrow">Recupero</p>
         <div class="time" id="timerValue">1:30</div>
+        <p class="timer-set" id="timerSet" hidden>
+          <span class="timer-ex" id="timerEx"></span>
+          <span class="timer-count" id="timerCount"></span>
+        </p>
       </div>
       <div class="timer-actions">
         <button class="ghost" type="button" id="timerWatchBtn" data-action="rest-watch-only-toggle" aria-label="Solo Watch / Silenzioso in palestra" title="Solo Watch / Silenzioso in palestra">⌚</button>
@@ -1436,7 +1442,7 @@
     var REST_STATE_KEY = "palestra-rest-state";
     var REST_LATE_SOUND_MS = 120000;
     var REST_DONE_TTL_MS = 15 * 60000;
-    var restCtx = { ex: "", set: 0 };
+    var restCtx = { ex: "", set: 0, of: 0 };
     var restDoneAt = 0;
 
     function loadRestSound() {
@@ -1919,9 +1925,21 @@
       } catch (err) {}
     }
 
+    function restParts() {
+      var ex = restCtx && restCtx.ex ? restCtx.ex : "";
+      var set = restCtx && restCtx.set;
+      var of = restCtx && restCtx.of;
+      var pe = window.PalestraEnhancements;
+      if (pe && pe.restCountdownParts) return pe.restCountdownParts(ex, set, of);
+      var name = String(ex || "").replace(/\s+/g, " ").trim();
+      var n = Number(set) || 0;
+      var count = n > 0 ? String(n) : "";
+      return { name: name, count: count, label: name && count ? name + " · " + count : (name || count) };
+    }
+
     function restCtxLabel() {
-      if (!restCtx || !restCtx.ex) return "";
-      return restCtx.ex + (restCtx.set ? " · serie " + restCtx.set : "") + " · ";
+      var label = restParts().label;
+      return label ? label + " · " : "";
     }
 
     function reassertRestLock() {
@@ -1989,7 +2007,7 @@
       if (!restNotifReady()) return;
       try {
         swReg.showNotification("Recupero · fine alle " + hhmmOf(restEndAt), {
-          body: (restCtx && restCtx.ex ? restCtx.ex + (restCtx.set ? " · serie " + restCtx.set : "") : "Palestra") + " — suono a fine recupero",
+          body: (restParts().label || "Palestra") + " — suono a fine recupero",
           tag: "palestra-rest", icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", lang: "it",
           silent: true, renotify: false, requireInteraction: false, timestamp: Date.now(), data: { rest: true }
         });
@@ -2047,8 +2065,7 @@
     }
 
     function restNativeLabel() {
-      if (!restCtx || !restCtx.ex) return "";
-      return restCtx.ex + (restCtx.set ? " · serie " + restCtx.set : "");
+      return restParts().label;
     }
 
     function restNativePush(kind) {
@@ -2777,7 +2794,7 @@
             if (ns.updatedAt >= webSaved || !webRunning) {
               if (!restRunning) {
                 stopRest();
-                restCtx = (stored && stored.state === "running") ? { ex: stored.ex, set: stored.set } : { ex: ns.label || "", set: 0 };
+                restCtx = (stored && stored.state === "running") ? { ex: stored.ex, set: stored.set, of: stored.of || 0 } : { ex: ns.label || "", set: 0, of: 0 };
                 restRunning = true;
                 restJustFinished = false;
                 restWarned = {};
@@ -2797,7 +2814,7 @@
           if (ns.updatedAt > webSaved || (ns.done && ns.endAt <= now + 1500)) {
             if (ns.done && ns.endAt <= now + 1500) {
               if (!restRunning) {
-                restCtx = (stored && stored.state === "running") ? { ex: stored.ex, set: stored.set } : restCtx;
+                restCtx = (stored && stored.state === "running") ? { ex: stored.ex, set: stored.set, of: stored.of || 0 } : restCtx;
                 restRunning = true;
               }
               restEndAt = ns.endAt || restEndAt;
@@ -2817,11 +2834,11 @@
       try {
         if (restRunning) {
           localStorage.setItem(REST_STATE_KEY, JSON.stringify({
-            v: 1, state: "running", endAt: restEndAt, total: restTotal, ex: restCtx.ex || "", set: restCtx.set || 0, savedAt: restSavedAt
+            v: 1, state: "running", endAt: restEndAt, total: restTotal, ex: restCtx.ex || "", set: restCtx.set || 0, of: restCtx.of || 0, savedAt: restSavedAt
           }));
         } else if (restJustFinished) {
           localStorage.setItem(REST_STATE_KEY, JSON.stringify({
-            v: 1, state: "done", doneAt: restDoneAt || Date.now(), total: restTotal, ex: restCtx.ex || "", set: restCtx.set || 0, savedAt: restSavedAt
+            v: 1, state: "done", doneAt: restDoneAt || Date.now(), total: restTotal, ex: restCtx.ex || "", set: restCtx.set || 0, of: restCtx.of || 0, savedAt: restSavedAt
           }));
         } else {
           localStorage.removeItem(REST_STATE_KEY);
@@ -2834,10 +2851,10 @@
         var st = JSON.parse(localStorage.getItem(REST_STATE_KEY) || "null");
         if (!st || typeof st !== "object") return null;
         if (st.state === "running" && Number.isFinite(Number(st.endAt)) && Number(st.endAt) > 0) {
-          return { state: "running", endAt: Number(st.endAt), total: Math.max(1, Number(st.total) || restDefault), ex: String(st.ex || ""), set: Number(st.set) || 0, savedAt: Number(st.savedAt) || 0 };
+          return { state: "running", endAt: Number(st.endAt), total: Math.max(1, Number(st.total) || restDefault), ex: String(st.ex || ""), set: Number(st.set) || 0, of: Number(st.of) || 0, savedAt: Number(st.savedAt) || 0 };
         }
         if (st.state === "done" && Number.isFinite(Number(st.doneAt))) {
-          return { state: "done", doneAt: Number(st.doneAt), total: Math.max(1, Number(st.total) || restDefault), ex: String(st.ex || ""), set: Number(st.set) || 0, savedAt: Number(st.savedAt) || 0 };
+          return { state: "done", doneAt: Number(st.doneAt), total: Math.max(1, Number(st.total) || restDefault), ex: String(st.ex || ""), set: Number(st.set) || 0, of: Number(st.of) || 0, savedAt: Number(st.savedAt) || 0 };
         }
       } catch (err) {}
       return null;
@@ -2869,7 +2886,7 @@
           return;
         }
         if (!restRunning && !restJustFinished) {
-          restCtx = { ex: st.ex, set: st.set };
+          restCtx = { ex: st.ex, set: st.set, of: st.of || 0 };
           restTotal = st.total; restLeft = 0; restDoneAt = st.doneAt; restJustFinished = true;
           restNotifyClose();
           paintTimer();
@@ -2884,7 +2901,7 @@
         return;
       }
       stopRest();
-      restCtx = { ex: st.ex, set: st.set };
+      restCtx = { ex: st.ex, set: st.set, of: st.of || 0 };
       restTotal = Math.max(st.total, 1);
       restEndAt = st.endAt;
       restJustFinished = false;
@@ -2926,7 +2943,7 @@
 
     function startRest(ctx) {
       stopRest();
-      restCtx = { ex: (ctx && ctx.ex) ? String(ctx.ex) : "", set: (ctx && Number(ctx.set)) || 0 };
+      restCtx = { ex: (ctx && ctx.ex) ? String(ctx.ex) : "", set: (ctx && Number(ctx.set)) || 0, of: (ctx && Number(ctx.of)) || 0 };
       restLeft = restDefault;
       restTotal = restDefault;
       restEndAt = Date.now() + restDefault * 1000;
@@ -3314,7 +3331,8 @@
     function paintTimer() {
       var bar = document.getElementById("timerBar");
       if (!bar) return;
-      var sig = (restRunning ? 1 : 0) + "|" + (restJustFinished ? 1 : 0) + "|" + restLeft + "|" + restDefault + "|" + restTotal + "|" + (restSound.watchOnly ? 1 : 0);
+      var parts = restParts();
+      var sig = (restRunning ? 1 : 0) + "|" + (restJustFinished ? 1 : 0) + "|" + restLeft + "|" + restDefault + "|" + restTotal + "|" + (restSound.watchOnly ? 1 : 0) + "|" + parts.label;
       if (sig === _lastTimerSig) return;
       _lastTimerSig = sig;
       if (!restRunning && !restJustFinished && restLeft <= 0) {
@@ -3332,7 +3350,32 @@
         wBtn.style.color = restSound.watchOnly ? "var(--accent)" : "";
       }
       var valueEl = document.getElementById("timerValue");
-      if (valueEl) valueEl.textContent = restJustFinished ? "Fatto" : formatRest(restLeft);
+      var timeText = restJustFinished ? "Fatto" : formatRest(restLeft);
+      if (valueEl) valueEl.textContent = timeText;
+      var exEl = document.getElementById("timerEx");
+      var countEl = document.getElementById("timerCount");
+      var setEl = document.getElementById("timerSet");
+      if (exEl) exEl.textContent = parts.name;
+      if (countEl) countEl.textContent = parts.count ? ((parts.name ? "· " : "") + parts.count) : "";
+      if (setEl) {
+        var showSet = !!(parts.name || parts.count);
+        setEl.hidden = !showSet;
+        if (showSet) {
+          var spokenSet = parts.name || "";
+          if (parts.count.indexOf("/") > 0) {
+            var bits = parts.count.split("/");
+            spokenSet = (parts.name ? parts.name + ", " : "") + "serie " + bits[0] + " di " + bits[1];
+          } else if (parts.count) {
+            spokenSet = (parts.name ? parts.name + ", " : "") + "serie " + parts.count;
+          }
+          setEl.setAttribute("aria-label", spokenSet);
+        }
+      }
+      var spoken = restJustFinished ? "Recupero finito" : ("Recupero " + timeText);
+      if (parts.name) spoken += ", " + parts.name;
+      if (parts.count.indexOf("/") > 0) spoken += ", serie " + parts.count.replace("/", " di ");
+      else if (parts.count) spoken += ", serie " + parts.count;
+      bar.setAttribute("aria-label", spoken);
       var def = document.getElementById("timerDefault");
       if (def) def.textContent = formatRest(restDefault);
       var ring = document.getElementById("timerRing");
@@ -8253,7 +8296,7 @@
           (nInfo ? '<p class="muted rest-note">' + esc(nProblem || "Notifiche del conto alla rovescia: attive.") + "</p>" +
             '<div class="remind-notify"><button class="secondary" type="button" data-action="native-test-countdown">Prova sul blocco schermo (20 s)</button>' +
             '<button class="ghost" type="button" data-action="native-notif-fix">Impostazioni notifiche</button></div>' +
-            '<p class="muted rest-note">Tocca «Prova», poi blocca lo schermo: devi vedere «Recupero · Prova» con il conto alla rovescia e i tasti −15s, +15s, Ferma.</p>' : "");
+            '<p class="muted rest-note">Tocca «Prova», poi blocca lo schermo: devi vedere il titolo «Prova», Recupero nell’intestazione, il conto alla rovescia e i tasti −15s, +15s, Ferma.</p>' : "");
       } else if (tg) {
         lockHtml = '<p class="muted rest-note">In Telegram il timer sul blocco schermo non è disponibile: restano suono e vibrazione. Per il blocco schermo apri Palestra come app installata sul telefono.</p>';
       } else {
@@ -8462,7 +8505,7 @@
       return '<section class="history"><div class="history-top"><h2>Promemoria e altro</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         '<article class="card"><h3>Tema</h3><p class="muted">Scegli come appare l’app. Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
-        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.35.0</button></div>' +
+        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.36.0</button></div>' +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>' +
         paintRestSoundCard() +
         paintNativeExtras() +
@@ -9362,7 +9405,7 @@
           if (!ssNext.isRoundEnd && ssNext.nextExIdx >= 0) {
             scrollToExIdx = ssNext.nextExIdx;
           } else {
-            startRest({ ex: doneEx && doneEx.name, set: setIdxDone + 1 });
+            startRest({ ex: doneEx && doneEx.name, set: setIdxDone + 1, of: doneEx && doneEx.sets ? doneEx.sets.length : 0 });
           }
           markSessionStart();
           nativeArmSet(exIdxDone, setIdxDone);
@@ -9465,7 +9508,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.35.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.36.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9542,7 +9585,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.35.0");
+          window.PalestraEnhancements.openChangelogModal("v3.36.0");
         }
         return;
       }
@@ -9818,7 +9861,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.35.0"
+          version: "v3.36.0"
         });
         return;
       }
@@ -9838,7 +9881,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.35.0"
+          version: "v3.36.0"
         });
         return;
       }
@@ -10639,7 +10682,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.35.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.36.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

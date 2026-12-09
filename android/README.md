@@ -71,7 +71,17 @@ La seconda riga del conto alla rovescia resta «Fine alle HH:mm». Se la serie a
 
 «Serie fatta» si registra anche toccando la notifica, non solo il tasto che compare espandendola. Il testo lo dice («Tocca per registrare»). A serie già registrata il tocco apre l’app e non scrive. Il tasto «Serie fatta» resta, sullo stesso invio. Nessuna promozione: il chip resta al cronometro.
 
-Niente barra di progresso. `Notification.ProgressStyle` è API 36 e non c’è nel compileSdk 34; il progresso è un intero che l’app deve riscrivere, il sistema non lo fa avanzare. `setProgress` del Builder è lo stesso scatto fisso. Una barra ferma tra un ±15s e l’altro sarebbe sbagliata. Il cronometro scorre da solo.
+Niente barra di progresso. `Notification.ProgressStyle` è API 36; il progresso è un intero che l’app deve riscrivere, il sistema non lo fa avanzare. `setProgress` del Builder è lo stesso scatto fisso. Una barra ferma tra un ±15s e l’altro sarebbe sbagliata. Il cronometro scorre da solo.
+
+## Titolo e grafica del conto alla rovescia (1.0.30)
+
+Sul blocco schermo (Pixel, Android 16) il titolo «Recupero · Lat pulldown · serie …» veniva tagliato in coda e la serie non si leggeva. Il titolo ora è l’esercizio e la serie compatta: «Lat pulldown · 3/4». «serie 3 di 4» e «serie 3» diventano «3/4» e «3». Se il nome è lungo si accorcia il nome («Rematore con manub… · 2/5»), non il conteggio: i puntini li mette l’app, non il sistema, così « · N/M» resta dentro i circa 26 caratteri visibili. Senza esercizio il titolo resta «Recupero» (la prova da 20 secondi mostra «Prova»).
+
+«Recupero» sta nell’intestazione (`setSubText`), non nel titolo. La seconda riga non cambia: «Fine alle HH:mm · kg × reps · RIR». I tasti restano −15s, +15s, Ferma. Il cronometro di sistema resta (`setUsesChronometer` + `setChronometerCountDown`). «Serie fatta» resta l’altra notifica.
+
+Grafica, dentro i vincoli della promozione: icona di stato monocromatica (un cronometro, solo bianco) tinta col gesso `#D4F05A` (`setColor`). `setColorized` no: una notifica colorata non passa `hasPromotableCharacteristics`, tranne CallStyle, e il conto sparirebbe dal blocco schermo. Niente icona grande: sulla card promossa l’icona c’è già nell’intestazione e una large icon accorcia proprio il titolo. Niente `ProgressStyle`: compileSdk è già 36, ma la barra non avanza da sola e un aggiornamento al secondo non serve; targetSdk resta 34. Stile standard, niente RemoteViews.
+
+La PWA (v3.36.0) manda già l’etichetta «Lat pulldown · 3/4». Un’etichetta vecchia («Recupero · … · serie 3 di 4») viene comunque compattata qui. La stessa forma, accorciata, sta sulla pillola dell’isola e nel widget, così anche lì il conteggio non cade in coda.
 
 ## Sonno su più settimane (1.0.7)
 

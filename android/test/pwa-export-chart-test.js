@@ -110,6 +110,11 @@ const server = http.createServer((req, res) => {
   check('peso chart points at the combined chart', (await page.evaluate(() => document.body.innerText)).indexOf('Peso e carichi') !== -1);
   await page.click('[data-action="weight-load"]');
   await page.waitForFunction(() => document.querySelector('[data-chart="weight-load"]'));
+  // palCardEnter parte da opacity 0: finché la card è invisibile innerText è vuoto.
+  await page.waitForFunction(() => {
+    const el = document.querySelector('[data-chart="weight-load"]');
+    return !!(el && parseFloat(getComputedStyle(el).opacity) > 0.95);
+  }, { timeout: 3000 });
   const chartText = await page.$eval('[data-chart="weight-load"]', (el) => el.innerText);
   const chartSvg = await page.$eval('[data-chart="weight-load"] svg', (el) => el.outerHTML);
   check('combined chart title and both series', chartText.indexOf('Peso e carichi') !== -1 && chartText.indexOf('Tonnellaggio') !== -1 && chartText.indexOf('media del peso') !== -1, chartText.slice(0, 240));

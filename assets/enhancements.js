@@ -1498,7 +1498,28 @@
     '</article>';
   }
 
+  function restCountdownParts(name, set, of) {
+    var n = String(name == null ? "" : name).replace(/\s+/g, " ").trim();
+    var s = Math.round(Number(set));
+    var total = Math.round(Number(of));
+    if (!isFinite(s) || s < 1) s = 0;
+    if (!isFinite(total) || total < 1) total = 0;
+    var count = "";
+    if (s > 0 && total > 0) count = s + "/" + total;
+    else if (s > 0) count = String(s);
+    var label = n && count ? (n + " · " + count) : (n || count);
+    return { name: n, count: count, label: label };
+  }
+
   var PALESTRA_CHANGELOG = [
+    {
+      version: "v3.36.0",
+      date: "Oggi",
+      items: [
+        "Sul blocco schermo il recupero mostra l’esercizio e la serie compatta (Lat pulldown · 3/4): il numero resta visibile anche se il nome è lungo.",
+        "La scheda del timer in app ha l’orario più grande, l’anello di progresso e l’esercizio con la serie (3/4)."
+      ]
+    },
     {
       version: "v3.35.0",
       date: "Oggi",
@@ -1935,6 +1956,7 @@
     renderRecoveryIndicatorsHtml: renderRecoveryIndicatorsHtml,
     renderContextualInsightHtml: renderContextualInsightHtml,
     PALESTRA_CHANGELOG: PALESTRA_CHANGELOG,
+    restCountdownParts: restCountdownParts,
     openChangelogModal: openChangelogModal,
     maybeShowChangelog: maybeShowChangelog,
     suggestNextLoad: suggestNextLoad,

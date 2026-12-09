@@ -361,6 +361,35 @@ public class NativeLogicTest {
     }
 
     @Test
+    public void countdownTitleKeepsTheSetAndDropsRecupero() {
+        assertEquals("Recupero", CountdownTitle.of(null));
+        assertEquals("Recupero", CountdownTitle.of("  "));
+        assertEquals("Recupero", CountdownTitle.of("Recupero"));
+        assertEquals("Prova", CountdownTitle.of("Prova"));
+        assertEquals("Prova", CountdownTitle.of("Recupero · Prova"));
+        assertEquals("Lat pulldown · 3/4", CountdownTitle.of("Lat pulldown · serie 3 di 4"));
+        assertEquals("Lat pulldown · 3/4", CountdownTitle.of("Recupero · Lat pulldown · serie 3 di 4"));
+        assertEquals("Lat pulldown · 3/4", CountdownTitle.of("Lat pulldown · 3/4"));
+        assertEquals("Lat pulldown · 3", CountdownTitle.of("Lat pulldown · serie 3"));
+        assertEquals("Lat pulldown · 3", CountdownTitle.of("Lat pulldown · 3"));
+        assertEquals("Panca piana · 3/4", CountdownTitle.of("Panca piana, serie 3 di 4"));
+        assertEquals("3/4", CountdownTitle.of("serie 3 di 4"));
+        assertEquals(CountdownTitle.STATE, "Recupero");
+        String shown = CountdownTitle.of("Recupero · Rematore con manubrio su panca inclinata presa larga · serie 2 di 5");
+        assertTrue(shown.endsWith(" · 2/5"));
+        assertTrue(shown.contains("…"));
+        assertTrue(shown.length() <= CountdownTitle.MAX);
+        assertFalse(shown.contains("serie"));
+        assertFalse(shown.startsWith("Recupero"));
+        String plainLong = CountdownTitle.of("Rematore con manubrio su panca inclinata presa larga · 2");
+        assertTrue(plainLong.endsWith(" · 2"));
+        assertTrue(plainLong.length() <= CountdownTitle.MAX);
+        String pill = CountdownTitle.of("Lat pulldown · serie 3 di 4", 18);
+        assertEquals("Lat pulldown · 3/4", pill);
+        assertTrue(pill.length() <= 18);
+    }
+
+    @Test
     public void countdownLineAddsLoadWhenTheSetHasIt() {
         assertEquals("Fine alle 22:28", CountdownDetail.line("22:28", "", "", ""));
         assertEquals("Fine alle 22:28", CountdownDetail.line("22:28", "  ", null, ""));

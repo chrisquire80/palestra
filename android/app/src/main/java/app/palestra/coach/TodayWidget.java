@@ -46,7 +46,7 @@ public class TodayWidget extends AppWidgetProvider {
         String liveSession = SessionNotifier.activeSummary(ctx);
         String headline = timing ? "Recupero" : (!liveSession.isEmpty() ? "Allenamento" : snap.headline);
         String sub = timing
-                ? (rest.label == null || rest.label.isEmpty() ? "In corso" : rest.label)
+                ? (rest.label == null || rest.label.isEmpty() ? "In corso" : CountdownTitle.of(rest.label, 42))
                 : (!liveSession.isEmpty() ? liveSession : snap.sub);
         String level = snap.level > 0 ? ("Livello " + snap.level + " · " + snap.levelName) : "Livello";
         int goal = Math.max(snap.goal, 1);

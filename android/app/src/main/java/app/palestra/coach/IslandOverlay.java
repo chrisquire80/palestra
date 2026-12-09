@@ -172,8 +172,8 @@ final class IslandOverlay {
     private static void updateContent(Context app, RestState s, long now) {
         int remSec = (int) Math.max(0, Math.ceil((s.endAt - now) / 1000.0));
         String mmss = formatMmSs(remSec);
-        String lbl = (s.label == null || s.label.trim().isEmpty()) ? "Recupero" : s.label.trim();
-        if (compactLabel != null) compactLabel.setText(lbl);
+        String lbl = CountdownTitle.of(s.label, 36);
+        if (compactLabel != null) compactLabel.setText(CountdownTitle.of(s.label, 18));
         if (compactTime != null) {
             compactTime.setText(mmss);
             compactTime.setTextColor(remSec <= 5 ? 0xFFFF9C94 : 0xFFD4F05A);
