@@ -42,6 +42,20 @@ final class RestState {
                 .putFloat("vol", vol).putLong("updatedAt", updatedAt).apply();
     }
 
+    /** Copia dei campi: il tick costruisce la notifica da questa, non dall'oggetto che ±15s muta. */
+    RestState copy() {
+        RestState c = new RestState();
+        c.running = running;
+        c.done = done;
+        c.endAt = endAt;
+        c.totalSec = totalSec;
+        c.label = label;
+        c.mode = mode;
+        c.vol = vol;
+        c.updatedAt = updatedAt;
+        return c;
+    }
+
     String toJson() {
         try {
             JSONObject o = new JSONObject();

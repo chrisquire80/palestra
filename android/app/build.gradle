@@ -18,9 +18,12 @@ android {
     defaultConfig {
         applicationId 'app.palestra.coach'
         minSdk 26
+        // 34 di proposito. ProgressStyle (API 36) è chiamato solo se SDK_INT >= 36.
+        // target 36 accenderebbe il back predittivo (onBackPressed non arriva più),
+        // l'edge-to-edge obbligatorio e l'orientamento libero sugli schermi larghi.
         targetSdk 34
-        versionCode 31
-        versionName '1.0.30'
+        versionCode 32
+        versionName '1.0.31'
         buildConfigField 'String', 'START_URL', '"https://chrisquire80.github.io/palestra/"'
     }
 

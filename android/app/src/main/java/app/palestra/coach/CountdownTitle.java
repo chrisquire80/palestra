@@ -5,17 +5,19 @@ import java.util.regex.Pattern;
 
 /**
  * Titolo del conto alla rovescia.
- * Sul blocco schermo Android tronca in coda: «Recupero · Lat pulldown · serie 3 di 4»
- * diventava «Recupero · Lat pulldown · se…» e la serie spariva.
- * Il titolo resta «esercizio · 3/4». «Recupero» va in subText. Il nome si accorcia, il conteggio no.
+ * Sulla card promossa (Pixel, Android 16) titolo, subText e cronometro stanno sulla stessa riga:
+ * con «Recupero» in subText il sistema tagliava il titolo a circa 17 caratteri e « · 3/4» spariva.
+ * Il titolo resta «esercizio · 3/4», senza subText. Se non entra, prima cade la parentesi
+ * («French press (a 2 mani)» → «French press»), poi si accorcia il nome. Il conteggio no.
  */
 public final class CountdownTitle {
     /**
-     * Caratteri del titolo prima che il blocco schermo (Pixel, Android 16) metta i puntini suoi.
-     * Sotto questa soglia i puntini li mettiamo sul nome, e « · 3/4» resta intero.
+     * Caratteri del titolo sulla riga promossa, senza subText, prima dei puntini del sistema.
+     * «French press · 3/4» è 18. Il margine rispetto ai ~17 visti con «Recupero» in coda
+     * è lo spazio liberato togliendo il subText.
      */
-    public static final int MAX = 26;
-    /** Stato, nell'intestazione della notifica (subText), non nel titolo. */
+    public static final int MAX = 18;
+    /** Testo quando non c'è un esercizio (la prova da 20 secondi usa «Prova»). Non è più il subText. */
     public static final String STATE = "Recupero";
 
     private static final Pattern SERIE_DI = Pattern.compile("(?i)(?:\\s*[·,]\\s*)?serie\\s+(\\d+)\\s+di\\s+(\\d+)\\s*$");
@@ -23,6 +25,8 @@ public final class CountdownTitle {
     private static final Pattern SLASH = Pattern.compile("\\s*·\\s*(\\d+)\\s*/\\s*(\\d+)\\s*$");
     /** «esercizio · 3» quando il totale delle serie non c'è. Solo 1–2 cifre, così non mangia un nome. */
     private static final Pattern PLAIN = Pattern.compile("\\s*·\\s*(\\d{1,2})\\s*$");
+    /** «(a 2 mani)» e simili: si tolgono solo se il nome intero non entra nel titolo. */
+    private static final Pattern PAREN = Pattern.compile("\\([^)]*\\)");
 
     private CountdownTitle() {}
 
@@ -64,6 +68,7 @@ public final class CountdownTitle {
         if (name.isEmpty() && count.isEmpty()) return STATE;
         if (count.isEmpty()) return clip(name, limit);
         if (name.isEmpty()) return count.length() <= limit ? count : count.substring(0, limit);
+        name = shortenParenthetical(name, count, limit);
         String suffix = " · " + count;
         if (name.length() + suffix.length() <= limit) return name + suffix;
         int room = limit - suffix.length() - 1;
@@ -77,6 +82,15 @@ public final class CountdownTitle {
             out = cut + "…" + suffix;
         }
         return out;
+    }
+
+    /** Se «nome (parentesi) · N/M» non entra, la parentesi cade prima dei puntini sul nome. */
+    private static String shortenParenthetical(String name, String count, int limit) {
+        if (name.length() + (" · " + count).length() <= limit) return name;
+        String bare = PAREN.matcher(name).replaceAll("");
+        bare = bare.replaceAll("\\s+", " ").trim();
+        if (bare.isEmpty() || bare.equals(name)) return name;
+        return bare;
     }
 
     private static String stripState(String s) {

@@ -71,7 +71,7 @@ La seconda riga del conto alla rovescia resta «Fine alle HH:mm». Se la serie a
 
 «Serie fatta» si registra anche toccando la notifica, non solo il tasto che compare espandendola. Il testo lo dice («Tocca per registrare»). A serie già registrata il tocco apre l’app e non scrive. Il tasto «Serie fatta» resta, sullo stesso invio. Nessuna promozione: il chip resta al cronometro.
 
-Niente barra di progresso. `Notification.ProgressStyle` è API 36; il progresso è un intero che l’app deve riscrivere, il sistema non lo fa avanzare. `setProgress` del Builder è lo stesso scatto fisso. Una barra ferma tra un ±15s e l’altro sarebbe sbagliata. Il cronometro scorre da solo.
+Fino alla 1.0.30 niente barra di progresso. `Notification.ProgressStyle` è API 36; il progresso è un intero che l’app deve riscrivere, il sistema non lo fa avanzare. `setProgress` del Builder è lo stesso scatto fisso. Una barra ferma tra un ±15s e l’altro sarebbe sbagliata. Il cronometro scorre da solo. Dalla 1.0.31 la barra c’è e viene riscritta ogni secondo (vedi sotto).
 
 ## Titolo e grafica del conto alla rovescia (1.0.30)
 
@@ -79,9 +79,21 @@ Sul blocco schermo (Pixel, Android 16) il titolo «Recupero · Lat pulldown · s
 
 «Recupero» sta nell’intestazione (`setSubText`), non nel titolo. La seconda riga non cambia: «Fine alle HH:mm · kg × reps · RIR». I tasti restano −15s, +15s, Ferma. Il cronometro di sistema resta (`setUsesChronometer` + `setChronometerCountDown`). «Serie fatta» resta l’altra notifica.
 
-Grafica, dentro i vincoli della promozione: icona di stato monocromatica (un cronometro, solo bianco) tinta col gesso `#D4F05A` (`setColor`). `setColorized` no: una notifica colorata non passa `hasPromotableCharacteristics`, tranne CallStyle, e il conto sparirebbe dal blocco schermo. Niente icona grande: sulla card promossa l’icona c’è già nell’intestazione e una large icon accorcia proprio il titolo. Niente `ProgressStyle`: compileSdk è già 36, ma la barra non avanza da sola e un aggiornamento al secondo non serve; targetSdk resta 34. Stile standard, niente RemoteViews.
+Grafica, dentro i vincoli della promozione: icona di stato monocromatica (un cronometro, solo bianco) tinta col gesso `#D4F05A` (`setColor`). `setColorized` no: una notifica colorata non passa `hasPromotableCharacteristics`, tranne CallStyle, e il conto sparirebbe dal blocco schermo. Niente icona grande: sulla card promossa l’icona c’è già nell’intestazione e una large icon accorcia proprio il titolo. Stile standard, niente RemoteViews. Dalla 1.0.31 il subText non c’è più e la barra c’è: vedi sotto.
 
 La PWA (v3.36.0) manda già l’etichetta «Lat pulldown · 3/4». Un’etichetta vecchia («Recupero · … · serie 3 di 4») viene comunque compattata qui. La stessa forma, accorciata, sta sulla pillola dell’isola e nel widget, così anche lì il conteggio non cade in coda.
+
+## Serie visibile e barra colorata (1.0.31)
+
+Sul blocco schermo (Pixel 11 Pro, Android 16, app 1.0.30) la card promossa metteva sulla stessa riga il titolo, il subText e il cronometro: `French press (a 2… • Recupero • 01:10`. Il titolo veniva tagliato a circa 17 caratteri e « · 3/4», che l’app teneva in coda a una stringa da 26, finiva fuori. Sotto restava `Fine alle 22:10 · 14 kg × 12`.
+
+Dalla 1.0.31 «Recupero» non sta più nell’intestazione (`setSubText` tolto): la riga è titolo e cronometro. Il limite del titolo scende a 18 caratteri, che è quello che entra una volta liberato «Recupero», con un po’ di margine rispetto ai 17 visti in foto. Se il nome non entra, prima cade la parentesi (`French press (a 2 mani)` → `French press`) e solo dopo si accorcia il nome. Il risultato è `French press · 3/4`: il conteggio sta dentro i 18 caratteri, i puntini li mette l’app sul nome. La seconda riga non cambia. I tasti restano −15s, +15s, Ferma. «Serie fatta» resta l’altra notifica. Sull’isola e nel widget, se c’è spazio, la parentesi resta.
+
+Il colore non è `setColorized`: su Android 16, con il flag `uiRichOngoing` (è il percorso del Pixel, perché la 1.0.30 senza colore è promossa), `hasPromotableCharacteristics` chiede insieme la richiesta di promozione, ongoing, un titolo, uno stile fra standard, BigTextStyle, CallStyle, ProgressStyle e MetricStyle, niente sommario di gruppo, niente RemoteViews e `setColorized` falso. Una notifica colorizzata non passa. `ProgressStyle` invece è ammesso.
+
+Su API 36 la notifica usa `ProgressStyle`: il progresso è il tempo già passato sul totale, il segmento è gesso `#D4F05A`, gli ultimi 10 secondi sono `#FF9C94` (lo stesso rosso dell’isola), con un pallino scuro sul punto. Il sistema non fa avanzare la barra, quindi finché il processo è vivo la stessa notifica viene riscritta ogni secondo (`setOnlyAlertOnce`, stesso id, cronometro di sistema invariato: `setUsesChronometer` + `setChronometerCountDown`). ±15s aggiorna subito fine e totale: +15s allunga `totalSec` se il recupero supera la durata originale, −15s fa avanzare la frazione. Sotto API 36 la notifica resta quella standard, senza barra. `compileSdk` è 36. `targetSdk` resta 34: la barra non richiede di alzarlo, e il target 36 accenderebbe il back predittivo (`onBackPressed` non viene più chiamato), l’edge-to-edge obbligatorio e l’orientamento libero sugli schermi con lato corto da 600 dp in su.
+
+Se il processo muore, gli aggiornamenti della barra si fermano. Il cronometro di sistema continua e l’allarme di fine parte lo stesso. Ferma e la fine del recupero spengono il tick prima di togliere la notifica: un aggiornamento già preparato non la rimette. Riaprire l’app, o un ±15s, fa ripartire il tick se il recupero è ancora acceso.
 
 ## Sonno su più settimane (1.0.7)
 
