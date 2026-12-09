@@ -1187,6 +1187,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.38.0",
+      date: "Oggi",
+      items: [
+        "Refactor modulare: data layer (sincronizzazione e coda offline) estratto in assets/data.js (split passo 4), comportamento invariato."
+      ]
+    },
+    {
       version: "v3.37.0",
       date: "Oggi",
       items: [
