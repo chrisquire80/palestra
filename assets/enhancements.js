@@ -1231,6 +1231,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.41.0",
+      date: "Oggi",
+      items: [
+        "Impostazioni riordinate: aggiornamento app per primo, poi Allenamento, Promemoria, Collegamenti, Telefono e Aspetto, ogni gruppo con la sua intestazione. Niente è stato rimosso."
+      ]
+    },
+    {
       version: "v3.40.1",
       date: "Oggi",
       items: [
