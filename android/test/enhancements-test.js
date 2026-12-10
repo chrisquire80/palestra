@@ -311,5 +311,33 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.39.1");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.40.0");
+});
+
+test("next incomplete exercise index for list scroll and focus jump", () => {
+  const list = [
+    { name: "Panca", sets: [{ done: true }, { saved: true }] },
+    { name: "Rematore", skipped: true, sets: [{ done: false }] },
+    { name: "Squat", sets: [{ done: true }, { done: false }] },
+    { name: "Curl", sets: [{ queued: true }] },
+  ];
+  assert.strictEqual(pe.nextIncompleteExerciseIndex(list, 0), 2);
+  assert.strictEqual(pe.nextIncompleteExerciseIndex(list, 2), 2);
+  assert.strictEqual(pe.nextIncompleteExerciseIndex(list, 3), 2); // wrap: resta Squat
+  list[2].sets[1].done = true;
+  assert.strictEqual(pe.nextIncompleteExerciseIndex(list, 0), -1);
+  assert.strictEqual(pe.nextIncompleteExerciseIndex([], 0), -1);
+  assert.strictEqual(pe.exerciseHasPendingSet(list[1]), false); // skipped
+});
+
+test("focus overlay shows next-exercise button only when exercise complete", () => {
+  const list = [
+    { name: "Panca", muscle: "Petto", sets: [{ done: true, kg: "60", reps: "8" }] },
+    { name: "Squat", muscle: "Gambe", sets: [{ done: false, kg: "80", reps: "6" }] },
+  ];
+  const doneHtml = pe.renderFocusOverlayHtml(list, 0, null, "");
+  assert.ok(doneHtml.includes('data-action="focus-next-incomplete"'));
+  assert.ok(doneHtml.includes("Prossimo esercizio: Squat"));
+  const pendingHtml = pe.renderFocusOverlayHtml(list, 1, null, "");
+  assert.ok(!pendingHtml.includes('data-action="focus-next-incomplete"'));
 });

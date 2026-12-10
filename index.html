@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.39.1"></script>
-  <script src="./assets/enhancements.js?v=3.39.1"></script>
-  <script src="./assets/calc.js?v=3.39.1"></script>
-  <script src="./assets/data.js?v=3.39.1"></script>
+  <script src="./assets/coach.js?v=3.40.0"></script>
+  <script src="./assets/enhancements.js?v=3.40.0"></script>
+  <script src="./assets/calc.js?v=3.40.0"></script>
+  <script src="./assets/data.js?v=3.40.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -59,8 +59,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.39.1">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.39.1">
+  <link rel="stylesheet" href="./assets/app.css?v=3.40.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.40.0">
 </head>
 <body>
   <div class="shell">
@@ -69,7 +69,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.39.1</span></h1>
+          <h1>Palestra <span class="ver">v3.40.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -395,13 +395,28 @@
       return view !== "editor" && view !== "loading" && view !== "error" && view !== "welcome" && view !== "confirm";
     }
 
+    // Porta la lista esercizi sul prossimo esercizio da fare e lo evidenzia.
+    function scrollToNextExercise(fromIdx) {
+      var pe = window.PalestraEnhancements;
+      if (!pe || typeof pe.nextIncompleteExerciseIndex !== "function") return;
+      var idx = pe.nextIncompleteExerciseIndex(ensureDraft(selected), fromIdx);
+      if (idx < 0) return;
+      setTimeout(function () {
+        var el = document.querySelector('[data-ex-card="' + idx + '"]');
+        if (!el) return;
+        el.classList.add("is-next-up");
+        if (el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(function () { el.classList.remove("is-next-up"); }, 2600);
+      }, 60);
+    }
+
     function goBackFromView() {
       if (view === "session-edit") {
         editSession = null; editDraft = null; view = "history"; errorText = ""; render(); return;
       }
       if (view === "report") { view = "history"; errorText = ""; render(); return; }
       if (view === "settings") { view = "editor"; errorText = ""; render(); return; }
-      if (view === "howto") { view = "editor"; howtoName = ""; errorText = ""; render(); return; }
+      if (view === "howto") { view = "editor"; howtoName = ""; errorText = ""; render(); window.scrollTo(0, editorScrollY); return; }
       if (view === "record-detail") {
         recordDetailName = "";
         view = detailReturnView || "records";
@@ -1843,6 +1858,7 @@
     var heatmapSelectedMuscle = "";
     var focusModeOpen = false;
     var focusExIndex = 0;
+    var editorScrollY = 0;
     var voiceTarget = null;
     var voiceStatusMsg = "";
     window.palestraOpenFocus = function () {
@@ -7263,6 +7279,7 @@
         try { URL.revokeObjectURL(howtoPhotoUrl); } catch (err) {}
         howtoPhotoUrl = "";
       }
+      editorScrollY = window.scrollY || 0;
       howtoName = name;
       var media = exerciseMediaOf(name);
       howtoVideoDraft = media && media.videoUrl ? media.videoUrl : "";
@@ -8214,7 +8231,7 @@
       return '<section class="history"><div class="history-top"><h2>Promemoria e altro</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         '<article class="card"><h3>Tema</h3><p class="muted">Scegli come appare l’app. Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
-        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.39.1</button></div>' +
+        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.40.0</button></div>' +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>' +
         paintRestSoundCard() +
         paintNativeExtras() +
@@ -9217,7 +9234,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.39.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.40.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9294,7 +9311,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.39.1");
+          window.PalestraEnhancements.openChangelogModal("v3.40.0");
         }
         return;
       }
@@ -9337,6 +9354,11 @@
         return;
       }
       if (action === "focus-open") {
+        var peFo = window.PalestraEnhancements;
+        if (peFo && typeof peFo.nextIncompleteExerciseIndex === "function") {
+          var foIdx = peFo.nextIncompleteExerciseIndex(ensureDraft(selected), 0);
+          if (foIdx >= 0) focusExIndex = foIdx;
+        }
         focusModeOpen = true;
         voiceStatusMsg = "";
         try { if (window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function") window.PalestraNative.setFocusMode(true); } catch (errFm1) {}
@@ -9348,6 +9370,18 @@
         focusModeOpen = false;
         voiceStatusMsg = "";
         try { if (window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function") window.PalestraNative.setFocusMode(false); } catch (errFm2) {}
+        render(true);
+        scrollToNextExercise(focusExIndex);
+        return;
+      }
+      if (action === "focus-next-incomplete") {
+        var peNi = window.PalestraEnhancements;
+        if (peNi && typeof peNi.nextIncompleteExerciseIndex === "function") {
+          var niIdx = peNi.nextIncompleteExerciseIndex(ensureDraft(selected), focusExIndex + 1);
+          if (niIdx >= 0) focusExIndex = niIdx;
+        }
+        voiceStatusMsg = "";
+        haptic(12);
         render(true);
         return;
       }
@@ -9570,7 +9604,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.39.1"
+          version: "v3.40.0"
         });
         return;
       }
@@ -9590,7 +9624,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.39.1"
+          version: "v3.40.0"
         });
         return;
       }
@@ -10389,7 +10423,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.39.1");
+          window.PalestraEnhancements.maybeShowChangelog("v3.40.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
