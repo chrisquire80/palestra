@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.42.0"></script>
-  <script src="./assets/enhancements.js?v=3.42.0"></script>
-  <script src="./assets/calc.js?v=3.42.0"></script>
-  <script src="./assets/data.js?v=3.42.0"></script>
-  <script src="./assets/trainer-report.js?v=3.42.0"></script>
+  <script src="./assets/coach.js?v=3.42.1"></script>
+  <script src="./assets/enhancements.js?v=3.42.1"></script>
+  <script src="./assets/calc.js?v=3.42.1"></script>
+  <script src="./assets/data.js?v=3.42.1"></script>
+  <script src="./assets/trainer-report.js?v=3.42.1"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -60,8 +60,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.42.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.42.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.42.1">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.42.1">
 </head>
 <body>
   <div class="shell">
@@ -70,7 +70,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.42.0</span></h1>
+          <h1>Palestra <span class="ver">v3.42.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -201,7 +201,13 @@
       showErrorToast(error || message);
     };
     window.addEventListener("unhandledrejection", function (event) {
-      showErrorToast(event.reason);
+      var reason = event && event.reason;
+      var msg = "";
+      if (reason && typeof reason === "object" && reason.message != null) msg = String(reason.message);
+      else if (typeof reason === "string") msg = reason;
+      // Fetch di sw.js interrotto (rete mobile): non è un errore da mostrare in allenamento.
+      if (/ServiceWorker|sw\.js/.test(msg)) return;
+      showErrorToast(reason);
     });
 
     var DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycby5BbhGQxfGqEHD71yl8Z3csntO-mlf7LZrXSHkl1_fnCODC8oJUBCTf-2LIdjrZAE/exec";
@@ -8353,8 +8359,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.42.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.42.0</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.42.1. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.42.1</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9372,7 +9378,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.42.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.42.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9449,7 +9455,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.42.0");
+          window.PalestraEnhancements.openChangelogModal("v3.42.1");
         }
         return;
       }
@@ -9742,7 +9748,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.42.0"
+          version: "v3.42.1"
         });
         return;
       }
@@ -9762,7 +9768,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.42.0"
+          version: "v3.42.1"
         });
         return;
       }
@@ -10283,18 +10289,37 @@
       });
     }
 
+    // update() rifiuta se il fetch di sw.js fallisce (rete mobile). La promise va catturata:
+    // altrimenti unhandledrejection apre il toast rosso a metà allenamento.
+    function safeSwUpdate(reg) {
+      if (!reg || typeof reg.update !== "function") return;
+      if (navigator.onLine === false) return;
+      var pending;
+      try {
+        pending = reg.update();
+      } catch (err) {
+        try { console.debug(err); } catch (ignore) {}
+        return;
+      }
+      if (pending && typeof pending.catch === "function") {
+        pending.catch(function (err) {
+          try { console.debug(err); } catch (ignore) {}
+        });
+      }
+    }
+
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
         swReg = reg;
         if (restRunning) { restNotifyStart(); restSwSchedule(); }
         syncUpdateBanner(reg);
-        reg.update();
+        safeSwUpdate(reg);
         if (reg.installing) applyIncomingWorker(reg, reg.installing);
         if (reg.waiting) applyIncomingWorker(reg, reg.waiting);
         reg.addEventListener("updatefound", function () {
           applyIncomingWorker(reg, reg.installing);
         });
-        setInterval(function () { reg.update(); }, 15 * 60 * 1000);
+        setInterval(function () { safeSwUpdate(reg); }, 15 * 60 * 1000);
       }).catch(function () {});
       navigator.serviceWorker.addEventListener("message", function (event) {
         if (event.data && event.data.type === "FLUSH_QUEUE") flushQueue();
@@ -10569,7 +10594,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.42.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.42.1");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
