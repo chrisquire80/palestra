@@ -22,6 +22,7 @@ jobs:
           node --check assets/data.js
           node --check assets/trainer-report.js
           node --check sw.js
+          node --check test/sw-update-toast-e2e.js
       - name: Run portable JS unit tests
         run: |
           node android/test/calc-test.js
@@ -36,3 +37,4 @@ jobs:
           CHROME_PATH=$(which google-chrome-stable || which google-chrome)
           CHROME_PATH="$CHROME_PATH" node android/test/pwa-smoke-e2e-test.js
           CHROME_PATH="$CHROME_PATH" node android/test/pwa-export-chart-test.js
+          CHROME_PATH="$CHROME_PATH" node test/sw-update-toast-e2e.js

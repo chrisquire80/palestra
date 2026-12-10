@@ -1231,6 +1231,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.42.1",
+      date: "Oggi",
+      items: [
+        "Niente più avviso rosso se il controllo aggiornamenti fallisce per un momento di rete instabile durante l’allenamento."
+      ]
+    },
+    {
       version: "v3.42.0",
       date: "Oggi",
       items: [
