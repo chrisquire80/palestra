@@ -311,7 +311,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.40.1");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.41.0");
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {
@@ -350,4 +350,19 @@ test("settings refresh throttle and scroll anchor choice", () => {
   assert.strictEqual(pe.visibleAnchorIndex(rects, 800), 1);
   assert.strictEqual(pe.visibleAnchorIndex([{ top: 900, bottom: 940 }], 800), -1);
   assert.strictEqual(pe.visibleAnchorIndex([], 800), -1);
+});
+
+test("settings menu order: app update first, then grouped sections", () => {
+  const fs = require("fs");
+  const html = fs.readFileSync(__dirname + "/../../index.html", "utf8");
+  const paint = html.slice(html.indexOf("function paintSettings()"));
+  const order = ['settingsGroup("App"', 'settingsGroup("Allenamento"', 'settingsGroup("Promemoria"', 'settingsGroup("Collegamenti"', 'settingsGroup("Telefono"', 'settingsGroup("Aspetto e accessibilità"'];
+  let last = -1;
+  order.forEach((needle) => {
+    const idx = paint.indexOf(needle);
+    assert.ok(idx > last, needle + " out of order in paintSettings");
+    last = idx;
+  });
+  assert.ok(paint.includes("paintApkUpdateCard() ||"), "app update card first with web fallback");
+  assert.ok(!paint.includes("Promemoria e altro"), "old settings title removed");
 });

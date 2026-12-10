@@ -1389,3 +1389,14 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
   border-left: 2px solid #eab308; border-right: 2px solid #eab308;
   pointer-events: none;
 }
+
+
+/* Settings groups: quiet headings, cards keep the hierarchy */
+.settings-group-title {
+  margin: 22px 2px 8px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--chalk-text);
+}
+.settings-group-title:first-of-type { margin-top: 6px; }
