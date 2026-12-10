@@ -166,10 +166,44 @@ const server = http.createServer((req, res) => {
   const nativeExport = await page.evaluate(() => window.__exports);
   check('android bridge receives the csv', nativeExport.length === 1 && nativeExport[0].name.indexOf('palestra-storico-') === 0 && nativeExport[0].mime === 'text/csv' && nativeExport[0].mode === 'save', nativeExport[0]);
 
+  check('storico has trainer report', (await page.evaluate(() => document.body.innerText)).indexOf('Report per il trainer') !== -1);
+  const trainerPdf = await page.evaluate(() => {
+    const report = window.__palestraTest.trainerReportFromState();
+    const bytes = window.__palestraTest.buildTrainerPdf(report);
+    let s = '';
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    const ex = (report.schede[0] && report.schede[0].exercises[0]) || {};
+    return {
+      empty: report.empty,
+      code: report.schede[0] && report.schede[0].code,
+      name: ex.name,
+      trend: ex.trend,
+      head: s.slice(0, 8),
+      eof: s.indexOf('%%EOF') !== -1,
+      hasTitle: s.indexOf('report per il trainer') !== -1,
+      hasPanca: s.indexOf('Panca piana') !== -1,
+      hasTimes: s.indexOf('\\327') !== -1,
+      hasArrow: s.indexOf('\\226') !== -1,
+      pages: (s.match(/\/Type \/Page\b/g) || []).length
+    };
+  });
+  check('trainer summary trends the last six weeks', trainerPdf.empty === false && trainerPdf.code === 'A' && trainerPdf.name === 'Panca piana' && trainerPdf.trend === '87,5 → 90 → 92,5 → 95 → 97,5', trainerPdf);
+  check('trainer pdf is a readable document', trainerPdf.head === '%PDF-1.4' && trainerPdf.eof && trainerPdf.pages >= 1 && trainerPdf.hasTitle && trainerPdf.hasPanca && trainerPdf.hasTimes && trainerPdf.hasArrow, trainerPdf);
+
+  await page.evaluate(() => document.querySelector('[data-action="share-trainer"]').click());
+  await new Promise((r) => setTimeout(r, 200));
+  const trainerShare = await page.evaluate(() => window.__exports[window.__exports.length - 1]);
+  check('android bridge shares the trainer pdf', trainerShare && trainerShare.name === 'palestra-trainer-2026-12-03.pdf' && trainerShare.mime === 'application/pdf' && trainerShare.mode === 'share' && String(trainerShare.b64).indexOf('JVBER') === 0, trainerShare);
+
   await page.evaluate(() => document.querySelector('[data-action="report"]').click());
   await page.waitForFunction(() => document.body.innerText.indexOf('Stampa / Salva come PDF') !== -1);
   const report = await page.evaluate(() => document.body.innerText);
   check('report explains the android print dialog', report.indexOf('stampa di Android') !== -1);
+  check('riepilogo has trainer report', report.indexOf('Report per il trainer') !== -1);
+  await page.evaluate(() => document.querySelector('[data-action="save-trainer"]').click());
+  await new Promise((r) => setTimeout(r, 200));
+  const trainerSave = await page.evaluate(() => window.__exports[window.__exports.length - 1]);
+  check('riepilogo saves the trainer pdf', trainerSave && trainerSave.name === 'palestra-trainer-2026-12-03.pdf' && trainerSave.mime === 'application/pdf' && trainerSave.mode === 'save', trainerSave);
   await page.evaluate(() => document.querySelector('[data-action="print-report"]').click());
   const printed = await page.evaluate(() => ({ native: !!window.__printedNative, web: window.__prints }));
   check('print uses the native dialog, not window.print', printed.native === true && printed.web === 0, printed);

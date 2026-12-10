@@ -20,6 +20,7 @@ jobs:
           node --check assets/enhancements.js
           node --check assets/coach.js
           node --check assets/data.js
+          node --check assets/trainer-report.js
           node --check sw.js
       - name: Run portable JS unit tests
         run: |
@@ -27,6 +28,7 @@ jobs:
           node android/test/enhancements-test.js
           node android/test/recovery-calendar-test.js
           node android/test/session-snapshot-test.js
+          node android/test/trainer-report-test.js
       - name: Install puppeteer-core for browser E2E
         run: npm install --no-save puppeteer-core
       - name: Run browser E2E smoke & chart export tests
