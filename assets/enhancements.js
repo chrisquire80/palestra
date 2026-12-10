@@ -624,6 +624,26 @@
     return -1;
   }
 
+
+  // Aggiornamenti Impostazioni: non rilanciarli a ogni ingresso se sono freschi.
+  function settingsRefreshDue(lastMs, nowMs, ttlMs) {
+    var last = Number(lastMs) || 0;
+    var now = Number(nowMs) || 0;
+    var ttl = Number(ttlMs) || 45000;
+    return !last || now - last >= ttl;
+  }
+
+  // Primo elemento visibile a cui ancorare lo scroll durante un re-render.
+  function visibleAnchorIndex(rects, viewportH) {
+    if (!Array.isArray(rects)) return -1;
+    var vh = Number(viewportH) || 0;
+    for (var i = 0; i < rects.length; i++) {
+      var r = rects[i];
+      if (r && r.bottom > 8 && (!vh || r.top < vh)) return i;
+    }
+    return -1;
+  }
+
   function renderFocusOverlayHtml(list, focusExIdx, restInfo, voiceMsg) {
     if (!Array.isArray(list) || !list.length) return "";
     var idx = Math.max(0, Math.min(list.length - 1, Number(focusExIdx) || 0));
@@ -1211,6 +1231,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.40.1",
+      date: "Oggi",
+      items: [
+        "Impostazioni stabili: niente più refresh multipli all'apertura e niente salti di scroll quando cambi un'impostazione, resti sul controllo che stavi usando."
+      ]
+    },
+    {
       version: "v3.40.0",
       date: "Oggi",
       items: [
@@ -1681,6 +1708,8 @@
     renderFocusOverlayHtml: renderFocusOverlayHtml,
     exerciseHasPendingSet: exerciseHasPendingSet,
     nextIncompleteExerciseIndex: nextIncompleteExerciseIndex,
+    settingsRefreshDue: settingsRefreshDue,
+    visibleAnchorIndex: visibleAnchorIndex,
     bindModernInteractions: bindModernInteractions,
     liveSetComparison: liveSetComparison,
     renderUpdateBannerHtml: renderUpdateBannerHtml,

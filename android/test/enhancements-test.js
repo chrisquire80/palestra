@@ -311,7 +311,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.40.0");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.40.1");
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {
@@ -340,4 +340,14 @@ test("focus overlay shows next-exercise button only when exercise complete", () 
   assert.ok(doneHtml.includes("Prossimo esercizio: Squat"));
   const pendingHtml = pe.renderFocusOverlayHtml(list, 1, null, "");
   assert.ok(!pendingHtml.includes('data-action="focus-next-incomplete"'));
+});
+
+test("settings refresh throttle and scroll anchor choice", () => {
+  assert.strictEqual(pe.settingsRefreshDue(0, 100000, 45000), true);
+  assert.strictEqual(pe.settingsRefreshDue(90000, 100000, 45000), false);
+  assert.strictEqual(pe.settingsRefreshDue(50000, 100000, 45000), true);
+  const rects = [{ top: -80, bottom: -10 }, { top: -20, bottom: 30 }, { top: 100, bottom: 140 }];
+  assert.strictEqual(pe.visibleAnchorIndex(rects, 800), 1);
+  assert.strictEqual(pe.visibleAnchorIndex([{ top: 900, bottom: 940 }], 800), -1);
+  assert.strictEqual(pe.visibleAnchorIndex([], 800), -1);
 });

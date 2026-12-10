@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.40.0"></script>
-  <script src="./assets/enhancements.js?v=3.40.0"></script>
-  <script src="./assets/calc.js?v=3.40.0"></script>
-  <script src="./assets/data.js?v=3.40.0"></script>
+  <script src="./assets/coach.js?v=3.40.1"></script>
+  <script src="./assets/enhancements.js?v=3.40.1"></script>
+  <script src="./assets/calc.js?v=3.40.1"></script>
+  <script src="./assets/data.js?v=3.40.1"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -59,8 +59,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.40.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.40.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.40.1">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.40.1">
 </head>
 <body>
   <div class="shell">
@@ -69,7 +69,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.40.0</span></h1>
+          <h1>Palestra <span class="ver">v3.40.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2343,7 +2343,8 @@
         if (start > 0 && typeof n.healthReadWindow === "function") n.healthReadWindow(start);
         else n.healthRead();
       } catch (err2) { healthReading = false; return; }
-      if (view === "settings" || view === "editor" || view === "charts") render(true);
+      // In Impostazioni niente render intermedio "Leggo i dati": arriva il risultato.
+      if (view === "editor" || view === "charts") render(true);
     }
 
     function sleepDurationIt(min) {
@@ -3115,6 +3116,8 @@
 
     var viewRoots = {};
     var viewNeedsPaint = {};
+    var lastPaintedHtml = {};
+    var lastSettingsRefreshAt = 0;
 
     function invalidateViews() {
       chartsModel = null;
@@ -3138,8 +3141,42 @@
       render();
     }
 
+    function scrollAnchorKey(el) {
+      if (!el) return "";
+      return [el.tagName || "", el.getAttribute("data-action") || "", el.id || "",
+        el.getAttribute("data-theme") || el.getAttribute("data-kind") || el.getAttribute("data-code") ||
+        el.getAttribute("data-day") || el.getAttribute("data-val") || el.getAttribute("name") || ""].join("|");
+    }
+    function captureScrollAnchor(root) {
+      if (!root || !root.querySelectorAll) return null;
+      var els = root.querySelectorAll("[data-action], input, select, textarea");
+      var rects = [];
+      var i;
+      for (i = 0; i < els.length; i++) rects.push(els[i].getBoundingClientRect());
+      var pe = window.PalestraEnhancements;
+      var idx = pe && pe.visibleAnchorIndex ? pe.visibleAnchorIndex(rects, window.innerHeight || 0) : -1;
+      if (idx < 0) return null;
+      var key = scrollAnchorKey(els[idx]);
+      var occ = 0;
+      for (i = 0; i < idx; i++) if (scrollAnchorKey(els[i]) === key) occ++;
+      return { key: key, occ: occ, top: rects[idx].top };
+    }
+    function restoreScrollAnchor(root, anchor) {
+      if (!root || !anchor || !root.querySelectorAll) return;
+      var els = root.querySelectorAll("[data-action], input, select, textarea");
+      var seen = 0;
+      for (var i = 0; i < els.length; i++) {
+        if (scrollAnchorKey(els[i]) !== anchor.key) continue;
+        if (seen++ !== anchor.occ) continue;
+        var delta = els[i].getBoundingClientRect().top - anchor.top;
+        if (Math.abs(delta) > 1) window.scrollBy(0, delta);
+        return;
+      }
+    }
+
     function render(keepScroll) {
       var y = keepScroll ? window.scrollY : 0;
+      var anchor = keepScroll && viewRoots[view] ? captureScrollAnchor(viewRoots[view]) : null;
       if (view === "welcome") document.documentElement.setAttribute("data-welcome", "1"); else document.documentElement.removeAttribute("data-welcome");
       var app = document.getElementById("app");
       var key;
@@ -3158,14 +3195,20 @@
           viewRoots[view] = root;
         }
         root.hidden = false;
-        root.innerHTML = paint();
+        var html = paint();
+        // Niente ricostruzione se il contenuto non cambia: gli aggiornamenti
+        // asincroni (calendario, Telegram, salute) non devono far sfarfallare la pagina.
+        if (html !== lastPaintedHtml[view]) {
+          root.innerHTML = html;
+          lastPaintedHtml[view] = html;
+        }
         viewNeedsPaint[view] = false;
       }
       syncNav();
       paintTimer();
       storeQueue(loadQueue());
       updateNudgeBanners();
-      if (keepScroll) window.scrollTo(0, y);
+      if (keepScroll) { window.scrollTo(0, y); restoreScrollAnchor(viewRoots[view], anchor); }
       else window.scrollTo(0, 0);
       if (chartScroll && view === "charts") {
         var chartTarget = document.querySelector('[data-chart="' + chartScroll + '"]');
@@ -7442,7 +7485,9 @@
       if (!navigator.onLine || calendarSyncBusy) return Promise.resolve();
       return rpc("getCalendarStatus").then(function (res) {
         if (!res || calendarSyncBusy) return;
+        var beforeCal = JSON.stringify(calendarStatus || null);
         applyCalendarStatus(res, res.enabled);
+        if (JSON.stringify(calendarStatus || null) === beforeCal) return;
         viewNeedsPaint.settings = true;
         if (view === "settings") render(true);
       }).catch(function () {});
@@ -7664,7 +7709,9 @@
       if (!navigator.onLine || telegramSyncBusy) return Promise.resolve();
       return rpc("getTelegramStatus").then(function (res) {
         if (!res || telegramSyncBusy) return;
+        var beforeTg = JSON.stringify(telegramStatus || null);
         applyTelegramStatus(res);
+        if (JSON.stringify(telegramStatus || null) === beforeTg) return;
         viewNeedsPaint.settings = true;
         if (view === "settings") render(true);
       }).catch(function () {});
@@ -8231,7 +8278,7 @@
       return '<section class="history"><div class="history-top"><h2>Promemoria e altro</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         '<article class="card"><h3>Tema</h3><p class="muted">Scegli come appare l’app. Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
-        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.40.0</button></div>' +
+        '<div class="session-actions" style="margin-top:10px"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.40.1</button></div>' +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>' +
         paintRestSoundCard() +
         paintNativeExtras() +
@@ -8798,7 +8845,15 @@
         nativeHealthKick();
         return;
       }
-      if (action === "settings") { view = "settings"; errorText = ""; render(); refreshCalendarStatus(); refreshTelegramStatus(); nativeHealthKick(); return; }
+      if (action === "settings") {
+        view = "settings"; errorText = ""; render();
+        var peSet = window.PalestraEnhancements;
+        if (!peSet || !peSet.settingsRefreshDue || peSet.settingsRefreshDue(lastSettingsRefreshAt, Date.now(), 45000)) {
+          lastSettingsRefreshAt = Date.now();
+          refreshCalendarStatus(); refreshTelegramStatus(); nativeHealthKick();
+        }
+        return;
+      }
       if (action === "theme") { applyTheme(button.getAttribute("data-theme") || "auto"); render(true); return; }
       if (action === "howto") { openHowto(button.getAttribute("data-name") || ""); return; }
       if (action === "howto-open") { return; }
@@ -9234,7 +9289,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.40.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.40.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9311,7 +9366,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.40.0");
+          window.PalestraEnhancements.openChangelogModal("v3.40.1");
         }
         return;
       }
@@ -9604,7 +9659,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.40.0"
+          version: "v3.40.1"
         });
         return;
       }
@@ -9624,7 +9679,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.40.0"
+          version: "v3.40.1"
         });
         return;
       }
@@ -10423,7 +10478,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.40.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.40.1");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
