@@ -7,10 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.41.0"></script>
-  <script src="./assets/enhancements.js?v=3.41.0"></script>
-  <script src="./assets/calc.js?v=3.41.0"></script>
-  <script src="./assets/data.js?v=3.41.0"></script>
+  <script src="./assets/coach.js?v=3.42.0"></script>
+  <script src="./assets/enhancements.js?v=3.42.0"></script>
+  <script src="./assets/calc.js?v=3.42.0"></script>
+  <script src="./assets/data.js?v=3.42.0"></script>
+  <script src="./assets/trainer-report.js?v=3.42.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -59,8 +60,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.41.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.41.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.42.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.42.0">
 </head>
 <body>
   <div class="shell">
@@ -69,7 +70,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.41.0</span></h1>
+          <h1>Palestra <span class="ver">v3.42.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -4202,6 +4203,53 @@
       return assemblePdf(streams);
     }
 
+    function buildTrainerPdf(report) {
+      var api = window.PalestraTrainerReport;
+      var src = (api && typeof api.trainerReportLines === "function") ? api.trainerReportLines(report || {}) : [];
+      var pages = [];
+      var page = [];
+      var y = 800;
+      function newPage(continued) {
+        page = [];
+        pages.push(page);
+        y = 800;
+        if (continued) {
+          page.push({ font: "F1", size: 9, x: 40, y: y, text: "Palestra \u2014 report per il trainer (continua)" });
+          y -= 16;
+        }
+      }
+      function ensure(need) {
+        if (y - need < 48) newPage(true);
+      }
+      function write(font, size, text, indent) {
+        var safe = String(text == null ? "" : text).replace(/\u2192/g, "\u2013");
+        var lines = pdfWrap(safe, size >= 12 ? 68 : 92);
+        var i;
+        for (i = 0; i < lines.length; i++) {
+          ensure(size + 5);
+          page.push({ font: font, size: size, x: 40 + (indent || 0), y: y, text: lines[i] });
+          y -= size + 4;
+        }
+      }
+      newPage(false);
+      var i;
+      for (i = 0; i < src.length; i++) {
+        var ln = src[i];
+        if (ln.spaceBefore) {
+          ensure((ln.spaceBefore || 0) + (ln.size || 10) + 5);
+          y -= ln.spaceBefore;
+        }
+        write(ln.font || "F1", ln.size || 10, ln.text, ln.indent || 0);
+      }
+      if (!src.length) write("F1", 11, "Nessuna sessione da esportare.", 0);
+      var streams = pages.map(function (items) {
+        return items.map(function (it) {
+          return "BT\n/" + it.font + " " + it.size + " Tf\n1 0 0 1 " + it.x + " " + it.y + " Tm\n" + pdfLiteral(it.text) + " Tj\nET";
+        }).join("\n") + "\n";
+      });
+      return assemblePdf(streams);
+    }
+
     function assemblePdf(streams) {
       var n = streams.length || 1;
       if (!streams.length) streams = ["BT\n/F1 12 Tf\n1 0 0 1 40 800 Tm\n(Nessuna sessione) Tj\nET\n"];
@@ -4341,6 +4389,26 @@
       deliverExport(filename, mime, bytes, mode);
     }
 
+    function exportTrainerReport(kind, mode) {
+      var api = window.PalestraTrainerReport;
+      if (!api || typeof api.buildTrainerReport !== "function") {
+        exportNote = "Report trainer non disponibile. Riapri l’app dopo l’aggiornamento.";
+        showExportNote();
+        return;
+      }
+      var day = (data && data.today) || isoFromDate(new Date());
+      var report = api.buildTrainerReport((data && data.recent) || [], { today: day });
+      if (!report || report.empty) {
+        exportNote = "Non c’è ancora uno storico da mandare al trainer.";
+        showExportNote();
+        return;
+      }
+      var filename = "palestra-trainer-" + day + (kind === "csv" ? ".csv" : ".pdf");
+      var mime = kind === "csv" ? "text/csv" : "application/pdf";
+      var bytes = kind === "csv" ? encodeUtf8(api.buildTrainerReportCsv(report)) : buildTrainerPdf(report);
+      deliverExport(filename, mime, bytes, mode);
+    }
+
     function exportActionsHtml() {
       return '<div class="export-actions no-print">' +
         '<button class="secondary" type="button" data-action="export-csv">Scarica CSV</button>' +
@@ -4348,6 +4416,12 @@
         '<button class="ghost" type="button" data-action="share-csv">Condividi CSV</button>' +
         '<button class="ghost" type="button" data-action="share-pdf">Condividi PDF</button>' +
         '</div>' +
+        '<div class="export-actions no-print">' +
+        '<button class="primary trainer-share" type="button" data-action="share-trainer" aria-label="Condividi il report per il trainer">Report per il trainer</button>' +
+        '<button class="secondary" type="button" data-action="save-trainer">Salva PDF trainer</button>' +
+        '<button class="ghost" type="button" data-action="save-trainer-csv">CSV trainer</button>' +
+        '</div>' +
+        '<p class="muted no-print">Report per il trainer: per ogni scheda, carichi dell’ultima sessione, record e andamento delle ultime 6 settimane.</p>' +
         '<p data-export-note class="muted"' + (exportNote ? "" : " hidden") + ">" + esc(exportNote) + "</p>";
     }
 
@@ -8279,8 +8353,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.41.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.41.0</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.42.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.42.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -8891,6 +8965,9 @@
       if (action === "export-pdf") { exportHistory("pdf", "save"); return; }
       if (action === "share-csv") { exportHistory("csv", "share"); return; }
       if (action === "share-pdf") { exportHistory("pdf", "share"); return; }
+      if (action === "share-trainer") { exportTrainerReport("pdf", "share"); return; }
+      if (action === "save-trainer") { exportTrainerReport("pdf", "save"); return; }
+      if (action === "save-trainer-csv") { exportTrainerReport("csv", "save"); return; }
       if (action === "weight-load") {
         view = "charts";
         chartScroll = "weight-load";
@@ -9295,7 +9372,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.41.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.42.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9372,7 +9449,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.41.0");
+          window.PalestraEnhancements.openChangelogModal("v3.42.0");
         }
         return;
       }
@@ -9665,7 +9742,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.41.0"
+          version: "v3.42.0"
         });
         return;
       }
@@ -9685,7 +9762,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.41.0"
+          version: "v3.42.0"
         });
         return;
       }
@@ -10332,6 +10409,14 @@
           audioState: function () { return { ctx: audioCtx ? audioCtx.state : "none", timer: !!audioReleaseTimer }; },
           releaseAudio: releaseAudio,
           historyExportRows: historyExportRows,
+          buildTrainerPdf: buildTrainerPdf,
+          exportTrainerReport: exportTrainerReport,
+          trainerReportFromState: function () {
+            var today = (data && data.today) || isoFromDate(new Date());
+            var api = window.PalestraTrainerReport;
+            if (!api) return null;
+            return api.buildTrainerReport((data && data.recent) || [], { today: today });
+          },
           sessionSnapshot: sessionSnapshot,
           sleepDurationIt: sleepDurationIt,
           buildHistoryCsv: buildHistoryCsv,
@@ -10484,7 +10569,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.41.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.42.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

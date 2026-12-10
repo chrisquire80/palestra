@@ -1231,6 +1231,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.42.0",
+      date: "Oggi",
+      items: [
+        "Report per il trainer: da Storico e Riepilogo puoi condividere o salvare un PDF con gli esercizi di ogni scheda, i carichi dell’ultima sessione, il record e l’andamento delle ultime settimane."
+      ]
+    },
+    {
       version: "v3.41.0",
       date: "Oggi",
       items: [

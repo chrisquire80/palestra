@@ -922,6 +922,7 @@
     .session-actions { display: flex; gap: 8px; margin: 10px 0 0; }
     .export-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
     .export-actions button { flex: 1 1 46%; min-height: 44px; }
+    .export-actions .trainer-share { flex: 1 1 100%; }
     .session-actions button { flex: 1; }
     .remind-row {
       display: flex;
