@@ -609,6 +609,21 @@
     return ex.sets.length - 1;
   }
 
+  function exerciseHasPendingSet(ex) {
+    if (!ex || ex.skipped || !Array.isArray(ex.sets)) return false;
+    return ex.sets.some(function (st) { return st && !st.done && !st.saved && !st.queued; });
+  }
+
+  // Primo esercizio con serie da fare da fromIdx in avanti; se non c'e', ricomincia
+  // dall'inizio (esercizi saltati in precedenza). -1 se la sessione e' completa.
+  function nextIncompleteExerciseIndex(list, fromIdx) {
+    if (!Array.isArray(list) || !list.length) return -1;
+    var start = Math.max(0, Math.min(list.length, Number(fromIdx) || 0));
+    for (var i = start; i < list.length; i++) if (exerciseHasPendingSet(list[i])) return i;
+    for (var j = 0; j < start; j++) if (exerciseHasPendingSet(list[j])) return j;
+    return -1;
+  }
+
   function renderFocusOverlayHtml(list, focusExIdx, restInfo, voiceMsg) {
     if (!Array.isArray(list) || !list.length) return "";
     var idx = Math.max(0, Math.min(list.length - 1, Number(focusExIdx) || 0));
@@ -650,6 +665,10 @@
 
     var voiceHtml = voiceMsg ? ('<p class="focus-voice-msg">' + escHtml(voiceMsg) + '</p>') : "";
     var doneLabel = locked ? "Serie salvata ✓" : (set.done ? "Annulla serie" : "SERIE FATTA ✓");
+    var nextIdx = exerciseHasPendingSet(ex) ? -1 : nextIncompleteExerciseIndex(list, idx + 1);
+    var nextHtml = nextIdx >= 0
+      ? '<button class="primary focus-next-ex-btn" type="button" data-action="focus-next-incomplete">Prossimo esercizio: ' + escHtml(list[nextIdx].name || "") + ' ›</button>'
+      : "";
 
     return '<div class="focus-overlay" role="dialog" aria-modal="true" aria-label="Modalità Focus">' +
       '<div class="focus-top">' +
@@ -671,7 +690,7 @@
       '<b class="focus-num tabular-nums">' + escHtml(set.reps || "0") + '</b>' +
       '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" data-delta="1"' + dis + '>+1</button>' +
       '</div></div>' +
-      '</div>' +
+      '</div>' + nextHtml +
       '<div class="focus-bottom">' +
       '<button class="secondary focus-nav" type="button" data-action="focus-prev"' + (idx <= 0 ? ' disabled' : '') + '>‹</button>' +
       '<button class="primary focus-done-btn" type="button" data-action="done" data-ex="' + idx + '" data-set="' + setIdx + '"' + dis + '>' + escHtml(doneLabel) + '</button>' +
@@ -1192,6 +1211,15 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.40.0",
+      date: "Oggi",
+      items: [
+        "Niente più scroll a cercare il prossimo esercizio: uscendo dalla modalità Focus la lista si posiziona da sola sul prossimo esercizio da fare, evidenziato.",
+        "A esercizio completato in Focus compare il pulsante Prossimo esercizio, che salta diretto al successivo da fare.",
+        "Tornando dalla scheda Come si fa ritrovi la lista dove l'avevi lasciata."
+      ]
+    },
+    {
       version: "v3.39.1",
       date: "Oggi",
       items: [
@@ -1651,6 +1679,8 @@
     parseVoiceSet: parseVoiceSet,
     buildCoachBriefing: coach.buildCoachBriefing,
     renderFocusOverlayHtml: renderFocusOverlayHtml,
+    exerciseHasPendingSet: exerciseHasPendingSet,
+    nextIncompleteExerciseIndex: nextIncompleteExerciseIndex,
     bindModernInteractions: bindModernInteractions,
     liveSetComparison: liveSetComparison,
     renderUpdateBannerHtml: renderUpdateBannerHtml,

@@ -623,6 +623,8 @@
   font-weight: 900;
   letter-spacing: -0.02em;
 }
+.focus-next-ex-btn { width: 100%; margin: 0 0 10px; padding: 14px 16px; font-size: 1rem; }
+.card.is-next-up { outline: 2px solid var(--chalk); outline-offset: 2px; }
 .focus-bottom {
   display: flex;
   align-items: center;
