@@ -1231,6 +1231,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.43.0",
+      date: "Oggi",
+      items: [
+        "Dieta senza spunte: via «Segna fatto» e la card macro degli spuntati. Ora vedi subito totale del giorno in evidenza, scorciatoie Oggi/Domani, kcal di ogni giorno della settimana, pasti e grammi. Il caricamento del nuovo piano PDF è in «Gestisci piano», in fondo."
+      ]
+    },
+    {
       version: "v3.42.1",
       date: "Oggi",
       items: [

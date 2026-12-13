@@ -313,22 +313,21 @@
       sub = "Incrocio Zepp / Fit: " + (watchW.length ? (watchW.length + " attività cardio/esterne negli ultimi 21 gg") : "nessuna attività cardio esterna recente") +
         (hc.steps != null ? (" · " + String(hc.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " passi oggi.") : ".");
     } else if (tab === "diet") {
-      var eatenKcal = Number(ex.eatenKcal) || 0;
-      var eatenProt = Number(ex.eatenProt) || 0;
       var targetKcal = Number(ex.targetKcal) || 0;
+      var targetProt = Number(ex.targetProt) || 0;
       var burned = hc.caloriesBurned != null ? Number(hc.caloriesBurned) : null;
-      if (burned != null && eatenKcal > 0) {
-        var diff = Math.round(burned - eatenKcal);
-        title = diff >= 0 ? ("Bilancio energetico: margine ~" + diff + " kcal") : ("Surplus di ~" + Math.abs(diff) + " kcal");
-        body = "Hai spuntato " + eatenKcal + " kcal (" + eatenProt + "g proteine) a fronte di " + burned + " kcal bruciate oggi su Google Fit / Health Connect.";
-      } else if (eatenKcal > 0) {
-        title = "Aderenza di oggi: " + eatenKcal + " kcal · " + eatenProt + "g prot";
-        body = targetKcal > 0 ? ("Sei al " + Math.min(100, Math.round((eatenKcal / targetKcal) * 100)) + "% del piano giornaliero (" + targetKcal + " kcal).") : "Continua a spuntare i pasti: vengono sincronizzati anche con Google Fit.";
+      if (targetKcal > 0) {
+        title = "Piano del giorno: " + targetKcal + " kcal" + (targetProt > 0 ? " · " + targetProt + "g prot" : "");
+        body = burned != null
+          ? ("Google Fit / Health Connect segna " + burned + " kcal bruciate oggi, a fronte delle " + targetKcal + " kcal del piano.")
+          : "Consultazione rapida del piano, senza spunte: totale del giorno, pasti e grammi qui sotto.";
       } else {
-        title = "Pronto a tracciare i pasti di oggi";
-        body = burned != null ? ("Google Fit / Health Connect segna già " + burned + " kcal bruciate oggi.") : "Spunta i pasti man mano che li completi per vedere il bilancio energetico live.";
+        title = "Piano alimentare da consultare";
+        body = burned != null
+          ? ("Google Fit / Health Connect segna già " + burned + " kcal bruciate oggi.")
+          : "Totale del giorno, pasti e grammi qui sotto, senza spunte da fare.";
       }
-      sub = (hc.steps != null ? ("Passi oggi: " + String(hc.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " · ") : "") + "Ogni pasto spuntato si sincronizza con Health Connect / Google Fit.";
+      sub = (hc.steps != null ? ("Passi oggi: " + String(hc.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " · ") : "") + "Il piano si segue e basta: niente check dei pasti.";
     } else if (tab === "weight") {
       var ws = Array.isArray(d.weights) ? d.weights : [];
       var latest = ws[0] ? Number(String(ws[0].kg).replace(",", ".")) : (hc.weightKg != null ? Number(hc.weightKg) : null);

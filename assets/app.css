@@ -859,7 +859,19 @@
       font-weight: 650;
     }
     .plan-note, .plan-totals { margin: 0 0 12px; color: var(--muted); font-size: var(--fs-sm); }
-    .meal-card.is-done { border-color: var(--chalk); }
+    .day-shortcuts { display: flex; gap: 8px; margin: 0 0 8px; }
+    .day-shortcuts button { flex: 1; min-height: 44px; font-weight: 700; }
+    .day-picks button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.15; }
+    .day-picks .day-kcal { font-size: var(--fs-xs); font-weight: 600; opacity: 0.75; font-variant-numeric: tabular-nums; }
+    .plan-total-card { margin: 0 0 14px; }
+    .plan-total-card h3 { margin: 0 0 4px; }
+    .plan-total-kcal { margin: 0; font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .plan-total-kcal span { font-size: var(--fs-md); font-weight: 650; color: var(--muted); }
+    .plan-total-card .macro-split { margin: 2px 0 0; }
+    .plan-total-card .plan-note { margin: 8px 0 0; }
+    .plan-manage { margin: 16px 0 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card-2); padding: 4px 14px; }
+    .plan-manage summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+    .plan-manage .plan-upload { margin: 8px 0 14px; }
     .meal-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
     .meal-head h3 { margin: 0; font-size: var(--fs-lg); }
     .meal-macros { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-xs); }
@@ -868,7 +880,6 @@
     .foods .qty { color: var(--chalk-text); font-variant-numeric: tabular-nums; flex: none; font-weight: 700; }
     .foods .food-note { display: block; color: var(--muted); font-size: var(--fs-sm); margin-top: 2px; }
     .meal-note { margin: 8px 0 0; color: var(--muted); }
-    .check-meal { min-height: 44px; margin-top: 2px; flex: none; }
     .plan-upload { margin: 0 0 16px; }
     .plan-upload .file-btn { width: 100%; }
     .plan-progress, .plan-warnings { margin: 8px 0; }
@@ -909,8 +920,6 @@
       color: inherit;
       font-size: var(--fs-sm);
     }
-    .macro-today { margin: 0 0 14px; }
-    .macro-today h3 { margin: 0 0 6px; }
     .macro-bar {
       height: 8px;
       border-radius: var(--r-full);

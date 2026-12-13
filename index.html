@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.42.1"></script>
-  <script src="./assets/enhancements.js?v=3.42.1"></script>
-  <script src="./assets/calc.js?v=3.42.1"></script>
-  <script src="./assets/data.js?v=3.42.1"></script>
-  <script src="./assets/trainer-report.js?v=3.42.1"></script>
+  <script src="./assets/coach.js?v=3.43.0"></script>
+  <script src="./assets/enhancements.js?v=3.43.0"></script>
+  <script src="./assets/calc.js?v=3.43.0"></script>
+  <script src="./assets/data.js?v=3.43.0"></script>
+  <script src="./assets/trainer-report.js?v=3.43.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -60,8 +60,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.42.1">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.42.1">
+  <link rel="stylesheet" href="./assets/app.css?v=3.43.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.43.0">
 </head>
 <body>
   <div class="shell">
@@ -70,7 +70,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.42.1</span></h1>
+          <h1>Palestra <span class="ver">v3.43.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -5269,7 +5269,7 @@
         body = svgRecoverySleep(weeks) + '<ul class="hc-steps">' + lines + "</ul>";
       }
       return '<article class="card chart-card" data-chart="recovery"><h3>Sonno, dieta e carico</h3>' +
-        '<p class="chart-sub">Stesse otto settimane dei grafici. L’altezza è la media delle ore di sonno. Sotto, le calorie medie dei pasti segnati e il volume sollevato. Non è il grafico del peso né quello delle calorie da sole.</p>' +
+        '<p class="chart-sub">Stesse otto settimane dei grafici. L’altezza è la media delle ore di sonno. Sotto, le calorie medie dei vecchi check pasti (storico) e il volume sollevato. Non è il grafico del peso né quello delle calorie da sole.</p>' +
         body +
         '<p class="focus">' + esc(sentence) + "</p></article>";
     }
@@ -5441,11 +5441,11 @@
       var nutList = model.dailyNutrition || [];
       var nutBlock = "";
       if (!nutList.length) {
-        nutBlock = '<div class="chart-empty nut-block"><p>Nessun pasto segnato in Pasti Fatti. Quando spunti i pasti nella scheda Dieta vedrai calorie e macro giornalieri qui.</p></div>';
+        nutBlock = '<div class="chart-empty nut-block"><p>Nessun dato dai vecchi check pasti. Il piano si consulta nella scheda Dieta, senza spunte: qui restano solo i giorni storici già registrati.</p></div>';
       } else {
         nutBlock = nutList.length >= 2
           ? svgNutritionBars(nutList)
-          : '<p class="chart-sub nut-block">Andamento calorie disponibile dal secondo giorno con pasti segnati.</p>';
+          : '<p class="chart-sub nut-block">Andamento calorie dello storico check pasti, disponibile dal secondo giorno registrato.</p>';
       }
       var bodyNutritionCard = '<article class="card chart-card"><h3>Peso, calorie e macro</h3>' + weightBlock + nutBlock + "</article>";
 
@@ -5797,37 +5797,49 @@
       }
       if (!mealDay) mealDay = weekdayNameIt((data && data.today) || "");
       var todayName = weekdayNameIt((data && data.today) || "");
+      var tomorrowName = weekdayNameIt(addDaysIso((data && data.today) || isoFromDate(new Date()), 1));
       var day = selectedPlanDay();
       var isToday = day && sameWeekday(day.name, todayName);
+      var isTomorrow = day && sameWeekday(day.name, tomorrowName);
+      var shortcuts = '<div class="day-shortcuts" role="group" aria-label="Scorciatoie giorno">' +
+        '<button class="ghost' + (isToday ? " is-on" : "") + '" type="button" data-action="meal-day" data-day="' + esc(todayName) + '" aria-pressed="' + (isToday ? "true" : "false") + '">Oggi</button>' +
+        '<button class="ghost' + (isTomorrow ? " is-on" : "") + '" type="button" data-action="meal-day" data-day="' + esc(tomorrowName) + '" aria-pressed="' + (isTomorrow ? "true" : "false") + '">Domani</button></div>';
       var picks = days.map(function (item) {
         var on = day && sameWeekday(item.name, day.name) ? " is-on" : "";
         var short = String(item.name || "").slice(0, 3);
         var selected = !!on;
-        return '<button class="ghost' + on + '" type="button" data-action="meal-day" data-day="' + esc(item.name) + '" aria-pressed="' + (selected ? "true" : "false") + '" aria-selected="' + (selected ? "true" : "false") + '">' + esc(short) + "</button>";
+        var kcal = item.totals && item.totals.kcal != null ? '<span class="day-kcal">' + esc(itNum(item.totals.kcal)) + "</span>" : "";
+        var tag = sameWeekday(item.name, todayName) ? " · oggi" : (sameWeekday(item.name, tomorrowName) ? " · domani" : "");
+        return '<button class="ghost' + on + '" type="button" data-action="meal-day" data-day="' + esc(item.name) + '" aria-pressed="' + (selected ? "true" : "false") + '" aria-selected="' + (selected ? "true" : "false") + '" aria-label="' + esc(item.name + tag + (item.totals && item.totals.kcal != null ? ", " + itNum(item.totals.kcal) + " kcal" : "")) + '">' + esc(short) + kcal + "</button>";
       }).join("");
-      var note = plan.note ? '<p class="plan-note">' + esc(plan.note) + "</p>" : "";
       var peD = window.PalestraEnhancements;
-      var doneM = (day && isToday) ? doneMacrosForDay(day, (data && data.today) || "") : null;
-      var dietIns = (peD && typeof peD.renderContextualInsightHtml === "function") ? peD.renderContextualInsightHtml("diet", healthCache, data, { eatenKcal: doneM && doneM.kcal, eatenProt: doneM && doneM.prot, targetKcal: day && day.totals && day.totals.kcal }) : "";
-      var totals = dietIns + (day && day.totals ? '<p class="plan-totals">Totale ' + esc(day.name) + ": " + esc(formatMacros(day.totals)) + "</p>" : "");
-      var intro = '<p class="muted">' + (isToday ? "Piano di oggi, " : "Piano del ") + esc(day ? day.name : "") + ".</p>";
-      var todayMacros = isToday ? paintTodayMacros(day) : "";
-      var uploadUi = paintMealPlanUpload();
+      var dietIns = (peD && typeof peD.renderContextualInsightHtml === "function") ? peD.renderContextualInsightHtml("diet", healthCache, data, { targetKcal: day && day.totals && day.totals.kcal, targetProt: day && day.totals && day.totals.prot }) : "";
+      var freeMeal = ((day && day.meals) || []).filter(function (meal) { return meal.free; })[0];
+      var totalCard = "";
+      if (day && day.totals) {
+        totalCard = '<article class="card plan-total-card"><h3>Totale ' + esc(day.name) + (isToday ? " · oggi" : (isTomorrow ? " · domani" : "")) + "</h3>" +
+          (day.totals.kcal != null ? '<p class="plan-total-kcal">' + esc(itNum(day.totals.kcal)) + ' <span>kcal</span></p>' : "") +
+          '<p class="macro-split">Carb ' + esc(itNum(day.totals.carb)) + " · Prot " + esc(itNum(day.totals.prot)) + " · Grassi " + esc(itNum(day.totals.fat)) + "</p>" +
+          (freeMeal ? '<p class="plan-note">' + esc(freeMeal.name) + ": totale dei soli pasti pianificati.</p>" : "") +
+          (plan.note ? '<p class="plan-note">' + esc(plan.note) + "</p>" : "") +
+          "</article>";
+      } else if (plan.note) {
+        totalCard = '<p class="plan-note">' + esc(plan.note) + "</p>";
+      }
+      var intro = '<p class="muted">' + (isToday ? "Piano di oggi, " : (isTomorrow ? "Piano di domani, " : "Piano del ")) + esc(day ? day.name : "") + ". Consultazione rapida, senza spunte.</p>";
+      var uploadOpen = mealUpload.phase ? " open" : "";
+      var uploadUi = '<details class="plan-manage"' + uploadOpen + '><summary>Gestisci piano</summary>' + paintMealPlanUpload() + "</details>";
       var meals = ((day && day.meals) || []).map(function (meal) {
-        var done = isToday && mealIsDone(meal.name);
         var foods = (meal.foods || []).map(function (food) {
           return "<li><span>" + esc(food.name || "") + (food.note ? '<span class="food-note">' + esc(food.note) + "</span>" : "") + '</span><span class="qty">' + esc(food.qty || "") + "</span></li>";
         }).join("");
-        var check = isToday
-          ? '<button class="ghost check-meal" type="button" data-action="meal-check" data-meal="' + esc(meal.name) + '" aria-pressed="' + (done ? "true" : "false") + '">' + (done ? "Fatto ✓" : "Segna fatto") + "</button>"
-          : "";
-        return '<article class="card meal-card' + (done ? " is-done" : "") + '"><div class="meal-head"><div><h3>' + esc(meal.name) + "</h3>" +
-          (meal.macros ? '<p class="meal-macros">' + esc(formatMacros(meal.macros)) + "</p>" : "") + "</div>" + check + "</div>" +
+        return '<article class="card meal-card"><div class="meal-head"><div><h3>' + esc(meal.name) + "</h3>" +
+          (meal.macros ? '<p class="meal-macros">' + esc(formatMacros(meal.macros)) + "</p>" : "") + "</div></div>" +
           (foods ? '<ul class="foods">' + foods + "</ul>" : "") +
           (meal.note ? '<p class="meal-note">' + esc(meal.note) + "</p>" : "") +
           "</article>";
       }).join("");
-      return intro + '<div class="day-picks" role="tablist" aria-label="Giorno del piano">' + picks + "</div>" + note + totals + todayMacros + uploadUi + (meals || '<p class="muted">Nessun pasto in questo giorno.</p>');
+      return intro + shortcuts + '<div class="day-picks" role="tablist" aria-label="Giorno del piano, con totale kcal">' + picks + "</div>" + dietIns + totalCard + (meals || '<p class="muted">Nessun pasto in questo giorno.</p>') + uploadUi;
     }
 
     function paintWeightLog() {
@@ -6527,33 +6539,6 @@
         carb: (a.carb || 0) + (b.carb || 0),
         fat: (a.fat || 0) + (b.fat || 0)
       };
-    }
-
-    function doneMacrosForDay(day, dateIso) {
-      var sum = { kcal: 0, prot: 0, carb: 0, fat: 0 };
-      var meals = (day && day.meals) || [];
-      var i;
-      for (i = 0; i < meals.length; i++) {
-        if (mealIsDone(meals[i].name, dateIso) && meals[i].macros) sum = addMacros(sum, meals[i].macros);
-      }
-      return sum;
-    }
-
-    function paintTodayMacros(day) {
-      if (!day) return "";
-      var date = (data && data.today) || "";
-      var done = doneMacrosForDay(day, date);
-      var tot = day.totals || {};
-      var kcalDone = Math.round(done.kcal || 0);
-      var kcalTot = Math.round(tot.kcal || 0);
-      var pct = kcalTot > 0 ? Math.max(0, Math.min(100, Math.round((kcalDone / kcalTot) * 100))) : 0;
-      return '<article class="card macro-today"><h3>Macro di oggi</h3>' +
-        "<p><strong>" + esc(itNum(kcalDone)) + (kcalTot ? " / " + esc(itNum(kcalTot)) : "") + " kcal</strong></p>" +
-        '<div class="macro-bar" aria-hidden="true"><span style="width:' + pct + '%"></span></div>' +
-        '<p class="macro-split">Prot ' + esc(itNum(Math.round(done.prot || 0))) + (tot.prot != null ? " / " + esc(itNum(tot.prot)) : "") +
-        " · Carb " + esc(itNum(Math.round(done.carb || 0))) + (tot.carb != null ? " / " + esc(itNum(tot.carb)) : "") +
-        " · Grassi " + esc(itNum(Math.round(done.fat || 0))) + (tot.fat != null ? " / " + esc(itNum(tot.fat)) : "") +
-        "</p><p class=\"muted\">Somma dei pasti già segnati come fatti, rispetto al totale del piano.</p></article>";
     }
 
     function nowPartsRome(d) {
@@ -8359,8 +8344,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.42.1. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.42.1</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.43.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.43.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -8467,8 +8452,8 @@
       var adhBody = "";
       if (!adh) adhBody = '<p class="muted">Piano alimentare non disponibile.</p>';
       else if (!adh.planned) adhBody = '<p class="muted">Nessun giorno da confrontare in questo mese.</p>';
-      else adhBody = "<p><strong>" + esc(adh.done) + " / " + esc(adh.planned) + " pasti</strong> segnati come fatti (" + Math.round((adh.done / adh.planned) * 100) + "%).</p>" +
-        (adh.done === 0 ? '<p class="muted">Se non hai usato «Segna fatto» in questo mese, l’aderenza risulta vuota.</p>' : "");
+      else if (adh.done === 0) adhBody = '<p class="muted">Nessun check pasti in questo mese: il piano si segue senza spunte, quindi qui non c’è aderenza da calcolare.</p>';
+      else adhBody = "<p><strong>" + esc(adh.done) + " / " + esc(adh.planned) + " pasti</strong> con check storico (" + Math.round((adh.done / adh.planned) * 100) + "%).</p>";
       var tgRepBtn = tgDirectStatusObj().configured
         ? '<button class="secondary" type="button" data-action="tg-direct-send-report"' + (tgDirectBusy ? " disabled" : "") + '>' + (tgDirectBusy ? "Invio su Telegram…" : "Invia report su Telegram") + "</button>" +
           (tgDirectNote ? '<p class="muted">' + esc(tgDirectNote) + "</p>" : "")
@@ -8483,7 +8468,7 @@
         "<h2>Riepilogo " + esc(label) + "</h2>" +
         '<div class="report-block"><h3>Sessioni</h3>' + sessionRows + "</div>" +
         '<div class="report-block"><h3>Nuovi record di carico</h3>' + prBody + "</div>" +
-        '<div class="report-block"><h3>Aderenza ai pasti</h3>' + adhBody + "</div></section>";
+        '<div class="report-block"><h3>Check pasti (storico)</h3>' + adhBody + "</div></section>";
     }
 
     function paintSessionEdit() {
@@ -8919,7 +8904,7 @@
       var button = event.target.closest("[data-action]");
       if (!button) return;
       var action = button.getAttribute("data-action");
-      if (action === "view-editor" || action === "history" || action === "charts" || action === "weight" || action === "records" || action === "settings" || action === "theme" || action === "pick" || action === "step" || action === "meal-check" || action === "meal-day" || action === "view-piano" || action === "view-peso" || action === "rest-default-minus" || action === "rest-default-plus" || action === "apply-progress" || action === "copy-last") {
+      if (action === "view-editor" || action === "history" || action === "charts" || action === "weight" || action === "records" || action === "settings" || action === "theme" || action === "pick" || action === "step" || action === "meal-day" || action === "view-piano" || action === "view-peso" || action === "rest-default-minus" || action === "rest-default-plus" || action === "apply-progress" || action === "copy-last") {
         haptic(10);
       }
       if (action === "view-editor" || action === "back" || action === "again" || action === "continue-session") {
@@ -9174,7 +9159,6 @@
       if (action === "view-piano") { openWeightSub("piano"); return; }
       if (action === "view-peso") { openWeightSub("peso"); return; }
       if (action === "meal-day") { mealDay = button.getAttribute("data-day") || ""; viewNeedsPaint.weight = true; render(true); return; }
-      if (action === "meal-check") { saveMealCheck(button.getAttribute("data-meal"), !mealIsDone(button.getAttribute("data-meal"))); return; }
       if (action === "meal-plan-pick") {
         var input = document.getElementById("mealPlanFile");
         if (input) { input.value = ""; input.click(); }
@@ -9378,7 +9362,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.42.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.43.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9455,7 +9439,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.42.1");
+          window.PalestraEnhancements.openChangelogModal("v3.43.0");
         }
         return;
       }
@@ -9748,7 +9732,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.42.1"
+          version: "v3.43.0"
         });
         return;
       }
@@ -9768,7 +9752,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.42.1"
+          version: "v3.43.0"
         });
         return;
       }
@@ -10594,7 +10578,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.42.1");
+          window.PalestraEnhancements.maybeShowChangelog("v3.43.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

@@ -242,7 +242,7 @@ test("Contextual Coach Insights render across history, diet, weight, and records
     records: [{ name: "Squat", maxLoad: 115, epley: 134 }]
   };
   assert.ok(pe.renderContextualInsightHtml("history", hc, data).includes("Volume in crescita"));
-  assert.ok(pe.renderContextualInsightHtml("diet", hc, data, { eatenKcal: 1500, eatenProt: 120 }).includes("margine ~800 kcal"));
+  assert.ok(pe.renderContextualInsightHtml("diet", hc, data, { targetKcal: 2104, targetProt: 118 }).includes("Piano del giorno: 2104 kcal"));
   assert.ok(pe.renderContextualInsightHtml("weight", hc, data).includes("-0,6 kg"));
   assert.ok(pe.renderContextualInsightHtml("records", hc, data).includes("Squat"));
 });
@@ -311,7 +311,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.42.1");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.43.0");
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {
