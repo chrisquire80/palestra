@@ -107,6 +107,10 @@ Il ponte è `version()` 16. La PWA v3.44.0 legge i campi nuovi solo se ci sono; 
 - La risposta di `healthRead` include `energyDays`: per ogni giorno degli ultimi 21, calorie totali del watch (senza quelle scritte da Palestra), metabolismo basale e intervalli di calorie attive. Così il bilancio non somma due volte la stessa sessione.
 - In Impostazioni, «Aggiorna i permessi» chiede anche queste letture. Senza permesso il bilancio resta la stima dagli allenamenti.
 
+## Bilancio sul widget (1.0.33)
+
+La PWA v3.46.0 manda in `setCoach` anche `soFar`: riposo dell’intera giornata, attività già registrata (allenamenti e watch, già al netto dei doppioni), piano, scarto del giorno e, se ogni pasto ha orario e kcal, gli orari. Il widget ricalcola la quota all’ora di Roma a ogni aggiornamento (quando l’app scrive lo snapshot, al refresh di Health Connect, e circa ogni 30 minuti con l’aggiornamento di sistema del widget, senza un allarme in più). Se i pasti non hanno orario, il piano è proporzionale ai minuti trascorsi. Lo sgarro o il pasto saltato conta per intero. Un tocco sul widget apre il bilancio in Peso e dieta.
+
 ## Build
 ```
 export JAVA_HOME=<JDK 17> ANDROID_HOME=<SDK con platform 34 + build-tools 34.0.0>

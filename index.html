@@ -7,12 +7,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.45.1"></script>
-  <script src="./assets/enhancements.js?v=3.45.1"></script>
-  <script src="./assets/calc.js?v=3.45.1"></script>
-  <script src="./assets/data.js?v=3.45.1"></script>
-  <script src="./assets/trainer-report.js?v=3.45.1"></script>
-  <script src="./assets/calorie-balance.js?v=3.45.1"></script>
+  <script src="./assets/coach.js?v=3.46.0"></script>
+  <script src="./assets/enhancements.js?v=3.46.0"></script>
+  <script src="./assets/calc.js?v=3.46.0"></script>
+  <script src="./assets/data.js?v=3.46.0"></script>
+  <script src="./assets/trainer-report.js?v=3.46.0"></script>
+  <script src="./assets/calorie-balance.js?v=3.46.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -61,8 +61,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.45.1">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.45.1">
+  <link rel="stylesheet" href="./assets/app.css?v=3.46.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.46.0">
 </head>
 <body>
   <div class="shell">
@@ -71,7 +71,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.45.1</span></h1>
+          <h1>Palestra <span class="ver">v3.46.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -1886,6 +1886,14 @@
     var editorScrollY = 0;
     var voiceTarget = null;
     var voiceStatusMsg = "";
+    window.palestraOpenBalance = function () {
+      if (!data) return;
+      errorText = "";
+      balanceScope = "day";
+      balanceOpen = true;
+      if (data.today) mealDay = weekdayNameIt(data.today);
+      openWeightSub("piano");
+    };
     window.palestraOpenFocus = function () {
       try {
         view = "editor";
@@ -2131,7 +2139,7 @@
         }
       }
       var lv = m && m.level;
-      return {
+      var snap = {
         headline: headline,
         sub: sub,
         level: lv ? lv.n : 0,
@@ -2141,6 +2149,62 @@
         week: m && m.week ? m.week.sessions : 0,
         goal: m && m.week ? m.week.goal : (m ? m.goal : 0)
       };
+      var soFar = widgetSoFar();
+      if (soFar) snap.soFar = soFar;
+      return snap;
+    }
+
+    function widgetSoFar() {
+      var api = window.PalestraCalorieBalance;
+      if (!api || typeof api.dailyBalance !== "function" || !data || !data.today) return null;
+      var today = data.today;
+      var mode = "web";
+      if (nativeV3()) {
+        if (!healthCache) mode = "wait";
+        else if (healthCache.error) mode = "off";
+        else mode = "on";
+      }
+      var day;
+      try {
+        day = api.dailyBalance({
+          date: today,
+          today: today,
+          weights: data.weights || [],
+          healthWeightKg: healthCache && healthCache.weightKg,
+          mealPlan: data.mealPlan,
+          sessions: data.recent || [],
+          health: healthCache,
+          mode: mode,
+          profile: loadBodyProfile(),
+          adjustments: loadIntakeMap(),
+          goal: loadCalGoal()
+        });
+      } catch (err) {
+        return null;
+      }
+      var activity = 0;
+      var i;
+      for (i = 0; i < (day.lines || []).length; i++) {
+        if (day.lines[i] && day.lines[i].source !== "rest") activity += Number(day.lines[i].kcal) || 0;
+      }
+      var goalNow = loadCalGoal();
+      var out = {
+        date: today,
+        rest: day.resting || 0,
+        delta: day.intakeDelta || 0,
+        activity: activity,
+        goal: goalNow.mode,
+        target: goalNow.target
+      };
+      if (day.planKcal != null) out.plan = day.planKcal;
+      var slots = api.mealSlotsForDate(data.mealPlan, today);
+      if (slots && slots.length) {
+        out.meals = [];
+        for (i = 0; i < slots.length && out.meals.length < 12; i++) {
+          out.meals.push({ m: slots[i][0], k: slots[i][1] });
+        }
+      }
+      return out;
     }
 
     function nativeArmSet(exIndex, setIndex) {
@@ -2495,6 +2559,7 @@
       catch (err) { healthCache = { error: "read" }; }
       if (healthCache && !healthCache.error) healthReadAt = Date.now();
       flushPendingAutoTelegram();
+      nativePushCoach();
       if (view === "settings" || view === "history" || view === "confirm" || view === "editor" || view === "charts" || view === "weight") {
         viewNeedsPaint[view] = true;
         render(true);
@@ -8512,8 +8577,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.45.1. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.45.1</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.46.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.46.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9595,7 +9660,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.45.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.46.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9672,7 +9737,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.45.1");
+          window.PalestraEnhancements.openChangelogModal("v3.46.0");
         }
         return;
       }
@@ -9965,7 +10030,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.45.1"
+          version: "v3.46.0"
         });
         return;
       }
@@ -9985,7 +10050,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.45.1"
+          version: "v3.46.0"
         });
         return;
       }
@@ -10089,6 +10154,7 @@
 
     function storeIntakeMap(map) {
       try { localStorage.setItem("palestra-intake-adjust", JSON.stringify(map || {})); } catch (err) {}
+      try { nativePushCoach(); } catch (errPush) {}
     }
 
     function mergeIntakeFromServer(list) {
@@ -10119,6 +10185,7 @@
 
     function storeBodyProfile(p) {
       try { localStorage.setItem("palestra-body-profile", JSON.stringify(p)); } catch (err) {}
+      try { nativePushCoach(); } catch (errPush) {}
     }
 
     function loadCalGoal() {
@@ -10131,6 +10198,7 @@
 
     function storeCalGoal(g) {
       try { localStorage.setItem("palestra-calorie-goal", JSON.stringify(g)); } catch (err) {}
+      try { nativePushCoach(); } catch (errPush) {}
     }
 
     function queueOrThrow(actionName, payload, err) {
@@ -10911,7 +10979,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.45.1");
+          window.PalestraEnhancements.maybeShowChangelog("v3.46.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

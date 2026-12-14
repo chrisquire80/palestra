@@ -342,6 +342,40 @@ public class NativeLogicTest {
     }
 
     @Test
+    public void balanceSoFarMatchesTheWebProration() {
+        BalanceSoFar.Result noon = BalanceSoFar.compute(true, 2100, 0, 1760, 0, null, null, 12 * 60, "cut", -400);
+        assertTrue(noon.hasBalance);
+        assertEquals(1050, noon.intake);
+        assertEquals(880, noon.burned);
+        assertEquals(170, noon.balance);
+        assertEquals("bad", noon.tone);
+        assertEquals("+170 kcal · ore 12:00", noon.label);
+
+        int[] mins = new int[]{8 * 60, 13 * 60, 20 * 60};
+        int[] kcal = new int[]{400, 700, 600};
+        BalanceSoFar.Result at14 = BalanceSoFar.compute(true, 2100, 0, 1760, 200, mins, kcal, 14 * 60, "cut", -400);
+        assertEquals(1100, at14.intake);
+        assertEquals(1227, at14.burned);
+        assertEquals(-127, at14.balance);
+        assertEquals("good", at14.tone);
+        assertEquals("-127 kcal · ore 14:00", at14.label);
+
+        BalanceSoFar.Result cheat = BalanceSoFar.compute(true, 2100, 400, 1760, 0, null, null, 60, "cut", -400);
+        assertEquals(488, cheat.intake);
+        assertEquals(73, cheat.burned);
+        assertEquals(415, cheat.balance);
+
+        BalanceSoFar.Result skipped = BalanceSoFar.compute(true, 2100, -600, 1760, 0, null, null, 12 * 60, "keep", 0);
+        assertEquals(450, skipped.intake);
+        assertEquals("bad", skipped.tone);
+
+        BalanceSoFar.Result none = BalanceSoFar.compute(false, 0, 0, 1760, 0, null, null, 12 * 60, "cut", -400);
+        assertFalse(none.hasBalance);
+        assertEquals("", none.label);
+        assertEquals("good", BalanceSoFar.tone(200, "bulk", 300));
+        assertEquals("-1.320 kcal · ore 18:40", BalanceSoFar.label(-1320, 18 * 60 + 40));
+    }
+
     public void widgetChronometerUsesElapsedTimeNotTheWallClock() {
         long elapsed = 80_000_000L;
         long now = 1_764_800_000_000L;

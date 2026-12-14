@@ -412,6 +412,48 @@ test("goal tone is green for a deficit while cutting and for a surplus while gai
   assert.strictEqual(bal.freshnessNote(0, Date.now(), "web"), "");
 });
 
+test("balance so far prorates the plan when meals have no times and uses clocks when they do", () => {
+  const noon = bal.balanceSoFar({ planKcal: 2100, restingFull: 1760, activityKcal: 0, minuteOfDay: 12 * 60, delta: 0, goal: { mode: "cut", target: -400 } });
+  assert.strictEqual(noon.intake, 1050);
+  assert.strictEqual(noon.burned, 880);
+  assert.strictEqual(noon.balance, 170);
+  assert.strictEqual(noon.tone, "bad");
+  assert.strictEqual(noon.label, "+170 kcal · ore 12:00");
+
+  const plan = { days: [{ name: "Lunedì", totals: { kcal: 2100 }, meals: [
+    { name: "Colazione", time: "8:00", macros: { kcal: 400 } },
+    { name: "Pranzo", time: "13:00", macros: { kcal: 700 } },
+    { name: "Cena", time: "20:00", macros: { kcal: 600 } }
+  ] }] };
+  assert.deepStrictEqual(bal.mealSlotsForDate(plan, "2026-12-14"), [[480, 400], [780, 700], [1200, 600]]);
+  const at14 = bal.balanceSoFar({
+    planKcal: 2100,
+    slots: bal.mealSlotsForDate(plan, "2026-12-14"),
+    restingFull: 1760,
+    activityKcal: 200,
+    minuteOfDay: 14 * 60,
+    delta: 0,
+    goal: { mode: "cut", target: -400 }
+  });
+  assert.strictEqual(at14.intake, 1100);
+  assert.strictEqual(at14.burned, 1227);
+  assert.strictEqual(at14.balance, -127);
+  assert.strictEqual(at14.tone, "good");
+  assert.strictEqual(at14.label, "-127 kcal · ore 14:00");
+
+  const untuned = { days: [{ name: "Lunedì", meals: [{ name: "Colazione", macros: { kcal: 400 } }, { name: "Pranzo", macros: { kcal: 700 } }] }] };
+  assert.strictEqual(bal.mealSlotsForDate(untuned, "2026-12-14"), null);
+  const cheat = bal.balanceSoFar({ planKcal: 2100, restingFull: 1760, activityKcal: 0, minuteOfDay: 60, delta: 400, goal: { mode: "cut" } });
+  assert.strictEqual(cheat.intake, 488);
+  assert.strictEqual(cheat.burned, 73);
+  assert.strictEqual(cheat.balance, 415);
+  const skipped = bal.balanceSoFar({ planKcal: 2100, restingFull: 1760, activityKcal: 0, minuteOfDay: 12 * 60, delta: -600, goal: { mode: "keep", target: 0 } });
+  assert.strictEqual(skipped.intake, 450);
+  assert.strictEqual(skipped.tone, "bad");
+  assert.strictEqual(bal.balanceSoFar({ restingFull: 1760, minuteOfDay: 12 * 60 }).balance, null);
+  assert.strictEqual(bal.balanceSoFar({ planKcal: 2100, restingFull: 1760, activityKcal: 0, minuteOfDay: 18 * 60 + 40, delta: -1320, goal: { mode: "cut" } }).label.endsWith("ore 18:40"), true);
+});
+
 test("manifest declares the calorie reads and not new write permissions", () => {
   const manifest = fs.readFileSync(path.join(ROOT, "android/app/src/main/AndroidManifest.xml"), "utf8");
   assert.ok(manifest.includes("android.permission.health.READ_ACTIVE_CALORIES_BURNED"));

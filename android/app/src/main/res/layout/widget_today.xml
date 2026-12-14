@@ -85,6 +85,20 @@
         android:ellipsize="end"
         android:fontFamily="@font/outfit" />
 
+    <TextView
+        android:id="@+id/widget_balance"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text=""
+        android:textColor="#D4F05A"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:visibility="gone"
+        android:fontFamily="@font/outfit" />
+
     <!-- Running countdown chronometer + inline controls -->
     <Chronometer
         android:id="@+id/widget_chrono"
