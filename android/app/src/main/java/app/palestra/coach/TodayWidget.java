@@ -12,6 +12,8 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 import java.text.SimpleDateFormat;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Date;
 import java.util.Locale;
 
@@ -78,6 +80,7 @@ public class TodayWidget extends AppWidgetProvider {
         v.setTextColor(R.id.widget_kicker, accent);
         v.setTextColor(R.id.widget_headline, ink);
         v.setTextColor(R.id.widget_sub, muted);
+        v.setTextColor(R.id.widget_balance, accent);
         v.setTextColor(R.id.widget_chrono, accent);
         v.setTextColor(R.id.widget_level, accent);
         v.setTextColor(R.id.widget_goal_badge, accent);
@@ -91,6 +94,7 @@ public class TodayWidget extends AppWidgetProvider {
 
         v.setTextViewText(R.id.widget_headline, headline);
         v.setTextViewText(R.id.widget_sub, sub);
+        String balanceLabel = applyBalance(v, snap, muted, accent, stopInk);
         v.setTextViewText(R.id.widget_level, level);
         v.setTextViewText(R.id.widget_goal_badge, goalText);
         v.setTextViewText(R.id.widget_streak, streakText);
@@ -120,7 +124,7 @@ public class TodayWidget extends AppWidgetProvider {
             v.setOnClickPendingIntent(R.id.widget_rest_btn, restBroadcast(ctx, 32, RestNotifier.ACTION_START_DEFAULT));
         }
 
-        String desc = headline + ". " + sub + ". " + level + ". " + streakText + " " + xpText;
+        String desc = headline + ". " + sub + ". " + (balanceLabel.isEmpty() ? "" : balanceLabel + ". ") + level + ". " + streakText + " " + xpText;
         if (timing) desc = "Recupero, fine alle " + new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date(rest.endAt)) + ". " + desc;
         v.setContentDescription(R.id.widget_root, desc);
 
@@ -131,10 +135,44 @@ public class TodayWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.widget_focus_btn, focusPi);
 
         Intent open = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_MAIN)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_OPEN_BALANCE, true);
         PendingIntent pi = PendingIntent.getActivity(ctx, 30, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         v.setOnClickPendingIntent(R.id.widget_root, pi);
+        v.setOnClickPendingIntent(R.id.widget_balance, pi);
         mgr.updateAppWidget(id, v);
+    }
+
+    private static String applyBalance(RemoteViews v, WidgetSnapshot snap, int muted, int good, int bad) {
+        if (!snap.hasSoFar) {
+            v.setViewVisibility(R.id.widget_balance, View.GONE);
+            return "";
+        }
+        ZonedDateTime now = ZonedDateTime.now(ZoneId.of("Europe/Rome"));
+        String today = now.toLocalDate().toString();
+        v.setViewVisibility(R.id.widget_balance, View.VISIBLE);
+        if (!today.equals(snap.soFarDate)) {
+            v.setTextViewText(R.id.widget_balance, "Apri l’app per oggi");
+            v.setTextColor(R.id.widget_balance, muted);
+            return "Apri l’app per oggi";
+        }
+        int minute = now.getHour() * 60 + now.getMinute();
+        boolean scheduled = snap.mealMin != null && snap.mealMin.length > 0;
+        BalanceSoFar.Result r = BalanceSoFar.compute(
+                snap.hasPlan, snap.plan, snap.delta, snap.resting, snap.activity,
+                scheduled ? snap.mealMin : null, scheduled ? snap.mealKcal : null,
+                minute, snap.goalMode, snap.goalTarget);
+        if (!r.hasBalance) {
+            v.setTextViewText(R.id.widget_balance, "Senza piano");
+            v.setTextColor(R.id.widget_balance, muted);
+            return "Senza piano";
+        }
+        v.setTextViewText(R.id.widget_balance, r.label);
+        int color = muted;
+        if ("good".equals(r.tone)) color = good;
+        else if ("bad".equals(r.tone)) color = bad;
+        v.setTextColor(R.id.widget_balance, color);
+        return r.label;
     }
 
     private static PendingIntent restBroadcast(Context ctx, int reqCode, String action) {

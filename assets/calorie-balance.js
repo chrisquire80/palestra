@@ -1156,6 +1156,104 @@
       "</details>";
   }
 
+  function parseClock(text) {
+    var m = /(?:^|\D)(\d{1,2})[:.](\d{2})(?!\d)/.exec(String(text || ""));
+    if (!m) return null;
+    var h = Number(m[1]);
+    var min = Number(m[2]);
+    if (h > 23 || min > 59) return null;
+    return h * 60 + min;
+  }
+
+  function mealClock(meal) {
+    if (!meal) return null;
+    var fromField = parseClock(meal.time);
+    if (fromField != null) return fromField;
+    var fromName = parseClock(meal.name);
+    if (fromName != null) return fromName;
+    return parseClock(meal.note);
+  }
+
+  /**
+   * Pasti con kcal e orario (campo time, oppure nel nome o nella nota).
+   * Se manca l’orario o le kcal anche di un solo pasto, null: si usa la quota del giorno.
+   */
+  function mealSlotsForDate(mealPlan, iso) {
+    var days = (mealPlan && mealPlan.days) || [];
+    var idx = utcDowMon(iso);
+    var day = null;
+    var i;
+    for (i = 0; i < days.length; i++) {
+      if (days[i] && weekdayIndexFromName(days[i].name) === idx) { day = days[i]; break; }
+    }
+    var meals = (day && day.meals) || [];
+    if (!meals.length) return null;
+    var slots = [];
+    for (i = 0; i < meals.length; i++) {
+      var meal = meals[i];
+      var kcal = meal && meal.macros && meal.macros.kcal != null ? Math.round(Number(meal.macros.kcal)) : null;
+      var minute = mealClock(meal);
+      if (!(kcal > 0) || minute == null) return null;
+      slots.push([minute, kcal]);
+    }
+    return slots.length ? slots : null;
+  }
+
+  function intakeSoFar(planKcal, slots, minuteOfDay, delta) {
+    if (planKcal == null || !isFinite(Number(planKcal))) return null;
+    var minute = Math.max(0, Math.min(1440, Math.round(Number(minuteOfDay) || 0)));
+    var base;
+    if (slots && slots.length) {
+      base = 0;
+      var i;
+      for (i = 0; i < slots.length; i++) {
+        if (slots[i] && slots[i][0] <= minute) base += Math.round(Number(slots[i][1]) || 0);
+      }
+    } else {
+      base = Math.round(Number(planKcal) * minute / 1440);
+    }
+    return Math.max(0, base + Math.round(Number(delta) || 0));
+  }
+
+  function burnedSoFar(restingFull, activityKcal, minuteOfDay) {
+    var minute = Math.max(0, Math.min(1440, Math.round(Number(minuteOfDay) || 0)));
+    var rest = Math.round((Number(restingFull) || 0) * minute / 1440);
+    var act = Math.max(0, Math.round(Number(activityKcal) || 0));
+    return rest + act;
+  }
+
+  function clockFromMinute(minute) {
+    var m = Math.max(0, Math.min(1439, Math.round(Number(minute) || 0)));
+    var h = Math.floor(m / 60);
+    var min = m % 60;
+    return (h < 10 ? "0" : "") + h + ":" + (min < 10 ? "0" : "") + min;
+  }
+
+  function balanceSoFar(input) {
+    var o = input || {};
+    var minute = Math.max(0, Math.min(1439, Math.round(Number(o.minuteOfDay) || 0)));
+    var intake = intakeSoFar(o.planKcal, o.slots || null, minute, o.delta);
+    var burned = burnedSoFar(o.restingFull, o.activityKcal, minute);
+    var balance = intake == null ? null : (intake - burned);
+    var goal = normalizeGoal(o.goal);
+    var tone = goalTone(balance, goal);
+    var label = "";
+    if (balance != null) {
+      var abs = itInt(Math.abs(balance));
+      var signed = balance > 0 ? ("+" + abs) : (balance < 0 ? ("-" + abs) : abs);
+      label = signed + " kcal · ore " + clockFromMinute(minute);
+    }
+    return {
+      minuteOfDay: minute,
+      intake: intake,
+      burned: burned,
+      balance: balance,
+      tone: tone,
+      label: label,
+      goal: goal
+    };
+  }
+
   return {
     estimateWorkoutKcal: estimateWorkoutKcal,
     estimateNetWorkoutKcal: estimateNetWorkoutKcal,
@@ -1182,6 +1280,10 @@
     freshnessNote: freshnessNote,
     goalTone: goalTone,
     normalizeGoal: normalizeGoal,
+    mealSlotsForDate: mealSlotsForDate,
+    intakeSoFar: intakeSoFar,
+    burnedSoFar: burnedSoFar,
+    balanceSoFar: balanceSoFar,
     KCAL_PER_KG: KCAL_PER_KG,
     METHOD: METHOD
   };

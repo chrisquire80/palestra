@@ -2,6 +2,7 @@ package app.palestra.coach;
 
 import android.content.Context;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Istantanea che la PWA calcola dal Log (scheda, streak, livello). Nessun token. */
@@ -14,6 +15,17 @@ final class WidgetSnapshot {
     int streak;
     int week;
     int goal;
+    boolean hasSoFar;
+    String soFarDate = "";
+    boolean hasPlan;
+    int plan;
+    int delta;
+    int resting;
+    int activity;
+    int[] mealMin = new int[0];
+    int[] mealKcal = new int[0];
+    String goalMode = "cut";
+    int goalTarget = -400;
 
     private static final String PREFS = "widget";
 
@@ -31,6 +43,30 @@ final class WidgetSnapshot {
             s.streak = Math.max(0, o.optInt("streak", 0));
             s.week = Math.max(0, o.optInt("week", 0));
             s.goal = Math.max(0, o.optInt("goal", 0));
+            JSONObject so = o.optJSONObject("soFar");
+            if (so != null) {
+                s.hasSoFar = true;
+                s.soFarDate = clip(so.optString("date", ""), 10);
+                s.hasPlan = so.has("plan") && !so.isNull("plan");
+                s.plan = so.optInt("plan", 0);
+                s.delta = so.optInt("delta", 0);
+                s.resting = Math.max(0, so.optInt("rest", 0));
+                s.activity = Math.max(0, so.optInt("activity", 0));
+                s.goalMode = so.optString("goal", "cut");
+                s.goalTarget = so.optInt("target", -400);
+                JSONArray meals = so.optJSONArray("meals");
+                if (meals != null && meals.length() > 0) {
+                    int n = Math.min(12, meals.length());
+                    s.mealMin = new int[n];
+                    s.mealKcal = new int[n];
+                    for (int i = 0; i < n; i++) {
+                        JSONObject row = meals.optJSONObject(i);
+                        if (row == null) continue;
+                        s.mealMin[i] = row.optInt("m", -1);
+                        s.mealKcal[i] = Math.max(0, row.optInt("k", 0));
+                    }
+                }
+            }
         } catch (Exception ignored) {}
         return s;
     }

@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     static final String ACTION_START_REST = "app.palestra.coach.START_REST";
     static final String EXTRA_OPEN_SESSION = "openSession";
     static final String EXTRA_OPEN_FOCUS = "openFocus";
+    static final String EXTRA_OPEN_BALANCE = "openBalance";
     private static final int REQ_FILE = 41;
     private static final int REQ_NOTIF = 42;
     private static final int REQ_HEALTH = 43;
@@ -179,6 +180,11 @@ public class MainActivity extends Activity {
     /** Tap sulla notifica di sessione o widget Focus: la PWA torna alla scheda aperta (o direttamente in Focus Mode). */
     private void maybeOpenSession(Intent intent) {
         if (intent == null || web == null) return;
+        if (intent.getBooleanExtra(EXTRA_OPEN_BALANCE, false)) {
+            intent.removeExtra(EXTRA_OPEN_BALANCE);
+            web.evaluateJavascript("try{window.palestraOpenBalance&&window.palestraOpenBalance()}catch(e){}", null);
+            return;
+        }
         if (intent.getBooleanExtra(EXTRA_OPEN_FOCUS, false)) {
             intent.removeExtra(EXTRA_OPEN_FOCUS);
             intent.removeExtra(EXTRA_OPEN_SESSION);

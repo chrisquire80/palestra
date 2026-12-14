@@ -1231,6 +1231,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.46.0",
+      date: "Oggi",
+      items: [
+        "Il widget in home mostra il bilancio di oggi fino a quest’ora, con il colore dell’obiettivo. Un tocco apre Peso e dieta."
+      ]
+    },
+    {
       version: "v3.45.1",
       date: "Oggi",
       items: [
