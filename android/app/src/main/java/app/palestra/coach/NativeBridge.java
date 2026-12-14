@@ -16,7 +16,7 @@ import android.webkit.JavascriptInterface;
  * Nessun token o dato personale passa di qui: solo orari di fine recupero, etichetta, suono e colori del tema.
  */
 final class NativeBridge {
-    static final int API_VERSION = 15;
+    static final int API_VERSION = 16;
     private final MainActivity activity;
     private final Context app;
 

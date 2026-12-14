@@ -1231,6 +1231,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.44.0",
+      date: "Oggi",
+      items: [
+        "Bilancio calorie: mangiate del piano, bruciate e surplus o deficit. Gli allenamenti registrati in Palestra contano sempre; se la stessa sessione è anche sul watch, la conto una volta e uso le kcal misurate. Settimana, mese e un periodo a scelta, con la media al giorno. I giorni senza piano non contano come zero."
+      ]
+    },
+    {
       version: "v3.43.0",
       date: "Oggi",
       items: [
