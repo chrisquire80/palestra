@@ -869,6 +869,41 @@
     .plan-total-kcal span { font-size: var(--fs-md); font-weight: 650; color: var(--muted); }
     .plan-total-card .macro-split { margin: 2px 0 0; }
     .plan-total-card .plan-note { margin: 8px 0 0; }
+    .cal-balance { margin: 0 0 14px; }
+    .cal-balance h3 { margin: 0 0 8px; }
+    .cal-balance h4 { margin: 12px 0 0; font-size: var(--fs-sm); }
+    .cal-balance .subnav { margin: 0 0 10px; }
+    .cal-source, .cal-avg, .cal-method { margin: 8px 0 0; font-size: var(--fs-sm); }
+    .cal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .cal-cell {
+      min-width: 0; padding: 10px 8px; border-radius: 14px;
+      background: var(--card-2); border: 1px solid var(--line);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .cal-cell span {
+      color: var(--muted); font-size: var(--fs-xs); font-weight: 650;
+      letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .cal-cell b { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .cal-cell small { color: var(--muted); font-size: var(--fs-xs); }
+    .cal-cell.is-deficit b { color: var(--down); }
+    .cal-cell.is-surplus b { color: var(--chalk-text); }
+    .cal-lines, .cal-days { list-style: none; margin: 0; padding: 0; }
+    .cal-lines li {
+      display: flex; justify-content: space-between; gap: 10px; align-items: flex-start;
+      padding: 8px 0; border-top: 1px solid var(--line);
+    }
+    .cal-lines p { margin: 2px 0 0; font-size: var(--fs-xs); }
+    .cal-kcal { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .cal-days li {
+      display: grid; grid-template-columns: 1.1fr 0.9fr 0.8fr 0.9fr; gap: 6px;
+      padding: 6px 0; border-top: 1px solid var(--line);
+      font-size: var(--fs-sm); font-variant-numeric: tabular-nums;
+    }
+    .cal-presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+    .cal-presets button { flex: 1 1 auto; min-height: 40px; }
+    .cal-range { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
+    .cal-range label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 650; }
     .plan-manage { margin: 16px 0 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card-2); padding: 4px 14px; }
     .plan-manage summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
     .plan-manage .plan-upload { margin: 8px 0 14px; }

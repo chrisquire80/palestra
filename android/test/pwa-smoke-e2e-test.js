@@ -134,6 +134,29 @@ async function run() {
     }
     console.log('PASS navigation across all bottom tabs');
 
+    await page.click('.tab-btn[data-action="weight"]');
+    await page.waitForFunction(() => document.body.textContent.indexOf('Bilancio') !== -1, { timeout: 4000 });
+    const balanceText = await page.$eval('[data-balance]', (el) => el.textContent || '');
+    assert.ok(balanceText.includes('Bilancio'), 'diet view shows the calorie balance');
+    assert.ok(balanceText.includes('Mangiate') && balanceText.includes('Bruciate'), balanceText.slice(0, 240));
+    assert.ok(balanceText.includes('MET') && balanceText.includes('Palestra'), 'method explains Palestra workouts');
+    await page.click('[data-action="balance-scope"][data-scope="week"]');
+    await page.waitForFunction(() => {
+      const el = document.querySelector('[data-balance]');
+      return el && el.getAttribute('data-balance') === 'week' && el.textContent.indexOf('settimana') !== -1;
+    }, { timeout: 4000 });
+    await page.click('[data-action="balance-scope"][data-scope="range"]');
+    await page.waitForSelector('#balanceFrom', { timeout: 4000 });
+    await page.click('[data-action="balance-preset"][data-preset="30"]');
+    const rangeBounds = await page.evaluate(() => ({
+      scope: (document.querySelector('[data-balance]') || {}).getAttribute ? document.querySelector('[data-balance]').getAttribute('data-balance') : '',
+      from: (document.getElementById('balanceFrom') || {}).value || '',
+      to: (document.getElementById('balanceTo') || {}).value || ''
+    }));
+    assert.strictEqual(rangeBounds.scope, 'range');
+    assert.ok(rangeBounds.from < rangeBounds.to, JSON.stringify(rangeBounds));
+    console.log('PASS calorie balance day, week, and custom range');
+
     // Switch theme to dark via DOM check
     await page.evaluate(() => {
       const darkBtn = document.querySelector('[data-action="theme"][data-theme="dark"], [data-theme="dark"]');

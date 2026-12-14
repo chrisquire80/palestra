@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -519,6 +520,51 @@ public class NativeLogicTest {
         assertEquals("01:30", IslandOverlay.formatMmSs(90));
         assertEquals("00:05", IslandOverlay.formatMmSs(5));
         assertEquals("00:00", IslandOverlay.formatMmSs(-3));
+    }
+
+    @Test
+    public void energyDaysSplitsMidnightKeepsOursOutAndDoesNotSumOverlaps() {
+        ZoneId rome = ZoneId.of("Europe/Rome");
+        long late = zoned(2026, 12, 14, 23, 30, rome);
+        long early = zoned(2026, 12, 15, 0, 30, rome);
+        EnergyDays.Slice cross = new EnergyDays.Slice(late, early, 100, false);
+        long a = zoned(2026, 12, 14, 10, 0, rome);
+        long b = zoned(2026, 12, 14, 11, 0, rome);
+        EnergyDays.Slice low = new EnergyDays.Slice(a, b, 200, false);
+        EnergyDays.Slice high = new EnergyDays.Slice(a, b, 300, false);
+        EnergyDays.Slice ours = new EnergyDays.Slice(a, b, 400, true);
+        long activeA = zoned(2026, 12, 14, 10, 0, rome);
+        long activeB = zoned(2026, 12, 14, 10, 20, rome);
+        long activeC = zoned(2026, 12, 14, 10, 25, rome);
+        long activeD = zoned(2026, 12, 14, 10, 40, rome);
+        long laterA = zoned(2026, 12, 14, 16, 0, rome);
+        long laterB = zoned(2026, 12, 14, 16, 20, rome);
+        List<EnergyDays.Day> days = EnergyDays.bucket(
+                Arrays.asList(cross, low, high, ours),
+                Arrays.asList(
+                        new EnergyDays.Slice(activeA, activeB, 40, false),
+                        new EnergyDays.Slice(activeC, activeD, 30, false),
+                        new EnergyDays.Slice(laterA, laterB, 25, false)
+                ),
+                Collections.singletonList(new EnergyDays.Basal(zoned(2026, 12, 14, 8, 0, rome), 1700)),
+                rome,
+                LocalDate.of(2026, 12, 14),
+                LocalDate.of(2026, 12, 15)
+        );
+        assertEquals(2, days.size());
+        EnergyDays.Day first = days.get(0);
+        assertEquals("2026-12-14", first.date);
+        assertEquals(350.0, first.totalWatch, 0.6);
+        assertEquals(400.0, first.totalOurs, 0.6);
+        assertEquals(1700.0, first.basal, 0.1);
+        assertEquals(2, first.active.size());
+        assertEquals(70, first.active.get(0).kcal);
+        assertEquals(25, first.active.get(1).kcal);
+        EnergyDays.Day second = days.get(1);
+        assertEquals("2026-12-15", second.date);
+        assertEquals(50.0, second.totalWatch, 0.6);
+        assertEquals(0.0, second.totalOurs, 0.1);
+        assertTrue(second.active.isEmpty());
     }
 
     private static long zoned(int y, int m, int d, int h, int min, ZoneId zone) {

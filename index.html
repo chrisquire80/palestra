@@ -7,11 +7,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.43.0"></script>
-  <script src="./assets/enhancements.js?v=3.43.0"></script>
-  <script src="./assets/calc.js?v=3.43.0"></script>
-  <script src="./assets/data.js?v=3.43.0"></script>
-  <script src="./assets/trainer-report.js?v=3.43.0"></script>
+  <script src="./assets/coach.js?v=3.44.0"></script>
+  <script src="./assets/enhancements.js?v=3.44.0"></script>
+  <script src="./assets/calc.js?v=3.44.0"></script>
+  <script src="./assets/data.js?v=3.44.0"></script>
+  <script src="./assets/trainer-report.js?v=3.44.0"></script>
+  <script src="./assets/calorie-balance.js?v=3.44.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -60,8 +61,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.43.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.43.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.44.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.44.0">
 </head>
 <body>
   <div class="shell">
@@ -70,7 +71,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.43.0</span></h1>
+          <h1>Palestra <span class="ver">v3.44.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -268,6 +269,9 @@
     var weightKg = "";
     var weightNote = "";
     var weightSub = "piano";
+    var balanceScope = "day";
+    var balanceFrom = "";
+    var balanceTo = "";
     var mealDay = "";
     var mealUpload = { phase: "", message: "", fileName: "", text: "", metaTitle: "", preview: null, warnings: [], canConfirm: false, error: "" };
     var flushing = false;
@@ -2475,13 +2479,13 @@
       try { healthCache = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { healthCache = { error: "read" }; }
       flushPendingAutoTelegram();
-      if (view === "settings" || view === "history" || view === "confirm" || view === "editor" || view === "charts") {
+      if (view === "settings" || view === "history" || view === "confirm" || view === "editor" || view === "charts" || view === "weight") {
         viewNeedsPaint[view] = true;
         render(true);
       }
     };
     window.palestraHealthStatus = function () {
-      if (view !== "settings" && view !== "history" && view !== "confirm" && view !== "editor" && view !== "charts") return;
+      if (view !== "settings" && view !== "history" && view !== "confirm" && view !== "editor" && view !== "charts" && view !== "weight") return;
       viewNeedsPaint[view] = true;
       render(true);
       nativeHealthKick();
@@ -5789,11 +5793,46 @@
       render(true);
     }
 
+    function paintCalorieBalance(planDay) {
+      var api = window.PalestraCalorieBalance;
+      if (!api || typeof api.buildView !== "function") return "";
+      var today = (data && data.today) || isoFromDate(new Date());
+      var mode = "web";
+      if (nativeV3()) {
+        if (!healthCache) mode = "wait";
+        else if (healthCache.error) mode = "off";
+        else mode = "on";
+      }
+      if (balanceScope === "range" && (!balanceFrom || !balanceTo)) {
+        var preset = api.presetRange("7", today);
+        balanceFrom = preset.start;
+        balanceTo = preset.end;
+      }
+      var date = api.dateForWeekday(today, planDay && planDay.name);
+      try {
+        return api.renderViewHtml(api.buildView({
+          scope: balanceScope,
+          date: date,
+          start: balanceFrom,
+          end: balanceTo,
+          today: today,
+          weights: (data && data.weights) || [],
+          healthWeightKg: healthCache && healthCache.weightKg,
+          mealPlan: data && data.mealPlan,
+          sessions: (data && data.recent) || [],
+          health: healthCache,
+          mode: mode
+        }));
+      } catch (err) {
+        return "";
+      }
+    }
+
     function paintMealPlan() {
       var plan = data && data.mealPlan;
       var days = (plan && plan.days) || [];
       if (!days.length) {
-        return '<p class="muted">Il piano alimentare non è ancora disponibile offline. Riprova quando sei connesso.</p>';
+        return paintCalorieBalance(null) + '<p class="muted">Il piano alimentare non è ancora disponibile offline. Riprova quando sei connesso.</p>';
       }
       if (!mealDay) mealDay = weekdayNameIt((data && data.today) || "");
       var todayName = weekdayNameIt((data && data.today) || "");
@@ -5839,7 +5878,7 @@
           (meal.note ? '<p class="meal-note">' + esc(meal.note) + "</p>" : "") +
           "</article>";
       }).join("");
-      return intro + shortcuts + '<div class="day-picks" role="tablist" aria-label="Giorno del piano, con totale kcal">' + picks + "</div>" + dietIns + totalCard + (meals || '<p class="muted">Nessun pasto in questo giorno.</p>') + uploadUi;
+      return intro + shortcuts + '<div class="day-picks" role="tablist" aria-label="Giorno del piano, con totale kcal">' + picks + "</div>" + dietIns + paintCalorieBalance(day) + totalCard + (meals || '<p class="muted">Nessun pasto in questo giorno.</p>') + uploadUi;
     }
 
     function paintWeightLog() {
@@ -8241,7 +8280,7 @@
       if (!st || !st.available) {
         return '<article class="card"><h3>Health Connect</h3><p class="muted">Non disponibile su questo telefono. Senza Health Connect, Palestra non può leggere ciò che l’app Zepp scrive dall’Amazfit. Il resto dell’app continua come prima.</p></article>';
       }
-      var granted = !!(st.steps || st.weight || st.writeWeight || st.heart || st.workouts || st.exercise || st.calories || st.writeCalories || st.distance || st.writeNutrition || st.sleep || st.resting || st.hrv);
+      var granted = !!(st.steps || st.weight || st.writeWeight || st.heart || st.workouts || st.exercise || st.calories || st.writeCalories || st.activeCalories || st.basal || st.distance || st.writeNutrition || st.sleep || st.resting || st.hrv);
       var lines = "";
       if (healthReading) lines += '<p class="muted">Leggo i dati…</p>';
       else if (healthCache && !healthCache.error) {
@@ -8280,6 +8319,11 @@
       if (granted && hasV12 && (!st.writeWeight || !st.writeCalories || !st.writeNutrition || !st.calories || !st.distance)) {
         lines += '<p class="muted">Nuovi permessi Google Fit disponibili (calorie, distanza, peso e pasti). Tocca «Aggiorna i permessi» per abilitare lo scambio completo.</p>';
       }
+      var hasV16 = false;
+      try { hasV16 = Number(n.version()) >= 16; } catch (errV16) {}
+      if (granted && hasV16 && (!st.calories || !st.activeCalories || !st.basal)) {
+        lines += '<p class="muted">Per il bilancio calorie serve la lettura di calorie totali, calorie attive e metabolismo basale. Tocca «Aggiorna i permessi». Palestra non scrive questi dati.</p>';
+      }
       var last = st.lastOk ? '<p class="muted">Ultima sessione scritta in Health Connect.</p>' : "";
       var notice = st.notice ? '<p class="alert">' + esc(st.notice) + "</p>" : "";
       return '<article class="card"><h3>Health Connect &amp; Google Fit</h3>' +
@@ -8291,8 +8335,8 @@
           "<li>Aggiorna Zepp dal Play Store.</li>" +
           "<li>In Zepp: Profilo, Collegamento account di terze parti, Health Connect, Sincronizza con Health Connect.</li>" +
           (nativeV5()
-            ? "<li>Consenti almeno passi, frequenza cardiaca, peso, allenamenti e sonno.</li>" +
-              "<li>Qui tocca «Collega Health Connect» e consenti la lettura, compresi allenamenti e sonno.</li>"
+            ? "<li>Consenti almeno passi, frequenza cardiaca, peso, allenamenti, sonno, calorie totali, calorie attive e metabolismo basale.</li>" +
+              "<li>Qui tocca «Collega Health Connect» e consenti la lettura. Il bilancio non scrive calorie.</li>"
             : "<li>Consenti almeno passi, frequenza cardiaca, peso e allenamenti.</li>" +
               "<li>Qui tocca «Collega Health Connect» e consenti la lettura, compresi gli allenamenti.</li>") +
         "</ol>" +
@@ -8344,8 +8388,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.43.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.43.0</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.44.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.44.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9159,6 +9203,34 @@
       if (action === "view-piano") { openWeightSub("piano"); return; }
       if (action === "view-peso") { openWeightSub("peso"); return; }
       if (action === "meal-day") { mealDay = button.getAttribute("data-day") || ""; viewNeedsPaint.weight = true; render(true); return; }
+      if (action === "balance-scope") {
+        balanceScope = button.getAttribute("data-scope") || "day";
+        if (balanceScope === "range" && (!balanceFrom || !balanceTo)) {
+          var apiRange = window.PalestraCalorieBalance;
+          var todayRange = (data && data.today) || isoFromDate(new Date());
+          if (apiRange && apiRange.presetRange) {
+            var presetRange = apiRange.presetRange("7", todayRange);
+            balanceFrom = presetRange.start;
+            balanceTo = presetRange.end;
+          }
+        }
+        viewNeedsPaint.weight = true;
+        render(true);
+        return;
+      }
+      if (action === "balance-preset") {
+        var apiPreset = window.PalestraCalorieBalance;
+        var todayPreset = (data && data.today) || isoFromDate(new Date());
+        if (apiPreset && apiPreset.presetRange) {
+          var picked = apiPreset.presetRange(button.getAttribute("data-preset") || "7", todayPreset);
+          balanceFrom = picked.start;
+          balanceTo = picked.end;
+        }
+        balanceScope = "range";
+        viewNeedsPaint.weight = true;
+        render(true);
+        return;
+      }
       if (action === "meal-plan-pick") {
         var input = document.getElementById("mealPlanFile");
         if (input) { input.value = ""; input.click(); }
@@ -9362,7 +9434,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.43.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.44.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9439,7 +9511,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.43.0");
+          window.PalestraEnhancements.openChangelogModal("v3.44.0");
         }
         return;
       }
@@ -9732,7 +9804,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.43.0"
+          version: "v3.44.0"
         });
         return;
       }
@@ -9752,7 +9824,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.43.0"
+          version: "v3.44.0"
         });
         return;
       }
@@ -10199,6 +10271,14 @@
     document.body.addEventListener("click", onClick);
     document.body.addEventListener("input", onInput);
     document.body.addEventListener("change", function (event) {
+      if (event.target && (event.target.id === "balanceFrom" || event.target.id === "balanceTo")) {
+        if (event.target.id === "balanceFrom") balanceFrom = event.target.value;
+        else balanceTo = event.target.value;
+        balanceScope = "range";
+        viewNeedsPaint.weight = true;
+        render(true);
+        return;
+      }
       if (event.target && event.target.id === "historyExercise") {
         historyExercise = event.target.value || "all";
         viewNeedsPaint.history = true;
@@ -10578,7 +10658,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.43.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.44.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

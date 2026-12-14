@@ -3,6 +3,8 @@ package app.palestra.coach
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
@@ -30,8 +32,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * Lettura di passi, peso, frequenza cardiaca, sonno e allenamenti gia' scritti in Health Connect
+ * Lettura di passi, peso, frequenza cardiaca, sonno, allenamenti e calorie gia' scritti in Health Connect
  * (per esempio da Zepp) e scrittura della sessione di Palestra.
+ * Il bilancio calorie legge soltanto: calorie totali, calorie attive e metabolismo basale. Non le scrive.
  * Non c'e' un collegamento diretto con l'orologio: se Zepp non ha scritto nulla, la risposta e' vuota.
  * Il sonno mancante resta assente: non viene inventato.
  * Se Health Connect non c'e', ogni metodo risponde in modo vuoto e non lancia.
@@ -65,6 +68,12 @@ object HealthBridge {
     val WRITE_CALORIES: String = HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class)
 
     @JvmField
+    val READ_ACTIVE: String = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
+
+    @JvmField
+    val READ_BASAL: String = HealthPermission.getReadPermission(BasalMetabolicRateRecord::class)
+
+    @JvmField
     val READ_DISTANCE: String = HealthPermission.getReadPermission(DistanceRecord::class)
 
     @JvmField
@@ -88,7 +97,7 @@ object HealthBridge {
     @JvmStatic
     fun permissions(): Set<String> = setOf(
         READ_STEPS, READ_WEIGHT, WRITE_WEIGHT, READ_HEART,
-        READ_EXERCISE, WRITE_EXERCISE, READ_CALORIES, WRITE_CALORIES,
+        READ_EXERCISE, WRITE_EXERCISE, READ_CALORIES, WRITE_CALORIES, READ_ACTIVE, READ_BASAL,
         READ_DISTANCE, WRITE_NUTRITION, READ_SLEEP, READ_RESTING, READ_HRV
     )
 
@@ -140,6 +149,8 @@ object HealthBridge {
         o.put("exercise", g?.contains(WRITE_EXERCISE) == true)
         o.put("calories", g?.contains(READ_CALORIES) == true)
         o.put("writeCalories", g?.contains(WRITE_CALORIES) == true)
+        o.put("activeCalories", g?.contains(READ_ACTIVE) == true)
+        o.put("basal", g?.contains(READ_BASAL) == true)
         o.put("distance", g?.contains(READ_DISTANCE) == true)
         o.put("writeNutrition", g?.contains(WRITE_NUTRITION) == true)
         o.put("sleep", g?.contains(READ_SLEEP) == true)
@@ -260,6 +271,9 @@ object HealthBridge {
             val samples = if (got.contains(READ_HEART)) readHeartSamples(client, windowStart, now) else emptyList()
             if (got.contains(READ_EXERCISE)) appendWorkouts(app, client, windowStart, now, samples, out)
             if (got.contains(READ_STEPS)) appendStepsByDay(client, windowStart, end, out)
+            if (got.contains(READ_CALORIES) || got.contains(READ_ACTIVE) || got.contains(READ_BASAL)) {
+                appendEnergy(client, got, today.minusDays(20), today, out)
+            }
             if (got.contains(READ_SLEEP) || got.contains(READ_RESTING) || got.contains(READ_HRV)) {
                 appendRecovery(app, client, got, today, out)
             }
@@ -675,6 +689,126 @@ object HealthBridge {
             }
         } catch (t: Throwable) { /* la variabilita' resta assente */ }
         return out
+    }
+
+    /**
+     * Calorie degli ultimi 21 giorni, giorno per giorno. Le kcal scritte da Palestra
+     * restano in totalOurs e non entrano negli intervalli: il bilancio non le somma due volte.
+     */
+    private fun appendEnergy(
+        client: HealthConnectClient,
+        got: Set<String>,
+        from: LocalDate,
+        to: LocalDate,
+        out: JSONObject
+    ) {
+        try {
+            val start = from.atStartOfDay(zone).toInstant()
+            val end = to.plusDays(1).atStartOfDay(zone).toInstant()
+            val totals = ArrayList<EnergyDays.Slice>()
+            val actives = ArrayList<EnergyDays.Slice>()
+            val basals = ArrayList<EnergyDays.Basal>()
+            if (got.contains(READ_CALORIES)) {
+                try { readTotalSlices(client, start, end, totals) } catch (t: Throwable) { /* il totale di quel giorno resta assente */ }
+            }
+            if (got.contains(READ_ACTIVE)) {
+                try { readActiveSlices(client, start, end, actives) } catch (t: Throwable) { /* le calorie attive restano assenti */ }
+            }
+            if (got.contains(READ_BASAL)) {
+                try { readBasalSamples(client, start, end, basals) } catch (t: Throwable) { /* il metabolismo basale resta assente */ }
+            }
+            val days = EnergyDays.bucket(totals, actives, basals, zone, from, to)
+            val arr = JSONArray()
+            for (day in days) {
+                val row = JSONObject()
+                row.put("date", day.date)
+                if (day.totalWatch > 0.0) row.put("totalWatch", Math.round(day.totalWatch))
+                if (day.totalOurs > 0.0) row.put("totalOurs", Math.round(day.totalOurs))
+                if (day.activeWatch > 0.0) row.put("activeWatch", Math.round(day.activeWatch))
+                if (day.basal > 0.0) row.put("basal", Math.round(day.basal))
+                if (day.active.isNotEmpty()) {
+                    val iv = JSONArray()
+                    for (slice in day.active) {
+                        val one = JSONObject()
+                        one.put("s", slice.startMs)
+                        one.put("e", slice.endMs)
+                        one.put("k", slice.kcal)
+                        iv.put(one)
+                    }
+                    row.put("active", iv)
+                }
+                arr.put(row)
+            }
+            out.put("energyDays", arr)
+        } catch (t: Throwable) { /* senza questo campo il bilancio usa la stima degli allenamenti */ }
+    }
+
+    private fun ours(meta: Metadata): Boolean {
+        val id = meta.clientRecordId ?: ""
+        val pkg = meta.dataOrigin.packageName
+        return pkg == "app.palestra.coach" || id.startsWith("palestra-")
+    }
+
+    private fun readTotalSlices(client: HealthConnectClient, start: Instant, end: Instant, into: MutableList<EnergyDays.Slice>) {
+        var token: String? = null
+        var pages = 0
+        while (pages < 4) {
+            val pageToken = token
+            val page = runBlocking {
+                withTimeout(6000) {
+                    client.readRecords(
+                        ReadRecordsRequest(TotalCaloriesBurnedRecord::class, TimeRangeFilter.between(start, end), emptySet(), true, 1000, pageToken)
+                    )
+                }
+            }
+            for (rec in page.records) {
+                val kcal = rec.energy.inKilocalories
+                if (kcal > 0.0 && !kcal.isNaN()) {
+                    into.add(EnergyDays.Slice(rec.startTime.toEpochMilli(), rec.endTime.toEpochMilli(), kcal, ours(rec.metadata)))
+                }
+            }
+            token = page.pageToken
+            pages++
+            if (token.isNullOrEmpty()) break
+        }
+    }
+
+    private fun readActiveSlices(client: HealthConnectClient, start: Instant, end: Instant, into: MutableList<EnergyDays.Slice>) {
+        var token: String? = null
+        var pages = 0
+        while (pages < 4) {
+            val pageToken = token
+            val page = runBlocking {
+                withTimeout(6000) {
+                    client.readRecords(
+                        ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, TimeRangeFilter.between(start, end), emptySet(), true, 1000, pageToken)
+                    )
+                }
+            }
+            for (rec in page.records) {
+                val kcal = rec.energy.inKilocalories
+                if (kcal > 0.0 && !kcal.isNaN()) {
+                    into.add(EnergyDays.Slice(rec.startTime.toEpochMilli(), rec.endTime.toEpochMilli(), kcal, ours(rec.metadata)))
+                }
+            }
+            token = page.pageToken
+            pages++
+            if (token.isNullOrEmpty()) break
+        }
+    }
+
+    private fun readBasalSamples(client: HealthConnectClient, start: Instant, end: Instant, into: MutableList<EnergyDays.Basal>) {
+        val page = runBlocking {
+            withTimeout(6000) {
+                client.readRecords(
+                    ReadRecordsRequest(BasalMetabolicRateRecord::class, TimeRangeFilter.between(start, end), emptySet(), false, 200, null)
+                )
+            }
+        }
+        for (rec in page.records) {
+            val rate = rec.basalMetabolicRate.inKilocaloriesPerDay
+            if (rate > 0.0 && !rate.isNaN()) into.add(EnergyDays.Basal(rec.time.toEpochMilli(), rate))
+        }
     }
 
     private fun exerciseLabel(type: Int): String = when (type) {

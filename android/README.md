@@ -99,6 +99,14 @@ Se il processo muore, gli aggiornamenti della barra si fermano. Il cronometro di
 
 Il ponte resta `version()` 5. In più la lettura del sonno copre circa otto settimane e la risposta include `sleep.nights` (data e minuti). La PWA v3.16.0 le mette accanto a calorie e volume. Senza questa versione l’app ha solo la notte appena letta.
 
+## Bilancio calorie (1.0.32)
+
+Il ponte è `version()` 16. La PWA v3.44.0 legge i campi nuovi solo se ci sono; con l’app precedente il bilancio del giorno usa comunque gli allenamenti registrati e, se c’è, il totale calorie di oggi.
+
+- **Lettura in più**, solo lettura: calorie attive (`ActiveCaloriesBurned`) e metabolismo basale (`BasalMetabolicRate`), insieme alle calorie totali già lette. Nessuna scrittura nuova. Nel manifesto ci sono `READ_ACTIVE_CALORIES_BURNED` e `READ_BASAL_METABOLIC_RATE`.
+- La risposta di `healthRead` include `energyDays`: per ogni giorno degli ultimi 21, calorie totali del watch (senza quelle scritte da Palestra), metabolismo basale e intervalli di calorie attive. Così il bilancio non somma due volte la stessa sessione.
+- In Impostazioni, «Aggiorna i permessi» chiede anche queste letture. Senza permesso il bilancio resta la stima dagli allenamenti.
+
 ## Build
 ```
 export JAVA_HOME=<JDK 17> ANDROID_HOME=<SDK con platform 34 + build-tools 34.0.0>

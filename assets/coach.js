@@ -315,17 +315,12 @@
     } else if (tab === "diet") {
       var targetKcal = Number(ex.targetKcal) || 0;
       var targetProt = Number(ex.targetProt) || 0;
-      var burned = hc.caloriesBurned != null ? Number(hc.caloriesBurned) : null;
       if (targetKcal > 0) {
         title = "Piano del giorno: " + targetKcal + " kcal" + (targetProt > 0 ? " · " + targetProt + "g prot" : "");
-        body = burned != null
-          ? ("Google Fit / Health Connect segna " + burned + " kcal bruciate oggi, a fronte delle " + targetKcal + " kcal del piano.")
-          : "Consultazione rapida del piano, senza spunte: totale del giorno, pasti e grammi qui sotto.";
+        body = "Il bilancio sotto confronta queste calorie con il consumo: allenamenti Palestra, attività del watch e saldo del periodo.";
       } else {
         title = "Piano alimentare da consultare";
-        body = burned != null
-          ? ("Google Fit / Health Connect segna già " + burned + " kcal bruciate oggi.")
-          : "Totale del giorno, pasti e grammi qui sotto, senza spunte da fare.";
+        body = "Totale del giorno e bilancio calorie qui sotto, senza spunte da fare.";
       }
       sub = (hc.steps != null ? ("Passi oggi: " + String(hc.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " · ") : "") + "Il piano si segue e basta: niente check dei pasti.";
     } else if (tab === "weight") {
