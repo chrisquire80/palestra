@@ -418,7 +418,7 @@ test("balance so far prorates the plan when meals have no times and uses clocks 
   assert.strictEqual(noon.burned, 880);
   assert.strictEqual(noon.balance, 170);
   assert.strictEqual(noon.tone, "bad");
-  assert.strictEqual(noon.label, "+170 kcal · ore 12:00");
+  assert.strictEqual(noon.label, "Bilancio oggi +170 kcal · 12:00");
 
   const plan = { days: [{ name: "Lunedì", totals: { kcal: 2100 }, meals: [
     { name: "Colazione", time: "8:00", macros: { kcal: 400 } },
@@ -439,7 +439,7 @@ test("balance so far prorates the plan when meals have no times and uses clocks 
   assert.strictEqual(at14.burned, 1227);
   assert.strictEqual(at14.balance, -127);
   assert.strictEqual(at14.tone, "good");
-  assert.strictEqual(at14.label, "-127 kcal · ore 14:00");
+  assert.strictEqual(at14.label, "Bilancio oggi -127 kcal · 14:00");
 
   const untuned = { days: [{ name: "Lunedì", meals: [{ name: "Colazione", macros: { kcal: 400 } }, { name: "Pranzo", macros: { kcal: 700 } }] }] };
   assert.strictEqual(bal.mealSlotsForDate(untuned, "2026-12-14"), null);
@@ -451,7 +451,7 @@ test("balance so far prorates the plan when meals have no times and uses clocks 
   assert.strictEqual(skipped.intake, 450);
   assert.strictEqual(skipped.tone, "bad");
   assert.strictEqual(bal.balanceSoFar({ restingFull: 1760, minuteOfDay: 12 * 60 }).balance, null);
-  assert.strictEqual(bal.balanceSoFar({ planKcal: 2100, restingFull: 1760, activityKcal: 0, minuteOfDay: 18 * 60 + 40, delta: -1320, goal: { mode: "cut" } }).label.endsWith("ore 18:40"), true);
+  assert.strictEqual(bal.balanceSoFar({ planKcal: 2100, restingFull: 1760, activityKcal: 0, minuteOfDay: 18 * 60 + 40, delta: -1320, goal: { mode: "cut" } }).label, "Bilancio oggi -1.056 kcal · 18:40");
 });
 
 test("manifest declares the calorie reads and not new write permissions", () => {

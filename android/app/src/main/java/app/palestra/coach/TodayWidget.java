@@ -24,6 +24,11 @@ public class TodayWidget extends AppWidgetProvider {
         for (int id : ids) update(context, manager, id);
     }
 
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, android.os.Bundle options) {
+        update(context, manager, id);
+    }
+
     static void updateAll(Context ctx) {
         Context app = ctx.getApplicationContext();
         AppWidgetManager mgr = AppWidgetManager.getInstance(app);
@@ -99,8 +104,16 @@ public class TodayWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.widget_goal_badge, goalText);
         v.setTextViewText(R.id.widget_streak, streakText);
         v.setTextViewText(R.id.widget_xp, xpText);
-        v.setViewVisibility(R.id.widget_week_progress, dark ? View.VISIBLE : View.GONE);
-        v.setViewVisibility(R.id.widget_week_progress_light, dark ? View.GONE : View.VISIBLE);
+        int heightDp = 0;
+        try {
+            android.os.Bundle options = mgr.getAppWidgetOptions(id);
+            if (options != null) heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+        } catch (Exception ignored) {}
+        boolean showProgress = WidgetFit.showProgress(heightDp);
+        boolean showMeta = WidgetFit.showMeta(heightDp);
+        v.setViewVisibility(R.id.widget_week_progress, (dark && showProgress) ? View.VISIBLE : View.GONE);
+        v.setViewVisibility(R.id.widget_week_progress_light, (!dark && showProgress) ? View.VISIBLE : View.GONE);
+        v.setViewVisibility(R.id.widget_footer_meta, showMeta ? View.VISIBLE : View.GONE);
         v.setProgressBar(dark ? R.id.widget_week_progress : R.id.widget_week_progress_light, 100, pct, false);
 
         if (timing) {

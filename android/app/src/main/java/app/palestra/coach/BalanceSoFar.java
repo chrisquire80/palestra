@@ -74,7 +74,7 @@ public final class BalanceSoFar {
         int m = minute % 60;
         String num = itInt(Math.abs(balance));
         String signed = balance > 0 ? "+" + num : (balance < 0 ? "-" + num : num);
-        return signed + " kcal · ore " + pad(h) + ":" + pad(m);
+        return "Bilancio oggi " + signed + " kcal · " + pad(h) + ":" + pad(m);
     }
 
     private static int clamp(int n, int lo, int hi) {

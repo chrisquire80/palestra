@@ -111,6 +111,10 @@ Il ponte è `version()` 16. La PWA v3.44.0 legge i campi nuovi solo se ci sono; 
 
 La PWA v3.46.0 manda in `setCoach` anche `soFar`: riposo dell’intera giornata, attività già registrata (allenamenti e watch, già al netto dei doppioni), piano, scarto del giorno e, se ogni pasto ha orario e kcal, gli orari. Il widget ricalcola la quota all’ora di Roma a ogni aggiornamento (quando l’app scrive lo snapshot, al refresh di Health Connect, e circa ogni 30 minuti con l’aggiornamento di sistema del widget, senza un allarme in più). Se i pasti non hanno orario, il piano è proporzionale ai minuti trascorsi. Lo sgarro o il pasto saltato conta per intero. Un tocco sul widget apre il bilancio in Peso e dieta.
 
+## Widget che non si taglia (1.0.34)
+
+Alla dimensione di partenza (circa 2 celle, come sul Pixel) il sottotitolo sta su una riga e restano intestazione, titolo, «Bilancio oggi» e il livello. La barra della settimana e la riga streak/XP compaiono solo se il launcher dà più altezza (`onAppWidgetOptionsChanged`), così una riga visibile non finisce a metà. Il bilancio è `Bilancio oggi +15 kcal · 00:46`.
+
 ## Build
 ```
 export JAVA_HOME=<JDK 17> ANDROID_HOME=<SDK con platform 34 + build-tools 34.0.0>

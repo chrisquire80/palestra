@@ -1241,7 +1241,7 @@
     if (balance != null) {
       var abs = itInt(Math.abs(balance));
       var signed = balance > 0 ? ("+" + abs) : (balance < 0 ? ("-" + abs) : abs);
-      label = signed + " kcal · ore " + clockFromMinute(minute);
+      label = "Bilancio oggi " + signed + " kcal · " + clockFromMinute(minute);
     }
     return {
       minuteOfDay: minute,
