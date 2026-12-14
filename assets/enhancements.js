@@ -1231,6 +1231,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.46.1",
+      date: "Oggi",
+      items: [
+        "Widget: la riga del bilancio dice «Bilancio oggi», e il riquadro non taglia più il livello quando è basso."
+      ]
+    },
+    {
       version: "v3.46.0",
       date: "Oggi",
       items: [

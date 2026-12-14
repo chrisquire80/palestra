@@ -349,7 +349,7 @@ public class NativeLogicTest {
         assertEquals(880, noon.burned);
         assertEquals(170, noon.balance);
         assertEquals("bad", noon.tone);
-        assertEquals("+170 kcal · ore 12:00", noon.label);
+        assertEquals("Bilancio oggi +170 kcal · 12:00", noon.label);
 
         int[] mins = new int[]{8 * 60, 13 * 60, 20 * 60};
         int[] kcal = new int[]{400, 700, 600};
@@ -358,7 +358,7 @@ public class NativeLogicTest {
         assertEquals(1227, at14.burned);
         assertEquals(-127, at14.balance);
         assertEquals("good", at14.tone);
-        assertEquals("-127 kcal · ore 14:00", at14.label);
+        assertEquals("Bilancio oggi -127 kcal · 14:00", at14.label);
 
         BalanceSoFar.Result cheat = BalanceSoFar.compute(true, 2100, 400, 1760, 0, null, null, 60, "cut", -400);
         assertEquals(488, cheat.intake);
@@ -373,7 +373,14 @@ public class NativeLogicTest {
         assertFalse(none.hasBalance);
         assertEquals("", none.label);
         assertEquals("good", BalanceSoFar.tone(200, "bulk", 300));
-        assertEquals("-1.320 kcal · ore 18:40", BalanceSoFar.label(-1320, 18 * 60 + 40));
+        assertEquals("Bilancio oggi -1.320 kcal · 18:40", BalanceSoFar.label(-1320, 18 * 60 + 40));
+        assertFalse(WidgetFit.showProgress(110));
+        assertFalse(WidgetFit.showMeta(110));
+        assertFalse(WidgetFit.showProgress(140));
+        assertTrue(WidgetFit.showProgress(156));
+        assertFalse(WidgetFit.showMeta(180));
+        assertTrue(WidgetFit.showProgress(196));
+        assertTrue(WidgetFit.showMeta(196));
     }
 
     public void widgetChronometerUsesElapsedTimeNotTheWallClock() {
