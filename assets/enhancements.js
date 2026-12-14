@@ -1231,6 +1231,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.45.1",
+      date: "Oggi",
+      items: [
+        "In Impostazioni, Corpo e bilancio: Uomo, Donna, Riposo e Obiettivo si vedono quando li tocchi. Età, altezza e kcal del giorno restano salvate."
+      ]
+    },
+    {
       version: "v3.45.0",
       date: "Oggi",
       items: [

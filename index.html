@@ -7,12 +7,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.45.0"></script>
-  <script src="./assets/enhancements.js?v=3.45.0"></script>
-  <script src="./assets/calc.js?v=3.45.0"></script>
-  <script src="./assets/data.js?v=3.45.0"></script>
-  <script src="./assets/trainer-report.js?v=3.45.0"></script>
-  <script src="./assets/calorie-balance.js?v=3.45.0"></script>
+  <script src="./assets/coach.js?v=3.45.1"></script>
+  <script src="./assets/enhancements.js?v=3.45.1"></script>
+  <script src="./assets/calc.js?v=3.45.1"></script>
+  <script src="./assets/data.js?v=3.45.1"></script>
+  <script src="./assets/trainer-report.js?v=3.45.1"></script>
+  <script src="./assets/calorie-balance.js?v=3.45.1"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -61,8 +61,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.45.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.45.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.45.1">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.45.1">
 </head>
 <body>
   <div class="shell">
@@ -71,7 +71,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.45.0</span></h1>
+          <h1>Palestra <span class="ver">v3.45.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -8512,8 +8512,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.45.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.45.0</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.45.1. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.45.1</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9595,7 +9595,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.45.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.45.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9672,7 +9672,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.45.0");
+          window.PalestraEnhancements.openChangelogModal("v3.45.1");
         }
         return;
       }
@@ -9965,7 +9965,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.45.0"
+          version: "v3.45.1"
         });
         return;
       }
@@ -9985,7 +9985,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.45.0"
+          version: "v3.45.1"
         });
         return;
       }
@@ -10911,7 +10911,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.45.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.45.1");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

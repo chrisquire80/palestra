@@ -168,6 +168,105 @@ async function run() {
     assert.strictEqual(darkTheme, 'dark');
     console.log('PASS dark theme active');
 
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    await page.click('[data-action="settings"]');
+    await page.waitForFunction(() => document.body.textContent.includes('Corpo e bilancio'), { timeout: 4000 });
+
+    async function tapText(label) {
+      const handle = await page.evaluateHandle((text) => {
+        const el = [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text);
+        if (el) el.scrollIntoView({ block: 'center' });
+        return el || null;
+      }, label);
+      const el = handle.asElement();
+      if (!el) throw new Error('missing button ' + label);
+      await el.click();
+    }
+    async function selectedLook(label) {
+      return page.evaluate((text) => {
+        const on = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === text && el.classList.contains('is-on'));
+        const group = on && on.parentElement;
+        const off = group && [...group.querySelectorAll('button')].find((el) => el !== on);
+        const bg = (node) => node ? getComputedStyle(node).backgroundColor : '';
+        return {
+          pressed: on ? on.getAttribute('aria-pressed') : '',
+          onBg: bg(on),
+          offBg: bg(off),
+          distinct: !!(on && off && bg(on) !== bg(off))
+        };
+      }, label);
+    }
+
+    await tapText('Uomo');
+    let look = await selectedLook('Uomo');
+    assert.strictEqual(look.pressed, 'true', 'Uomo must be aria-pressed');
+    assert.strictEqual(look.distinct, true, 'Uomo selection must be visible, got ' + JSON.stringify(look));
+    await tapText('Donna');
+    look = await selectedLook('Donna');
+    assert.strictEqual(look.pressed, 'true');
+    assert.strictEqual(look.distinct, true, 'Donna selection must be visible');
+    await tapText('Formula');
+    look = await selectedLook('Formula');
+    assert.strictEqual(look.pressed, 'true');
+    assert.strictEqual(look.distinct, true, 'Formula selection must be visible');
+    await tapText('Watch');
+    look = await selectedLook('Watch');
+    assert.strictEqual(look.pressed, 'true');
+    assert.strictEqual(look.distinct, true, 'Watch selection must be visible');
+    await tapText('Massa');
+    look = await selectedLook('Massa');
+    assert.strictEqual(look.pressed, 'true');
+    assert.strictEqual(look.distinct, true, 'Massa selection must be visible');
+    assert.strictEqual(await page.$eval('#goalTarget', (el) => el.value), '300');
+    await tapText('Definizione');
+    await page.$eval('#bodyAge', (el) => { el.value = '35'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.$eval('#bodyHeight', (el) => { el.value = '180'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.$eval('#goalTarget', (el) => { el.value = '-350'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+
+    await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('[data-action="back"]')].find((el) => el.getClientRects().length);
+      if (btn) btn.click();
+    });
+    await page.click('[data-action="settings"]');
+    await page.waitForFunction(() => document.body.textContent.includes('Corpo e bilancio'));
+    const reopened = await page.evaluate(() => ({
+      sex: [...document.querySelectorAll('[data-action="body-sex"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      bmr: [...document.querySelectorAll('[data-action="body-bmr"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      goal: [...document.querySelectorAll('[data-action="goal-mode"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      age: document.getElementById('bodyAge').value,
+      height: document.getElementById('bodyHeight').value,
+      target: document.getElementById('goalTarget').value
+    }));
+    assert.deepStrictEqual(reopened, { sex: 'Donna', bmr: 'Watch', goal: 'Definizione', age: '35', height: '180', target: '-350' });
+
+    await page.reload({ waitUntil: 'networkidle0', timeout: 25000 });
+    await page.evaluate(() => { const m = document.getElementById('palChangelogModal'); if (m) m.remove(); });
+    await page.click('[data-action="settings"]');
+    await page.waitForFunction(() => document.body.textContent.includes('Corpo e bilancio'));
+    const reloaded = await page.evaluate(() => ({
+      sex: [...document.querySelectorAll('[data-action="body-sex"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      bmr: [...document.querySelectorAll('[data-action="body-bmr"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      goal: [...document.querySelectorAll('[data-action="goal-mode"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      age: document.getElementById('bodyAge').value,
+      height: document.getElementById('bodyHeight').value,
+      target: document.getElementById('goalTarget').value,
+      profile: JSON.parse(localStorage.getItem('palestra-body-profile') || '{}'),
+      storedGoal: JSON.parse(localStorage.getItem('palestra-calorie-goal') || '{}')
+    }));
+    assert.strictEqual(reloaded.sex, 'Donna');
+    assert.strictEqual(reloaded.bmr, 'Watch');
+    assert.strictEqual(reloaded.goal, 'Definizione');
+    assert.strictEqual(reloaded.age, '35');
+    assert.strictEqual(reloaded.height, '180');
+    assert.strictEqual(reloaded.target, '-350');
+    assert.strictEqual(reloaded.profile.sex, 'f');
+    assert.strictEqual(reloaded.profile.bmrSource, 'watch');
+    assert.strictEqual(reloaded.storedGoal.mode, 'cut');
+    assert.strictEqual(reloaded.storedGoal.target, -350);
+    const donna = await selectedLook('Donna');
+    assert.strictEqual(donna.distinct, true, 'selection still visible after reload');
+    console.log('PASS body and goal settings persist and show the selection');
+
     assert.strictEqual(errors.length, 0, 'Expected zero pageerrors, got: ' + errors.join(' | '));
     console.log('PASS zero uncaught browser pageerrors');
   } finally {
