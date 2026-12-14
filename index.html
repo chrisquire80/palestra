@@ -7,12 +7,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.44.0"></script>
-  <script src="./assets/enhancements.js?v=3.44.0"></script>
-  <script src="./assets/calc.js?v=3.44.0"></script>
-  <script src="./assets/data.js?v=3.44.0"></script>
-  <script src="./assets/trainer-report.js?v=3.44.0"></script>
-  <script src="./assets/calorie-balance.js?v=3.44.0"></script>
+  <script src="./assets/coach.js?v=3.45.0"></script>
+  <script src="./assets/enhancements.js?v=3.45.0"></script>
+  <script src="./assets/calc.js?v=3.45.0"></script>
+  <script src="./assets/data.js?v=3.45.0"></script>
+  <script src="./assets/trainer-report.js?v=3.45.0"></script>
+  <script src="./assets/calorie-balance.js?v=3.45.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -61,8 +61,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.44.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.44.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.45.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.45.0">
 </head>
 <body>
   <div class="shell">
@@ -71,7 +71,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.44.0</span></h1>
+          <h1>Palestra <span class="ver">v3.45.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -272,6 +272,7 @@
     var balanceScope = "day";
     var balanceFrom = "";
     var balanceTo = "";
+    var balanceOpen = false;
     var mealDay = "";
     var mealUpload = { phase: "", message: "", fileName: "", text: "", metaTitle: "", preview: null, warnings: [], canConfirm: false, error: "" };
     var flushing = false;
@@ -526,6 +527,10 @@
     }
 
     function applyState(state, keepDrafts) {
+      if (state && Array.isArray(state.intakeAdjust)) {
+        mergeIntakeFromServer(state.intakeAdjust);
+        try { localStorage.removeItem("palestra-intake-sync-off"); } catch (errAdj) {}
+      }
       data = state;
       cacheState(state);
       if (!keepDrafts) {
@@ -589,9 +594,14 @@
           }
           if (!res || res.ok === false) {
             item.lastError = (res && res.error) ? String(res.error) : "sync failed";
+            if (item.action === "saveIntakeAdjust" && intakeBackendMissing(item.lastError)) {
+              try { localStorage.setItem("palestra-intake-sync-off", "1"); } catch (errOff) {}
+              continue;
+            }
             next.push(item);
             continue;
           }
+          if (item.action === "saveIntakeAdjust" && res.intakeAdjust) mergeIntakeFromServer(res.intakeAdjust);
           if (item.action === "saveSession") {
             var qMap = res.savedMap || {};
             var qCode = item.payload && item.payload.workout;
@@ -645,6 +655,10 @@
           }
         } catch (err) {
           item.lastError = String(err && err.message ? err.message : err);
+          if (item.action === "saveIntakeAdjust" && intakeBackendMissing(item.lastError)) {
+            try { localStorage.setItem("palestra-intake-sync-off", "1"); } catch (errOff2) {}
+            continue;
+          }
           next.push(item);
         }
       }
@@ -2032,6 +2046,7 @@
     }, 1800);
 
     var healthCache = null;
+    var healthReadAt = 0;
     var healthReading = false;
     var sessionStartedAt = 0;
     var lastHealthWindow = null;
@@ -2478,6 +2493,7 @@
       healthReading = false;
       try { healthCache = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { healthCache = { error: "read" }; }
+      if (healthCache && !healthCache.error) healthReadAt = Date.now();
       flushPendingAutoTelegram();
       if (view === "settings" || view === "history" || view === "confirm" || view === "editor" || view === "charts" || view === "weight") {
         viewNeedsPaint[view] = true;
@@ -5793,16 +5809,31 @@
       render(true);
     }
 
-    function paintCalorieBalance(planDay) {
-      var api = window.PalestraCalorieBalance;
-      if (!api || typeof api.buildView !== "function") return "";
-      var today = (data && data.today) || isoFromDate(new Date());
+    function balanceContext(today) {
       var mode = "web";
       if (nativeV3()) {
         if (!healthCache) mode = "wait";
         else if (healthCache.error) mode = "off";
         else mode = "on";
       }
+      return {
+        today: today,
+        weights: (data && data.weights) || [],
+        healthWeightKg: healthCache && healthCache.weightKg,
+        mealPlan: data && data.mealPlan,
+        sessions: (data && data.recent) || [],
+        health: healthCache,
+        mode: mode,
+        profile: loadBodyProfile(),
+        adjustments: loadIntakeMap(),
+        goal: loadCalGoal()
+      };
+    }
+
+    function paintCalorieBalance(planDay) {
+      var api = window.PalestraCalorieBalance;
+      if (!api || typeof api.buildView !== "function" || typeof api.renderBalanceHtml !== "function") return "";
+      var today = (data && data.today) || isoFromDate(new Date());
       if (balanceScope === "range" && (!balanceFrom || !balanceTo)) {
         var preset = api.presetRange("7", today);
         balanceFrom = preset.start;
@@ -5810,22 +5841,83 @@
       }
       var date = api.dateForWeekday(today, planDay && planDay.name);
       try {
-        return api.renderViewHtml(api.buildView({
+        var ctx = balanceContext(today);
+        var main = api.buildView({
           scope: balanceScope,
           date: date,
           start: balanceFrom,
           end: balanceTo,
-          today: today,
-          weights: (data && data.weights) || [],
-          healthWeightKg: healthCache && healthCache.weightKg,
-          mealPlan: data && data.mealPlan,
-          sessions: (data && data.recent) || [],
-          health: healthCache,
-          mode: mode
-        }));
+          today: ctx.today,
+          weights: ctx.weights,
+          healthWeightKg: ctx.healthWeightKg,
+          mealPlan: ctx.mealPlan,
+          sessions: ctx.sessions,
+          health: ctx.health,
+          mode: ctx.mode,
+          profile: ctx.profile,
+          adjustments: ctx.adjustments,
+          goal: ctx.goal
+        });
+        if (main.scope !== "day") main.reality = api.realityCheck(main.days, ctx.weights);
+        main.freshness = api.freshnessNote(healthReadAt, Date.now(), ctx.mode);
+        var todayView = api.buildView({
+          scope: "day", date: today, today: today,
+          weights: ctx.weights, healthWeightKg: ctx.healthWeightKg, mealPlan: ctx.mealPlan,
+          sessions: ctx.sessions, health: ctx.health, mode: ctx.mode,
+          profile: ctx.profile, adjustments: ctx.adjustments, goal: ctx.goal
+        });
+        var weekView = api.buildView({
+          scope: "week", today: today,
+          weights: ctx.weights, healthWeightKg: ctx.healthWeightKg, mealPlan: ctx.mealPlan,
+          sessions: ctx.sessions, health: ctx.health, mode: ctx.mode,
+          profile: ctx.profile, adjustments: ctx.adjustments, goal: ctx.goal
+        });
+        return api.renderBalanceHtml({
+          main: main,
+          today: todayView.focus,
+          week: weekView.summary,
+          open: balanceOpen
+        });
       } catch (err) {
         return "";
       }
+    }
+
+    function saveIntakeAdjust(date, kind, kcal) {
+      if (!date) return;
+      var map = loadIntakeMap();
+      var at = Date.now();
+      var mag = Math.max(0, Math.min(4000, Math.round(Number(kcal) || 0)));
+      if (kind !== "sgarro" && kind !== "saltato") kind = "ok";
+      if (kind === "ok") delete map[date];
+      else map[date] = { kind: kind, kcal: mag, at: at };
+      storeIntakeMap(map);
+      var payload = { requestId: "intake-" + date, date: date, kind: kind, kcal: mag, at: at };
+      var off = false;
+      try { off = localStorage.getItem("palestra-intake-sync-off") === "1"; } catch (errOff) {}
+      if (off) return;
+      if (!navigator.onLine) {
+        queueOrThrow("saveIntakeAdjust", payload, new Error("offline"));
+        return;
+      }
+      rpc("saveIntakeAdjust", payload).then(function (res) {
+        if (res && res.ok) {
+          if (res.intakeAdjust) mergeIntakeFromServer(res.intakeAdjust);
+          try { localStorage.removeItem("palestra-intake-sync-off"); } catch (errOn) {}
+          return;
+        }
+        if (!res || intakeBackendMissing(res && res.error)) {
+          try { localStorage.setItem("palestra-intake-sync-off", "1"); } catch (errSet) {}
+          return;
+        }
+        queueOrThrow("saveIntakeAdjust", payload, new Error((res && res.error) || "sync"));
+      }).catch(function (err) {
+        if (intakeBackendMissing(err && err.message)) {
+          try { localStorage.setItem("palestra-intake-sync-off", "1"); } catch (errSet2) {}
+          return;
+        }
+        queueOrThrow("saveIntakeAdjust", payload, err);
+      });
     }
 
     function paintMealPlan() {
@@ -8365,6 +8457,38 @@
         '<div class="remind-notify"><button class="ghost" type="button" data-action="native-battery">Batteria</button></div></article>';
     }
 
+    function paintBodyGoalCard() {
+      var p = loadBodyProfile();
+      var g = loadCalGoal();
+      function seg(action, key, value, label, on) {
+        return '<button class="ghost' + (on ? " is-on" : "") + '" type="button" data-action="' + action + '" data-' + key + '="' + value + '" aria-pressed="' + (on ? "true" : "false") + '">' + label + "</button>";
+      }
+      return '<article class="card"><h3>Corpo e bilancio</h3>' +
+        '<p class="muted">Servono a Mifflin-St Jeor, il riposo del bilancio. Restano su questo telefono.</p>' +
+        '<div class="cal-presets">' +
+          seg("body-sex", "sex", "m", "Uomo", p.sex === "m") +
+          seg("body-sex", "sex", "f", "Donna", p.sex === "f") +
+        "</div>" +
+        '<div class="cal-range">' +
+          '<label>Età<input id="bodyAge" inputmode="numeric" value="' + esc(p.age) + '"></label>' +
+          '<label>Altezza (cm)<input id="bodyHeight" inputmode="numeric" value="' + esc(p.heightCm) + '"></label>' +
+        "</div>" +
+        '<p class="muted">Riposo</p>' +
+        '<div class="cal-presets">' +
+          seg("body-bmr", "bmr", "auto", "Automatico", p.bmrSource === "auto") +
+          seg("body-bmr", "bmr", "mifflin", "Formula", p.bmrSource === "mifflin") +
+          seg("body-bmr", "bmr", "watch", "Watch", p.bmrSource === "watch") +
+        "</div>" +
+        '<p class="muted">Obiettivo del saldo giornaliero. In definizione il deficit è verde, in massa il surplus.</p>' +
+        '<div class="cal-presets">' +
+          seg("goal-mode", "mode", "cut", "Definizione", g.mode === "cut") +
+          seg("goal-mode", "mode", "keep", "Mantenimento", g.mode === "keep") +
+          seg("goal-mode", "mode", "bulk", "Massa", g.mode === "bulk") +
+        "</div>" +
+        '<label>Obiettivo kcal/giorno<input id="goalTarget" inputmode="numeric" value="' + esc(String(g.target)) + '"></label>' +
+        "</article>";
+    }
+
     function paintSettings() {
       var cfg = loadReminders();
       var perm = typeof Notification === "undefined" ? "non supportate" : Notification.permission;
@@ -8388,8 +8512,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.44.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.44.0</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.45.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.45.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -8403,6 +8527,7 @@
       return '<section class="history"><div class="history-top"><h2>Impostazioni</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         settingsGroup("App", appCard) +
         settingsGroup("Allenamento", paintRestSoundCard() + paintGmSettingsCard()) +
+        settingsGroup("Corpo e bilancio", paintBodyGoalCard()) +
         settingsGroup("Promemoria", promemoriaCard) +
         settingsGroup("Collegamenti", paintCalendarCard(cfg) + paintTelegramCard(cfg) + paintHealthCard()) +
         settingsGroup("Telefono", paintNativeExtras()) +
@@ -9218,6 +9343,42 @@
         render(true);
         return;
       }
+      if (action === "intake-kind" || action === "intake-kcal") {
+        var adjDate = button.getAttribute("data-date") || "";
+        var current = loadIntakeMap()[adjDate] || { kind: "ok", kcal: 0 };
+        var nextKind = action === "intake-kind" ? (button.getAttribute("data-kind") || "ok") : (current.kind || "sgarro");
+        var nextKcal = action === "intake-kcal" ? Number(button.getAttribute("data-kcal") || 0) : (Number(current.kcal) || (nextKind === "ok" ? 0 : 400));
+        if (nextKind !== "ok" && !nextKcal) nextKcal = 400;
+        balanceOpen = true;
+        saveIntakeAdjust(adjDate, nextKind, nextKcal);
+        viewNeedsPaint.weight = true;
+        render(true);
+        return;
+      }
+      if (action === "body-sex" || action === "body-bmr") {
+        var prof = loadBodyProfile();
+        var ageEl = document.getElementById("bodyAge");
+        var heightEl = document.getElementById("bodyHeight");
+        if (ageEl) prof.age = ageEl.value;
+        if (heightEl) prof.heightCm = heightEl.value;
+        if (action === "body-sex") prof.sex = button.getAttribute("data-sex") || "";
+        else prof.bmrSource = button.getAttribute("data-bmr") || "auto";
+        storeBodyProfile(prof);
+        viewNeedsPaint.settings = true;
+        render(true);
+        return;
+      }
+      if (action === "goal-mode") {
+        var goalNow = loadCalGoal();
+        goalNow.mode = button.getAttribute("data-mode") || "cut";
+        if (goalNow.mode === "bulk") goalNow.target = 300;
+        else if (goalNow.mode === "keep") goalNow.target = 0;
+        else goalNow.target = -400;
+        storeCalGoal(goalNow);
+        viewNeedsPaint.settings = true;
+        render(true);
+        return;
+      }
       if (action === "balance-preset") {
         var apiPreset = window.PalestraCalorieBalance;
         var todayPreset = (data && data.today) || isoFromDate(new Date());
@@ -9434,7 +9595,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.44.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.45.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9511,7 +9672,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.44.0");
+          window.PalestraEnhancements.openChangelogModal("v3.45.0");
         }
         return;
       }
@@ -9804,7 +9965,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.44.0"
+          version: "v3.45.0"
         });
         return;
       }
@@ -9824,7 +9985,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.44.0"
+          version: "v3.45.0"
         });
         return;
       }
@@ -9906,6 +10067,70 @@
       var resolve = modalResolver;
       modalResolver = null;
       if (resolve) resolve(answer);
+    }
+
+    function intakeBackendMissing(msg) {
+      var s = String(msg || "").toLowerCase();
+      return /sconosciut|unknown|non riconosci|non gestit|not implemented|azione non|invalid action|no such action/.test(s);
+    }
+
+    function loadJsonPref(key) {
+      try {
+        var v = JSON.parse(localStorage.getItem(key) || "");
+        return v && typeof v === "object" ? v : null;
+      } catch (err) { return null; }
+    }
+
+    function loadIntakeMap() {
+      var raw = loadJsonPref("palestra-intake-adjust");
+      if (!raw || Array.isArray(raw)) return {};
+      return raw;
+    }
+
+    function storeIntakeMap(map) {
+      try { localStorage.setItem("palestra-intake-adjust", JSON.stringify(map || {})); } catch (err) {}
+    }
+
+    function mergeIntakeFromServer(list) {
+      if (!Array.isArray(list)) return;
+      var map = loadIntakeMap();
+      var i;
+      for (i = 0; i < list.length; i++) {
+        var row = list[i];
+        if (!row || !row.date) continue;
+        var at = Number(row.at) || 0;
+        var prev = map[row.date];
+        if (prev && Number(prev.at) > at) continue;
+        if ((row.kind || "ok") === "ok") delete map[row.date];
+        else map[row.date] = { kind: row.kind, kcal: Math.round(Number(row.kcal) || 0), at: at };
+      }
+      storeIntakeMap(map);
+    }
+
+    function loadBodyProfile() {
+      var p = loadJsonPref("palestra-body-profile") || {};
+      return {
+        sex: p.sex === "f" || p.sex === "m" ? p.sex : "",
+        age: p.age || "",
+        heightCm: p.heightCm || "",
+        bmrSource: p.bmrSource === "mifflin" || p.bmrSource === "watch" ? p.bmrSource : "auto"
+      };
+    }
+
+    function storeBodyProfile(p) {
+      try { localStorage.setItem("palestra-body-profile", JSON.stringify(p)); } catch (err) {}
+    }
+
+    function loadCalGoal() {
+      var g = loadJsonPref("palestra-calorie-goal") || {};
+      var mode = g.mode === "keep" || g.mode === "bulk" || g.mode === "cut" ? g.mode : "cut";
+      var target = Number(g.target);
+      if (!isFinite(target)) target = mode === "bulk" ? 300 : (mode === "keep" ? 0 : -400);
+      return { mode: mode, target: Math.round(target) };
+    }
+
+    function storeCalGoal(g) {
+      try { localStorage.setItem("palestra-calorie-goal", JSON.stringify(g)); } catch (err) {}
     }
 
     function queueOrThrow(actionName, payload, err) {
@@ -10269,8 +10494,36 @@
       if (form && form.getAttribute("data-action") === "weight-form") saveWeight();
     });
     document.body.addEventListener("click", onClick);
+    document.body.addEventListener("toggle", function (event) {
+      var node = event.target;
+      if (!node || !node.classList || !node.classList.contains("cal-balance")) return;
+      balanceOpen = !!node.open;
+    }, true);
     document.body.addEventListener("input", onInput);
     document.body.addEventListener("change", function (event) {
+      if (event.target && event.target.id === "intakeKcal") {
+        var kcalDate = event.target.getAttribute("data-date") || "";
+        var kcalMap = loadIntakeMap()[kcalDate] || { kind: "sgarro" };
+        balanceOpen = true;
+        saveIntakeAdjust(kcalDate, kcalMap.kind || "sgarro", event.target.value);
+        viewNeedsPaint.weight = true;
+        render(true);
+        return;
+      }
+      if (event.target && (event.target.id === "bodyAge" || event.target.id === "bodyHeight")) {
+        var body = loadBodyProfile();
+        if (event.target.id === "bodyAge") body.age = event.target.value;
+        else body.heightCm = event.target.value;
+        storeBodyProfile(body);
+        return;
+      }
+      if (event.target && event.target.id === "goalTarget") {
+        var goalEdit = loadCalGoal();
+        var goalNum = Number(String(event.target.value).replace(",", "."));
+        if (isFinite(goalNum)) goalEdit.target = Math.round(goalNum);
+        storeCalGoal(goalEdit);
+        return;
+      }
       if (event.target && (event.target.id === "balanceFrom" || event.target.id === "balanceTo")) {
         if (event.target.id === "balanceFrom") balanceFrom = event.target.value;
         else balanceTo = event.target.value;
@@ -10658,7 +10911,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.44.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.45.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

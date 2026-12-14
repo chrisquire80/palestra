@@ -1231,6 +1231,13 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.45.0",
+      date: "Oggi",
+      items: [
+        "Bilancio più aderente: sgarro o pasto saltato sul piano, riposo con Mifflin-St Jeor, stime MET al netto del riposo, grafico del periodo, obiettivo definizione/mantenimento/massa e un ± sull’incertezza. Il confronto con le pesate dice se la stima è alta o bassa."
+      ]
+    },
+    {
       version: "v3.44.0",
       date: "Oggi",
       items: [

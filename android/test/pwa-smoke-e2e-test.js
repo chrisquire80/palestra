@@ -136,6 +136,7 @@ async function run() {
 
     await page.click('.tab-btn[data-action="weight"]');
     await page.waitForFunction(() => document.body.textContent.indexOf('Bilancio') !== -1, { timeout: 4000 });
+    await page.click('[data-balance] summary');
     const balanceText = await page.$eval('[data-balance]', (el) => el.textContent || '');
     assert.ok(balanceText.includes('Bilancio'), 'diet view shows the calorie balance');
     assert.ok(balanceText.includes('Mangiate') && balanceText.includes('Bruciate'), balanceText.slice(0, 240));

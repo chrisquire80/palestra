@@ -904,6 +904,30 @@
     .cal-presets button { flex: 1 1 auto; min-height: 40px; }
     .cal-range { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
     .cal-range label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 650; }
+    .cal-balance > summary.cal-summary {
+      display: flex; justify-content: space-between; gap: 10px; align-items: baseline;
+      min-height: 44px; cursor: pointer; list-style: none; font-weight: 700;
+    }
+    .cal-balance > summary.cal-summary::-webkit-details-marker { display: none; }
+    .cal-balance > summary.cal-summary b { font-weight: 750; font-variant-numeric: tabular-nums; text-align: right; }
+    .cal-cell.is-good b { color: var(--chalk-text); }
+    .cal-cell.is-bad b { color: var(--down); }
+    .cal-fold { margin-top: 8px; }
+    .cal-fold summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+    .cal-adjust, .cal-quick, .cal-presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+    .cal-free { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-xs); }
+    .cal-free input, #goalTarget, #bodyAge, #bodyHeight { min-height: 40px; }
+    .cal-chart-scroll { overflow-x: auto; margin: 8px 0 0; }
+    .cal-chart { display: block; height: 96px; }
+    .cal-bar-in { fill: var(--muted); }
+    .cal-bar-out { fill: var(--faint); }
+    .cal-bar-out.is-good { fill: var(--chalk-text); }
+    .cal-bar-out.is-bad { fill: var(--down); }
+    .cal-legend { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .cal-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+    .cal-swatch.is-in { background: var(--muted); }
+    .cal-swatch.is-out { background: var(--chalk-text); }
+    .cal-reality { margin: 8px 0 0; }
     .plan-manage { margin: 16px 0 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card-2); padding: 4px 14px; }
     .plan-manage summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
     .plan-manage .plan-upload { margin: 8px 0 14px; }

@@ -40,11 +40,11 @@ test("Palestra-only workout is always added, with resting, and no Health lines",
   const palestra = day.lines.filter((l) => l.source === "palestra");
   assert.strictEqual(palestra.length, 1);
   assert.strictEqual(palestra[0].label, "Scheda A");
-  assert.strictEqual(palestra[0].kcal, 403);
+  assert.strictEqual(palestra[0].kcal, 323);
   assert.strictEqual(palestra[0].fromWatch, false);
   assert.ok(!day.lines.some((l) => l.source === "health" || l.source === "other"));
-  assert.strictEqual(day.burned, 1760 + 403);
-  assert.strictEqual(day.balance, 2100 - (1760 + 403));
+  assert.strictEqual(day.burned, 1760 + 323);
+  assert.strictEqual(day.balance, 2100 - (1760 + 323));
 });
 
 test("overlapping Health session is counted once, shown as Palestra, using watch kcal", () => {
@@ -122,12 +122,12 @@ test("Health-only walk is added beside a Palestra workout that does not overlap 
   });
   const palestra = day.lines.find((l) => l.source === "palestra");
   const run = day.lines.find((l) => l.source === "health");
-  assert.strictEqual(palestra.kcal, 403);
+  assert.strictEqual(palestra.kcal, 323);
   assert.strictEqual(palestra.fromWatch, false);
   assert.ok(run.label.includes("Corsa"));
   assert.strictEqual(run.kcal, 280);
   assert.ok(!day.lines.some((l) => l.source === "other"));
-  assert.strictEqual(day.burned, 1760 + 403 + 280);
+  assert.strictEqual(day.burned, 1760 + 323 + 280);
 });
 
 test("a matched session is not added on top of the watch day total", () => {
@@ -172,7 +172,7 @@ test("steps outside the workout are added and steps during it are not double cou
   assert.ok(other, "steps should contribute");
   assert.strictEqual(other.kcal, 224);
   assert.ok(other.kcal < bal.stepsKcal(8000, 80));
-  assert.strictEqual(day.burned, 1760 + 403 + 224);
+  assert.strictEqual(day.burned, 1760 + 323 + 224);
 });
 
 test("web without the bridge still estimates Palestra workouts and says so", () => {
@@ -191,8 +191,8 @@ test("web without the bridge still estimates Palestra workouts and says so", () 
   assert.strictEqual(day.healthMissing, true);
   assert.ok(day.note.includes("Senza Health Connect"));
   assert.ok(!day.lines.some((l) => l.source === "health" || l.source === "other"));
-  assert.strictEqual(day.lines.find((l) => l.source === "palestra").kcal, 400);
-  assert.strictEqual(day.burned, 1760 + 400);
+  assert.strictEqual(day.lines.find((l) => l.source === "palestra").kcal, 320);
+  assert.strictEqual(day.burned, 1760 + 320);
 });
 
 test("missing diet is not counted as zero intake in week and month sums", () => {
@@ -291,7 +291,7 @@ test("a day before the Health read is marked missing and does not invent watch a
   });
   assert.strictEqual(day.healthMissing, true);
   assert.ok(!day.lines.some((l) => l.source === "other" || l.source === "health"));
-  assert.strictEqual(day.lines.find((l) => l.source === "palestra").kcal, 400);
+  assert.strictEqual(day.lines.find((l) => l.source === "palestra").kcal, 320);
   const month = bal.buildView({
     scope: "month",
     today: "2026-12-14",
@@ -304,6 +304,112 @@ test("a day before the Health read is marked missing and does not invent watch a
   assert.ok(month.summary.missingHealth > 0);
   assert.ok(month.summary.missingIntake > 0);
   assert.ok(month.summary.intake == null || month.summary.intake > 0);
+});
+
+test("net MET drops one MET so resting is not counted twice", () => {
+  assert.strictEqual(bal.estimateWorkoutKcal(60, 80, 10, 2000), 400);
+  assert.strictEqual(bal.estimateNetWorkoutKcal(60, 80, 10, 2000), 320);
+  const day = bal.dailyBalance({
+    date: "2026-12-14",
+    today: "2026-12-14",
+    weights: [{ date: "2026-12-14", kg: 80 }],
+    sessions: [{ date: "2026-12-14", code: "A", sets: 10, tonnage: 2000, durationMin: 60 }],
+    mode: "web"
+  });
+  assert.strictEqual(day.lines.find((l) => l.source === "palestra").kcal, 320);
+  assert.strictEqual(day.resting, 1760);
+});
+
+test("intake is the plan plus a sgarro or a skipped meal, never a missing plan as zero", () => {
+  assert.deepStrictEqual(bal.adjustedIntake(2100, { kind: "ok" }), { intake: 2100, plan: 2100, delta: 0, kind: "ok" });
+  assert.deepStrictEqual(bal.adjustedIntake(2100, { kind: "sgarro", kcal: 400 }), { intake: 2500, plan: 2100, delta: 400, kind: "sgarro" });
+  assert.deepStrictEqual(bal.adjustedIntake(2100, { kind: "saltato", kcal: 450 }), { intake: 1650, plan: 2100, delta: -450, kind: "saltato" });
+  assert.strictEqual(bal.adjustedIntake(null, { kind: "sgarro", kcal: 400 }).intake, null);
+  const day = bal.dailyBalance({
+    date: "2026-12-14",
+    today: "2026-12-14",
+    weights: [{ date: "2026-12-14", kg: 80 }],
+    mealPlan: { days: [{ name: "Lunedì", totals: { kcal: 2100 } }] },
+    adjustments: { "2026-12-14": { kind: "sgarro", kcal: 400 } },
+    sessions: [],
+    mode: "web"
+  });
+  assert.strictEqual(day.intake, 2500);
+  assert.strictEqual(day.intakeDelta, 400);
+  assert.strictEqual(day.balance, 2500 - day.burned);
+  assert.ok(day.margin >= 50);
+});
+
+test("Mifflin is preferred when the profile is complete, watch BMR only as fallback", () => {
+  const profile = { sex: "m", age: 35, heightCm: 180, bmrSource: "auto" };
+  assert.strictEqual(bal.mifflinKcal(80, profile), 1755);
+  assert.strictEqual(bal.mifflinKcal(80, { sex: "f", age: 35, heightCm: 180 }), 1589);
+  const auto = bal.chooseResting(80, 1900, profile, false);
+  assert.strictEqual(auto.source, "mifflin");
+  assert.strictEqual(auto.kcal, 1755);
+  const watchOnly = bal.chooseResting(80, 1900, { bmrSource: "auto" }, false);
+  assert.strictEqual(watchOnly.source, "watch");
+  assert.strictEqual(watchOnly.kcal, 1900);
+  const implausible = bal.chooseResting(80, 4000, {}, false);
+  assert.strictEqual(implausible.source, "fallback");
+  assert.strictEqual(implausible.kcal, 1760);
+  const chosen = bal.chooseResting(80, 1900, { sex: "m", age: 35, heightCm: 180, bmrSource: "watch" }, false);
+  assert.strictEqual(chosen.source, "watch");
+  assert.strictEqual(chosen.kcal, 1900);
+});
+
+test("reality check compares the estimate with weigh-ins at about 7700 kcal per kg", () => {
+  const days = [];
+  let cursor = "2026-12-02";
+  while (cursor <= "2026-12-15") {
+    days.push({ date: cursor, future: false, intake: 1800, burned: 2500, balance: -700, intakeMissing: false, margin: 80 });
+    cursor = bal.addDays(cursor, 1);
+  }
+  assert.strictEqual(days.length, 14);
+  const check = bal.realityCheck(days, [
+    { date: "2026-12-01", kg: 80 },
+    { date: "2026-12-15", kg: 79 }
+  ]);
+  assert.strictEqual(check.ok, true);
+  assert.strictEqual(check.implied, -7700);
+  assert.strictEqual(check.estimated, 14 * -700);
+  assert.ok(check.perDay > 0, "burn is overstated when the scale drops less than the estimate");
+  assert.ok(bal.realityCheck([{ date: "2026-12-14", future: false, balance: -100, intakeMissing: false }], [{ date: "2026-12-14", kg: 80 }]).reason, "few");
+  const html = bal.renderViewHtml(bal.buildView({
+    scope: "range",
+    start: "2026-12-08",
+    end: "2026-12-14",
+    today: "2026-12-14",
+    weights: [{ date: "2026-12-01", kg: 80 }, { date: "2026-12-14", kg: 79.6 }],
+    mealPlan: { days: [
+      { name: "Lunedì", totals: { kcal: 2100 } },
+      { name: "Martedì", totals: { kcal: 2100 } },
+      { name: "Mercoledì", totals: { kcal: 2100 } },
+      { name: "Giovedì", totals: { kcal: 2100 } },
+      { name: "Venerdì", totals: { kcal: 2100 } },
+      { name: "Sabato", totals: { kcal: 2100 } },
+      { name: "Domenica", totals: { kcal: 2100 } }
+    ] },
+    sessions: [],
+    mode: "web",
+    goal: { mode: "cut", target: -400 }
+  }));
+  assert.ok(html.includes("cal-chart"));
+  assert.ok(!html.includes("Periodo lungo"));
+  assert.ok(html.includes("Come lo calcolo?"));
+  assert.ok(html.includes("Definizione"));
+  assert.ok(html.includes("±"));
+});
+
+test("goal tone is green for a deficit while cutting and for a surplus while gaining", () => {
+  assert.strictEqual(bal.goalTone(-350, { mode: "cut", target: -400 }), "good");
+  assert.strictEqual(bal.goalTone(200, { mode: "cut", target: -400 }), "bad");
+  assert.strictEqual(bal.goalTone(250, { mode: "bulk", target: 300 }), "good");
+  assert.strictEqual(bal.goalTone(-200, { mode: "bulk", target: 300 }), "bad");
+  assert.strictEqual(bal.goalTone(40, { mode: "keep", target: 0 }), "good");
+  const fresh = bal.freshnessNote(Date.parse("2026-12-14T08:00:00Z"), Date.parse("2026-12-14T15:00:00Z"), "on");
+  assert.ok(fresh.includes("Sembra fermo"));
+  assert.strictEqual(bal.freshnessNote(0, Date.now(), "web"), "");
 });
 
 test("manifest declares the calorie reads and not new write permissions", () => {
