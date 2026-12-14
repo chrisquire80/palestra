@@ -1170,6 +1170,18 @@ button.ghost,
   border: none !important;
   border-radius: 999px !important;
 }
+/* La regola sopra ha !important e copriva .ghost.is-on di app.css:
+   Uomo/Donna, il giorno del piano e gli altri ghost selezionati restavano uguali a quelli spenti. */
+button.ghost.is-on,
+.ghost.is-on,
+.cal-presets button.is-on,
+.cal-presets button[aria-pressed="true"],
+.subnav button.is-on,
+.day-picks button.is-on {
+  background: var(--chalk) !important;
+  color: var(--on-chalk) !important;
+  border: 1px solid var(--chalk) !important;
+}
 
 /* Segmented controls & workout tabs */
 .seg-btn,
