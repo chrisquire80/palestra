@@ -496,6 +496,10 @@
         out.totalCoverageMin = Number(row.totalCoverageMin) || 0;
         out.activeWatch = Number(row.activeWatch) || 0;
         out.basal = Number(row.basal) || 0;
+        out.basalSource = row.basalSource || "";
+        out.basalAt = Number(row.basalAt) || 0;
+        out.activeSources = Array.isArray(row.activeSources) ? row.activeSources : [];
+        out.totalSources = Array.isArray(row.totalSources) ? row.totalSources : [];
         out.active = Array.isArray(row.active) ? row.active : [];
         break;
       }
@@ -753,10 +757,10 @@
         var coverage = health.totalCoverageMin > 0 ? Math.min(1440,health.totalCoverageMin) : watchMinute;
         // Health Connect TOTAL includes basal. ACTIVE does not. No threshold
         // or guess based on magnitude: a partial-day total can be very small.
-        var aggregate = health.activeWatch > 0 ? health.activeWatch : Math.max(0,health.totalWatch-resting*coverage/1440);
+        var aggregate = health.activeWatch > 0 ? health.activeWatch : Math.max(0,health.totalWatch-(plausibleWatchBmr(health.basal) || resting)*coverage/1440);
         other = Math.max(0,Math.round(aggregate-inside-palestraOnly));
         otherDetail = health.activeWatch>0 ? "Totale attivo Health Connect, al netto delle sessioni già stimate." :
-          "Totale Health Connect meno il riposo del periodo coperto e le sessioni già stimate. Copertura parziale possibile.";
+          "Totale Health Connect meno il basale Health Connect (o riposo stimato) del periodo coperto e le sessioni già stimate.";
       } else if (health.steps > 0) {
         var gymSteps = Math.min(health.steps, Math.round(gymMin * 40));
         other = stepsKcal(health.steps - gymSteps, weight.kg);
@@ -815,6 +819,8 @@
       weightAssumed: restChoice.assumed,
       restSource: restChoice.source,
       resting: resting,
+      restComparison: { formula: mifflinKcal(weight.kg, o.profile), watch: plausibleWatchBmr(health.basal), source: restChoice.source, basalSource: health.basalSource, basalAt: health.basalAt },
+      healthSource: { total: health.totalWatch, active: health.activeWatch, coverage: health.totalCoverageMin, activeSources: health.activeSources, totalSources: health.totalSources },
       burned: burned,
       balance: balance,
       margin: margin,
@@ -924,6 +930,7 @@
     }
     return {
       scope: scope,
+      context: o,
       title: title,
       start: start,
       end: end,
@@ -1215,6 +1222,87 @@
     return '<p class="cal-avg">' + esc(goalLabel(g.mode) + " · obiettivo " + (g.target > 0 ? "+" : "") + itInt(g.target) + " kcal/giorno · media " + (summary.avgBalance > 0 ? "+" : "") + itInt(summary.avgBalance)) + ".</p>";
   }
 
+  function sourcesHtml(day) {
+    var r = day.restComparison || {}, h = day.healthSource || {};
+    function value(n) { return n > 0 ? itInt(n) + " kcal" : "Non disponibile"; }
+    function origins(a) { return Array.isArray(a) && a.length ? " · " + esc(a.join(", ")) : ""; }
+    var sample = r.basalAt > 0 ? new Date(r.basalAt).toLocaleDateString("it-IT") : "";
+    return '<details class="cal-fold"><summary>Fonti del consumo</summary>' +
+      '<p><b>Riposo utilizzato: ' + value(day.resting) + '</b> · ' + (r.source === "watch" ? "Health Connect" : r.source === "mifflin" ? "Formula" : "Ripiego") + '</p>' +
+      '<p>Formula: ' + value(r.formula) + '<br>Basale Health Connect: ' + value(r.watch) + (r.basalSource ? " · " + esc(r.basalSource) : "") + (sample ? " · " + esc(sample) : "") + '</p>' +
+      '<p>Attive importate: ' + value(h.active) + origins(h.activeSources) + '<br>Totale importato: ' + value(h.total) + origins(h.totalSources) + (h.coverage > 0 ? " · " + itInt(h.coverage) + " min coperti" : "") + '</p>' +
+      '<p class="muted">Le fonti importate sono i record letti, non calorie da sommare. Preferenza riposo: Altro → Corpo e bilancio.</p></details>';
+  }
+
+  function rollingStats(o, count) {
+    var days = [], sumP = 0, sumB = 0;
+    for (var i = count; i >= 1; i--) {
+      var d = dailyBalance(Object.assign({}, o, {date: addDays(o.today, -i)}));
+      // Exclude incomplete days rather than treating missing activity as zero.
+      if (d.future || d.healthMissing || d.intakeMissing || d.planKcal == null || !isFinite(d.burned)) continue;
+      days.push(d); sumP += d.planKcal; sumB += d.burned;
+    }
+    return {days: days, count: days.length, plan: days.length ? Math.round(sumP/days.length) : null, burned: days.length ? Math.round(sumB/days.length) : null};
+  }
+  function rollingHtml(o) {
+    if (!o || !parseIso(o.today)) return "";
+    var a = rollingStats(o, 7), b = rollingStats(o, 30);
+    function row(n, x) {
+      return '<p><b>' + n + ' giorni</b> · ' + x.count + '/' + n + ' comparabili<br>Piano medio: ' + (x.plan == null ? "—" : itInt(x.plan)) + ' · Consumo medio: ' + (x.burned == null ? "—" : itInt(x.burned)) + ' kcal</p>';
+    }
+    return '<details class="cal-fold"><summary>Medie mobili 7 e 30 giorni</summary>' + row(7,a) + row(30,b) +
+      '<p class="muted">Fino a ieri. Esclusi i giorni senza dati di attività o piano; il piano attuale non indica i pasti effettivamente mangiati.</p>' + rollingGraph(o, b.days) + '</details>';
+  }
+
+  function rollingGraph(o, days) {
+    if (!days.length) return "";
+    var byDate = {}, max = 1;
+    days.forEach(function(d) { byDate[d.date] = d; max = Math.max(max, d.planKcal, d.burned); });
+    var bars = "";
+    for (var i = 0; i < 30; i++) {
+      var date = addDays(o.today, i-30), d = byDate[date];
+      if (!d) continue;
+      var p = Math.round(d.planKcal / max * 74), b = Math.round(d.burned / max * 74);
+      bars += '<rect fill="#66b8ed" x="' + (i*10) + '" y="' + (80-p) + '" width="4" height="' + p + '"/>' +
+        '<rect fill="#a5aab3" x="' + (i*10+4) + '" y="' + (80-b) + '" width="4" height="' + b + '"/>';
+    }
+    return '<svg viewBox="0 0 300 84" width="100%" role="img" aria-label="Piano e consumo stimato negli ultimi trenta giorni; spazi vuoti per dati mancanti">' +
+      bars + '</svg><p class="muted">' + esc(shortDate(addDays(o.today,-30))) + ' – ' + esc(shortDate(addDays(o.today,-1))) + ' · Blu: piano; grigio: consumo. Spazi vuoti: dati mancanti.</p>';
+  }
+
+  var calendarAnchor = "", calendarDate = "", calendarModel = null;
+  function selectDay(model, date) {
+    var next = buildView(Object.assign({}, model.context, {scope: "day", date: date}));
+    next.freshness = model.freshness;
+    return next;
+  }
+  function dayNavigation(m) {
+    return '<div class="cal-range" style="grid-template-columns:auto minmax(0,1fr) auto;align-items:end">' +
+      '<button class="ghost" type="button" data-cal-nav="-1" aria-label="Giorno precedente">‹</button>' +
+      '<label>Data bilancio<input type="date" data-cal-date value="' + esc(m.start) + '"></label>' +
+      '<button class="ghost" type="button" data-cal-nav="1" aria-label="Giorno successivo">›</button></div>' +
+      '<div class="cal-adjust"><button class="ghost" type="button" data-cal-nav="yesterday">Ieri</button><button class="ghost" type="button" data-cal-nav="today">Oggi</button></div>';
+  }
+  function navigateDay(event) {
+    var target = event.target;
+    if (!target || !target.closest || !calendarModel) return;
+    var area = target.closest("[data-cal-day-view]");
+    if (!area) return;
+    var button = target.closest("[data-cal-nav]"), date;
+    if (event.type === "click" && button) {
+      var nav = button.getAttribute("data-cal-nav");
+      date = nav === "today" ? calendarModel.today : nav === "yesterday" ? addDays(calendarModel.today, -1) : addDays(calendarDate, Number(nav));
+    } else if (event.type === "change" && target.hasAttribute("data-cal-date")) date = target.value;
+    if (!parseIso(date)) return;
+    calendarDate = date;
+    var m = selectDay(calendarModel, date);
+    area.innerHTML = dayNavigation(m) + renderViewHtml(m);
+  }
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("click", navigateDay);
+    document.addEventListener("change", navigateDay);
+  }
+
   function renderViewHtml(model) {
     var m = model || {};
     var goal = m.goal || normalizeGoal(null);
@@ -1223,7 +1311,7 @@
       html += '<p class="alert">La data di inizio è dopo la fine. Scegli un intervallo valido: il primo e l’ultimo giorno sono compresi.</p>';
     } else if (m.scope === "day" && m.focus) {
       var day = m.focus;
-      if (!day.future) html += '<p class="muted">Scenario del giorno: piano alimentare e consumo stimato, non consuntivo effettivo.</p>';
+      if (!day.future) html += '<p class="muted">Piano e consumo stimato, non saldo effettivo.</p>';
       html += numbersHtml(day.intake, day.burned, day.balance, day.intakeMissing && !day.future, day.margin, goal, day.planKcal, day.intakeDelta);
       if(!day.future){
         var c=day.confirmed || {count:0,planned:0,kcal:null};
@@ -1235,7 +1323,7 @@
       if (day.note) html += '<p class="cal-source">' + esc(day.note) + "</p>";
       if (m.freshness) html += '<p class="muted">' + esc(m.freshness) + "</p>";
       if (!day.future) {
-        html += '<details class="cal-fold"><summary>Da dove viene il consumo</summary>' + linesHtml(day.lines) + "</details>";
+        html += '<details class="cal-fold"><summary>Da dove viene il consumo</summary>' + linesHtml(day.lines) + "</details>" + sourcesHtml(day);
       }
       if (day.future && day.intake != null) html += '<p class="muted">Il piano di questo giorno c’è. Il consumo si calcola da oggi indietro.</p>';
     } else {
@@ -1248,7 +1336,7 @@
       html += realityHtml(m.reality);
       html += chartHtml(m.days, goal);
       if (m.truncated) html += '<p class="muted">Mostro al massimo ' + MAX_DAYS + " giorni.</p>";
-      html += dayListHtml(m.days);
+      html += rollingHtml(m.context) + dayListHtml(m.days);
     }
     html += '<details class="cal-fold"><summary>Come lo calcolo?</summary><p class="muted cal-method">' + esc(METHOD) + "</p></details>";
     return html;
@@ -1269,12 +1357,18 @@
     var open = p.open ? " open" : "";
     var todayText = today && !today.future ? signedBalance(today.balance, today.margin) : "—";
     var weekText = week ? signedBalance(week.balance, week.margin) : "—";
-    var summary = "Oggi " + todayText + " · Settimana " + weekText;
+    var summary = "Oggi (stima) " + todayText + " · Settimana " + weekText;
+    if (main.scope === "day" && main.context) {
+      var anchor = main.start;
+      if (calendarAnchor !== anchor) { calendarAnchor = anchor; calendarDate = anchor; }
+      calendarModel = main;
+      if (calendarDate && calendarDate !== anchor) main = selectDay(main, calendarDate);
+    }
     return '<details class="card cal-balance"' + open + ' data-balance="' + esc(main.scope || "day") + '">' +
       '<summary class="cal-summary"><span>Bilancio</span><b>' + esc(summary) + '</b></summary>' +
       scopeNav(main.scope) +
       rangeControls(main) +
-      renderViewHtml(main) +
+      (main.scope === "day" && main.context ? '<div data-cal-day-view>' + dayNavigation(main) + renderViewHtml(main) + '</div>' : renderViewHtml(main)) +
       "</details>";
   }
 
@@ -1398,6 +1492,7 @@
     dailyBalance: dailyBalance,
     summarizeDays: summarizeDays,
     buildView: buildView,
+    rollingStats: rollingStats,
     renderViewHtml: renderViewHtml,
     renderBalanceHtml: renderBalanceHtml,
     realityCheck: realityCheck,
