@@ -109,8 +109,8 @@ public class TodayWidget extends AppWidgetProvider {
             android.os.Bundle options = mgr.getAppWidgetOptions(id);
             if (options != null) heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
         } catch (Exception ignored) {}
-        boolean showProgress = WidgetFit.showProgress(heightDp);
-        boolean showMeta = WidgetFit.showMeta(heightDp);
+        boolean showProgress = WidgetFit.showProgress(heightDp, timing);
+        boolean showMeta = WidgetFit.showMeta(heightDp, timing);
         v.setViewVisibility(R.id.widget_week_progress, (dark && showProgress) ? View.VISIBLE : View.GONE);
         v.setViewVisibility(R.id.widget_week_progress_light, (!dark && showProgress) ? View.VISIBLE : View.GONE);
         v.setViewVisibility(R.id.widget_footer_meta, showMeta ? View.VISIBLE : View.GONE);
@@ -118,7 +118,6 @@ public class TodayWidget extends AppWidgetProvider {
 
         if (timing) {
             long base = WidgetChrono.countdownBase(SystemClock.elapsedRealtime(), now, rest.endAt);
-            v.setViewVisibility(R.id.widget_chrono, View.VISIBLE);
             v.setViewVisibility(R.id.widget_timer_controls, View.VISIBLE);
             v.setViewVisibility(R.id.widget_rest_btn, View.GONE);
             v.setChronometer(R.id.widget_chrono, base, null, true);
@@ -129,7 +128,6 @@ public class TodayWidget extends AppWidgetProvider {
             v.setOnClickPendingIntent(R.id.widget_btn_stop, restBroadcast(ctx, 31, RestNotifier.ACTION_STOP));
         } else {
             v.setChronometer(R.id.widget_chrono, SystemClock.elapsedRealtime(), null, false);
-            v.setViewVisibility(R.id.widget_chrono, View.GONE);
             v.setViewVisibility(R.id.widget_timer_controls, View.GONE);
             v.setViewVisibility(R.id.widget_rest_btn, View.VISIBLE);
             int defSec = RestPrefs.seconds(ctx);
