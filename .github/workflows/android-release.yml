@@ -2,19 +2,12 @@ name: Android Build & Release
 
 on:
   push:
-    tags:
-      - 'android-v*'
-  pull_request:
-    paths:
-      - 'android/**'
-      - '.github/workflows/android-release.yml'
-  workflow_dispatch:
-    inputs:
-      create_release:
-        description: 'Pubblica GitHub Release con APK firmato (richiede i secret di firma)'
-        required: false
-        default: false
-        type: boolean
+    branches:
+      - 'release/android-1.0.37'
+
+concurrency:
+  group: release-android-1.0.37
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -29,6 +22,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: '4821536dbadfecc8267a5cc2180c26335e9cc81e'
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -106,16 +101,15 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: >-
-          steps.signing.outputs.signed == 'true' &&
-          (startsWith(github.ref, 'refs/tags/android-v') || inputs.create_release == true)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          test "${{ steps.signing.outputs.signed }}" = "true"
+          test "${{ steps.apk.outputs.version }}" = "1.0.37"
           TAG="android-v${{ steps.apk.outputs.version }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::error::Release $TAG già esistente. Incrementare la versione prima di pubblicare nuovamente."
             exit 1
           else
-            gh release create "$TAG" "${{ steps.apk.outputs.path }}" "${{ steps.apk.outputs.path }}.sha256"               --title "Palestra Android ${{ steps.apk.outputs.version }}"               --generate-notes
+            gh release create "$TAG" "${{ steps.apk.outputs.path }}" "${{ steps.apk.outputs.path }}.sha256"               --target "4821536dbadfecc8267a5cc2180c26335e9cc81e" --latest --title "Palestra Android ${{ steps.apk.outputs.version }}"               --generate-notes
           fi
