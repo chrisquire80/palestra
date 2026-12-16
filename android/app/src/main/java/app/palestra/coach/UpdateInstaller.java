@@ -2,6 +2,9 @@ package app.palestra.coach;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -17,6 +20,8 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Arrays;
+import java.util.HashSet;
 
 /**
  * Scarica l'APK della GitHub Release nella cache interna (cache/updates/) e avvia direttamente
@@ -27,6 +32,7 @@ final class UpdateInstaller {
     private static final String DIR_NAME = "updates";
     private static final String APK_NAME = "palestra-update.apk";
     private static final int MAX_REDIRECTS = 5;
+    private static final long MAX_APK_BYTES = 100L * 1024L * 1024L;
     private static final long MIN_APK_BYTES = 100L * 1024L;
     private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
 
@@ -88,6 +94,7 @@ final class UpdateInstaller {
                             return;
                         }
                         long total = conn.getContentLengthLong();
+                        if (total > MAX_APK_BYTES) throw new IllegalStateException("APK troppo grande");
                         long done = 0;
                         int lastPct = -1;
                         byte[] buf = new byte[16384];
@@ -97,6 +104,7 @@ final class UpdateInstaller {
                             while ((n = in.read(buf)) != -1) {
                                 out.write(buf, 0, n);
                                 done += n;
+                                if (done > MAX_APK_BYTES) throw new IllegalStateException("APK troppo grande");
                                 if (total > 0) {
                                     int pct = (int) Math.min(99, (done * 100L) / total);
                                     if (pct >= lastPct + 5 || pct == 99) {
@@ -123,6 +131,11 @@ final class UpdateInstaller {
                         return;
                     }
 
+                    if (!isExpectedUpdate(app, dest)) {
+                        dest.delete();
+                        emit("error", 0, "APK non compatibile: pacchetto, versione o firma non corrispondono.");
+                        return;
+                    }
                     emit("installing", 100, "");
                     Uri contentUri = FileProvider.getUriForFile(app, AUTHORITY, dest);
                     Intent install = new Intent(Intent.ACTION_VIEW)
@@ -150,8 +163,8 @@ final class UpdateInstaller {
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location");
                 conn.disconnect();
-                if (loc == null || !loc.startsWith("https://")) {
-                    throw new SecurityException("Redirect non HTTPS bloccato");
+                if (loc == null || !isAllowedUrl(loc)) {
+                    throw new SecurityException("Redirect fuori dai domini di rilascio bloccato");
                 }
                 current = loc;
                 continue;
@@ -159,6 +172,30 @@ final class UpdateInstaller {
             return conn;
         }
         throw new IllegalStateException("Troppi redirect");
+    }
+
+    /** Android must verify the archive before installation; reject unexpected packages,
+     * downgrades and APKs not signed with the same current release certificate. */
+    @SuppressWarnings("deprecation")
+    private static boolean isExpectedUpdate(Context ctx, File apk) {
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+            PackageInfo incoming = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
+            PackageInfo current = pm.getPackageInfo(ctx.getPackageName(), flags);
+            if (incoming == null || !ctx.getPackageName().equals(incoming.packageName)) return false;
+            long nextCode = Build.VERSION.SDK_INT >= 28 ? incoming.getLongVersionCode() : incoming.versionCode;
+            long oldCode = Build.VERSION.SDK_INT >= 28 ? current.getLongVersionCode() : current.versionCode;
+            if (nextCode <= oldCode) return false;
+            Signature[] expected = Build.VERSION.SDK_INT >= 28 ?
+                    (current.signingInfo == null ? null : current.signingInfo.getApkContentsSigners()) : current.signatures;
+            Signature[] actual = Build.VERSION.SDK_INT >= 28 ?
+                    (incoming.signingInfo == null ? null : incoming.signingInfo.getApkContentsSigners()) : incoming.signatures;
+            return expected != null && actual != null && expected.length > 0 &&
+                    new HashSet<>(Arrays.asList(expected)).equals(new HashSet<>(Arrays.asList(actual)));
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static boolean isValidApkFile(File f) {

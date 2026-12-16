@@ -7,12 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.46.1"></script>
-  <script src="./assets/enhancements.js?v=3.46.1"></script>
-  <script src="./assets/calc.js?v=3.46.1"></script>
-  <script src="./assets/data.js?v=3.46.1"></script>
-  <script src="./assets/trainer-report.js?v=3.46.1"></script>
-  <script src="./assets/calorie-balance.js?v=3.46.1"></script>
+  <script src="./assets/coach.js?v=3.47.0"></script>
+  <script src="./assets/enhancements.js?v=3.47.0"></script>
+  <script src="./assets/calc.js?v=3.47.0"></script>
+  <script src="./assets/data.js?v=3.47.0"></script>
+  <script src="./assets/dashboard.js?v=3.47.0"></script>
+  <script src="./assets/trainer-report.js?v=3.47.0"></script>
+  <script src="./assets/calorie-balance.js?v=3.47.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -61,8 +62,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.46.1">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.46.1">
+  <link rel="stylesheet" href="./assets/app.css?v=3.47.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.47.0">
 </head>
 <body>
   <div class="shell">
@@ -71,7 +72,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.46.1</span></h1>
+          <h1>Palestra <span class="ver">v3.47.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -137,26 +138,11 @@
     <main id="app"></main>
   </div>
   <nav class="tabbar" aria-label="Sezioni">
-    <button class="tab-btn" type="button" data-action="view-editor" aria-current="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="8" width="3" height="8" rx="1"/><rect x="19" y="8" width="3" height="8" rx="1"/><rect x="5" y="9.5" width="2" height="5" rx=".5"/><rect x="17" y="9.5" width="2" height="5" rx=".5"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
-      <span>Scheda</span>
-    </button>
-    <button class="tab-btn" type="button" data-action="history" aria-current="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg>
-      <span>Storico</span>
-    </button>
-    <button class="tab-btn" type="button" data-action="charts" aria-current="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18"/><line x1="6" y1="19" x2="6" y2="11"/><line x1="12" y1="19" x2="12" y2="5"/><line x1="18" y1="19" x2="18" y2="13"/></svg>
-      <span>Grafici</span>
-    </button>
-    <button class="tab-btn" type="button" data-action="weight" aria-current="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7s1.2-3.2 3.6-3.6"/><path d="M12 21c-3.3 0-7-4.6-7-10.2C5 7.7 7.2 5.4 9.8 5.4c1.2 0 2.2.6 2.2.6s1-0.6 2.2-.6c2.6 0 4.8 2.3 4.8 5.4C19 16.4 15.3 21 12 21z"/></svg>
-      <span>Dieta</span>
-    </button>
-    <button class="tab-btn" type="button" data-action="records" aria-current="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5a3 3 0 0 0 3 3"/><path d="M16 6h3a3 3 0 0 1-3 3"/><line x1="12" y1="13" x2="12" y2="17"/><path d="M8 20h8"/><path d="M9 17h6"/></svg>
-      <span>Record</span>
-    </button>
+    <button class="tab-btn" type="button" data-action="today" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/></svg><span>Oggi</span></button>
+    <button class="tab-btn" type="button" data-action="view-editor" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="8" width="3" height="8" rx="1"/><rect x="19" y="8" width="3" height="8" rx="1"/><rect x="5" y="9.5" width="2" height="5" rx=".5"/><rect x="17" y="9.5" width="2" height="5" rx=".5"/><line x1="7" y1="12" x2="17" y2="12"/></svg><span>Allenati</span></button>
+    <button class="tab-btn" type="button" data-action="history" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18M6 19V10m6 9V5m6 14v-7"/></svg><span>Progressi</span></button>
+    <button class="tab-btn" type="button" data-action="weight" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7s1.2-3.2 3.6-3.6"/><path d="M12 21c-3.3 0-7-4.6-7-10.2C5 7.7 7.2 6 9.8 6c1 0 1.5.7 2.2 1.3.8-.6 1.2-1.3 2.2-1.3 2.6 0 4.8 1.7 4.8 4.8S17.5 21 14 21z"/></svg><span>Dieta</span></button>
+    <button class="tab-btn" type="button" data-action="settings" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Altro</span></button>
   </nav>
   <div id="modal" class="modal" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalText">
@@ -404,7 +390,7 @@
     }
 
     function isTelegramDetailView() {
-      return view !== "editor" && view !== "loading" && view !== "error" && view !== "welcome" && view !== "confirm";
+      return view !== "today" && view !== "editor" && view !== "loading" && view !== "error" && view !== "welcome" && view !== "confirm";
     }
 
     // Porta la lista esercizi sul prossimo esercizio da fare e lo evidenzia.
@@ -474,22 +460,33 @@
       return "s" + Math.floor(Math.random() * 0xFFFFFFFF).toString(16).padStart(8, "0");
     }
 
+    function draftsByDate() {
+      try {
+        var raw = JSON.parse(localStorage.getItem(DRAFTS_KEY) || "null");
+        if (raw && raw.byDate && typeof raw.byDate === "object") return raw.byDate;
+        if (raw && raw.date && raw.drafts) {
+          var legacy = {};
+          legacy[raw.date] = raw.drafts;
+          return legacy;
+        }
+      } catch (err) {}
+      return {};
+    }
+
     function persistDrafts() {
       try {
         var d = dateValue || (data && data.today) || "";
         if (!d) return;
-        localStorage.setItem(DRAFTS_KEY, JSON.stringify({ date: d, drafts: drafts }));
-      } catch (err) {}
+        var all = draftsByDate();
+        if (Object.keys(drafts).length) all[d] = drafts;
+        else delete all[d];
+        localStorage.setItem(DRAFTS_KEY, JSON.stringify({ version: 2, byDate: all }));
+      } catch (err) { showErrorToast("Bozza non salvata sul dispositivo."); }
     }
 
     function loadPersistedDrafts(targetDate) {
-      try {
-        var raw = JSON.parse(localStorage.getItem(DRAFTS_KEY) || "null");
-        if (!raw || !raw.drafts || (targetDate && raw.date !== targetDate)) return {};
-        return raw.drafts;
-      } catch (err) {
-        return {};
-      }
+      var all = draftsByDate();
+      return targetDate && all[targetDate] ? all[targetDate] : {};
     }
 
     function reconcileDraftsWithState(state) {
@@ -506,13 +503,14 @@
           if (!serverEx) return;
           var serverSets = serverEx.sets || [];
           (draftEx.sets || []).forEach(function (dSet, idx) {
-            var sSet = serverSets[idx];
             if (dSet.saved) return;
-            if (sSet && sSet.saved && (
-              (dSet.savedId && sSet.savedId === dSet.savedId) ||
-              (dSet.clientId && sSet.savedId === dSet.clientId) ||
-              (idx < (serverEx.todaySavedCount || 0))
-            )) {
+            var sSet = serverSets.find(function (s) {
+              return s && s.saved && (
+                (dSet.savedId && String(s.savedId || s.id) === String(dSet.savedId)) ||
+                (dSet.clientId && (String(s.savedId || s.id) === String(dSet.clientId) || String(s.clientId || "") === String(dSet.clientId)))
+              );
+            });
+            if (sSet) {
               dSet.saved = true;
               dSet.done = true;
               dSet.queued = false;
@@ -547,9 +545,9 @@
       nativePushCoach();
     }
 
-    function flushQueue() {
+    function flushQueue(manual) {
       if (flushPromise) return flushPromise;
-      flushPromise = flushQueueNow().then(function (value) {
+      flushPromise = flushQueueNow(!!manual).then(function (value) {
         flushPromise = null;
         return value;
       }, function (err) {
@@ -559,11 +557,9 @@
       return flushPromise;
     }
 
-    async function flushQueueNow() {
+    async function flushQueueNow(manual) {
       if (!navigator.onLine) return;
-      if (!queueHydrated) {
-        try { await initQueue(); } catch (err) {}
-      }
+      try { await initQueue(); await queuePersist; } catch (err) {}
       var items = loadQueue();
       if (!items.length) return;
       flushing = true;
@@ -571,14 +567,15 @@
       var i;
       for (i = 0; i < items.length; i++) {
         var item = items[i];
+        if (item.needsUserConfirm && !manual) { next.push(item); continue; }
         try {
           var res = await rpc(item.action, item.payload);
           if (res && res.needsConfirm) {
-            next.push(item);
             if (!modalResolver) {
               var yes = await ask(res.message || "Confermi il salvataggio?");
               if (yes) {
                 item.payload.confirmDuplicate = true;
+                item.needsUserConfirm = false;
                 try {
                   res = await rpc(item.action, item.payload);
                 } catch (err2) {
@@ -586,9 +583,13 @@
                   continue;
                 }
               } else {
+                item.needsUserConfirm = true;
+                next.push(item);
                 continue;
               }
             } else {
+              item.needsUserConfirm = true;
+              next.push(item);
               continue;
             }
           }
@@ -605,7 +606,7 @@
           if (item.action === "saveSession") {
             var qMap = res.savedMap || {};
             var qCode = item.payload && item.payload.workout;
-            if (qCode && drafts[qCode]) {
+            if (qCode && item.payload.date === dateValue && drafts[qCode]) {
               drafts[qCode].forEach(function (ex) {
                 (ex.sets || []).forEach(function (s) {
                   if (s.queuedRequestId === item.requestId || (s.clientId && qMap[s.clientId])) {
@@ -618,6 +619,20 @@
                 });
               });
               persistDrafts();
+            } else if (qCode && item.payload.date) {
+              var savedDrafts = draftsByDate();
+              var old = savedDrafts[item.payload.date];
+              if (old && old[qCode]) {
+                old[qCode].forEach(function (ex) {
+                  (ex.sets || []).forEach(function (st) {
+                    if (st.queuedRequestId === item.requestId || (st.clientId && qMap[st.clientId])) {
+                      st.saved = true; st.done = true; st.queued = false; st.queuedRequestId = "";
+                      st.savedId = qMap[st.clientId] || st.savedId || st.clientId || "";
+                    }
+                  });
+                });
+                try { localStorage.setItem(DRAFTS_KEY, JSON.stringify({ version: 2, byDate: savedDrafts })); } catch (errDraft) {}
+              }
             }
             if (item.payload && item.payload.complete) {
               nativeWriteExercise(item.payload.workout, item.payload.date, null);
@@ -662,7 +677,7 @@
           next.push(item);
         }
       }
-      await persistQueue(next);
+      await settleQueue(items, next);
       flushing = false;
       if (view !== "loading") render(true);
     }
@@ -2560,13 +2575,13 @@
       if (healthCache && !healthCache.error) healthReadAt = Date.now();
       flushPendingAutoTelegram();
       nativePushCoach();
-      if (view === "settings" || view === "history" || view === "confirm" || view === "editor" || view === "charts" || view === "weight") {
+      if (view === "today" || view === "settings" || view === "history" || view === "confirm" || view === "editor" || view === "charts" || view === "weight") {
         viewNeedsPaint[view] = true;
         render(true);
       }
     };
     window.palestraHealthStatus = function () {
-      if (view !== "settings" && view !== "history" && view !== "confirm" && view !== "editor" && view !== "charts" && view !== "weight") return;
+      if (view !== "today" && view !== "settings" && view !== "history" && view !== "confirm" && view !== "editor" && view !== "charts" && view !== "weight") return;
       viewNeedsPaint[view] = true;
       render(true);
       nativeHealthKick();
@@ -3299,7 +3314,7 @@
       }
       syncNav();
       paintTimer();
-      storeQueue(loadQueue());
+      updateQueueUi(loadQueue());
       updateNudgeBanners();
       if (keepScroll) { window.scrollTo(0, y); restoreScrollAnchor(viewRoots[view], anchor); }
       else window.scrollTo(0, 0);
@@ -3315,7 +3330,7 @@
     }
 
     function syncNav() {
-      var map = { editor: "view-editor", history: "history", charts: "charts", weight: "weight", records: "records", "record-detail": (detailReturnView === "history" || detailReturnView === "charts" ? detailReturnView : "records"), confirm: "view-editor", settings: "settings", report: "history", "session-edit": "history", howto: "view-editor" };
+      var map = { today: "today", editor: "view-editor", history: "history", charts: "history", progress: "history", weight: "weight", records: "history", "record-detail": "history", confirm: "view-editor", settings: "settings", report: "history", "session-edit": "history", howto: "view-editor" };
       var current = map[view] || "";
       var buttons = document.querySelectorAll(".tab-btn");
       var i;
@@ -3337,11 +3352,12 @@
         var errTitle = /Telegram|Mini App/i.test(errorText || "") ? "Non riesco ad aprirti da Telegram" : "Qualcosa non ha risposto";
         return '<section class="error-box"><h2>' + esc(errTitle) + '</h2><p>' + esc(errorText) + '</p><button class="primary" type="button" data-action="retry">Riprova</button></section>';
       }
-      if (view === "history") return paintHistory();
-      if (view === "charts") return paintCharts();
+      if (view === "today") return paintToday();
+      if (view === "history") return progressNav() + paintHistory();
+      if (view === "charts") return progressNav() + paintCharts();
       if (view === "weight") return paintWeight();
-      if (view === "progress") return paintProgress();
-      if (view === "records") return paintRecords();
+      if (view === "progress") return progressNav() + paintProgress();
+      if (view === "records") return progressNav() + paintRecords();
       if (view === "record-detail") return paintRecordDetail();
       if (view === "settings") return paintSettings();
       if (view === "report") return paintReport();
@@ -3351,6 +3367,40 @@
       return paintEditor();
     }
 
+    function progressNav() {
+      return '<div class="progress-switch" role="group" aria-label="Sezioni progressi">' +
+        [["history","Diario"],["charts","Grafici"],["records","Record"],["progress","Livello"]].map(function (tab) {
+          return '<button type="button" class="secondary' + (view === tab[0] ? ' is-on' : '') + '" data-action="' + tab[0] + '" aria-pressed="' + (view === tab[0]) + '">' + tab[1] + '</button>';
+        }).join("") + '</div>';
+    }
+
+    function paintToday() {
+      if (!data) return '<section class="status">Carico la giornata…</section>';
+      var code = selected || data.suggested || "A", w = workoutOf(code);
+      var list = drafts[code] || (w && w.exercises) || [];
+      var count = 0, done = 0;
+      list.forEach(function (e) { if (!e.skipped) (e.sets || []).forEach(function (st) { count++; if (st.done || st.saved || st.queued) done++; }); });
+      var m = gmModel();
+      var model = window.PalestraDashboard.metrics(data, 28);
+      var heat = model.calendar.map(function (d) {
+        var level = d.sets ? Math.min(4, Math.ceil(d.sets / 5)) : 0;
+        return '<span class="today-heat-cell heat-' + level + '" title="' + esc(itDate(d.date) + ": " + d.sets + " serie") + '" aria-label="' + esc(itDate(d.date) + ": " + d.sets + " serie") + '"></span>';
+      }).join("");
+      var muscles = model.muscles.length ? model.muscles.map(function (x) {
+        var pct = Math.round(x.sets / model.muscles[0].sets * 100);
+        return '<div class="today-muscle"><div><span>' + esc(x.name) + '</span><b>' + x.sets + ' serie</b></div><div class="today-muscle-track"><i style="width:' + pct + '%"></i></div></div>';
+      }).join("") : '<p class="muted">Nessuna serie registrata negli ultimi 7 giorni.</p>';
+      var pe = window.PalestraEnhancements;
+      var recovery = pe && pe.computeReadiness ? pe.computeReadiness(healthCache, data.recent || [], data.today) : null;
+      var health = pe && pe.renderHealthCoachHeroHtml ? pe.renderHealthCoachHeroHtml(healthCache, data.recent || [], data.today, (m && m.goal) || 3, recovery) : "";
+      return '<section class="today-screen"><div class="today-intro"><p class="eyebrow">' + esc(itDate(data.today)) + '</p><h2>Ciao Christian.</h2></div>' +
+        '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div><button type="button" class="today-start" data-action="view-editor">' + (done && done < count ? "Continua allenamento" : "Apri allenamento") + ' <span aria-hidden="true">→</span></button></article>' +
+        (m ? paintGmToday() : "") + health +
+        '<article class="card today-card"><div class="today-card-title"><h3>Costanza</h3><button class="ghost" data-action="history" type="button">Diario ›</button></div><p class="muted">Ultimi 28 giorni · intensità per serie registrate</p><div class="today-heat" role="group" aria-label="Allenamenti degli ultimi 28 giorni">' + heat + '</div><div class="today-card-footer"><b>' + model.weekDays + ' giorni attivi</b><span class="muted">Ultimi 7 giorni</span></div></article>' +
+        '<article class="card today-card"><h3>Volume per gruppo muscolare</h3><p class="muted">Serie registrate negli ultimi 7 giorni</p>' + muscles + '</article>' +
+        '<div class="today-links"><button class="secondary" type="button" data-action="charts">Analizza progressi ›</button><button class="secondary" type="button" data-action="weight">Peso e dieta ›</button><button class="secondary" type="button" data-action="report">Report trainer ›</button></div></section>';
+    }
+
     function paintEditor() {
       var workout = workoutOf(selected);
       var list = ensureDraft(selected);
@@ -3358,7 +3408,7 @@
       var choices = data.workouts.map(function (item) {
         var on = item.code === selected ? " is-on" : "";
         var badge = item.code === data.suggested ? '<span class="badge">Oggi</span>' : "";
-        return '<button class="choice' + on + '" type="button" data-action="pick" data-code="' + item.code + '" aria-pressed="' + (item.code === selected) + '">' +
+        return '<button class="choice' + on + '" type="button" data-action="pick" data-code="' + esc(item.code) + '" aria-pressed="' + (item.code === selected) + '">' +
           badge + "<strong>" + esc(item.code) + "</strong><span>" + esc(item.short) + "</span></button>";
       }).join("");
       var last = workout && workout.previous
@@ -8577,8 +8627,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.46.1. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.46.1</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.47.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.47.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9081,7 +9131,7 @@
 
     function onInput(event) {
       var input = event.target;
-      if (input.id === "sessionDate") { dateValue = input.value; drafts = loadPersistedDrafts(dateValue); if (data) reconcileDraftsWithState(data); render(true); return; }
+      if (input.id === "sessionDate") { clearTimeout(window._palestraDraftSaveTimer); persistDrafts(); dateValue = input.value; drafts = loadPersistedDrafts(dateValue); if (data) reconcileDraftsWithState(data); render(true); return; }
       if (input.id === "weightDate") { weightDate = input.value; return; }
       if (input.id === "weightKg") { weightKg = input.value; return; }
       if (input.id === "weightNote") { weightNote = input.value; return; }
@@ -9141,6 +9191,7 @@
       if (action === "view-editor" || action === "history" || action === "charts" || action === "weight" || action === "records" || action === "settings" || action === "theme" || action === "pick" || action === "step" || action === "meal-day" || action === "view-piano" || action === "view-peso" || action === "rest-default-minus" || action === "rest-default-plus" || action === "apply-progress" || action === "copy-last") {
         haptic(10);
       }
+      if (action === "today") { if (!data) return; view = "today"; viewNeedsPaint.today = true; errorText = ""; render(); nativeHealthKick(); return; }
       if (action === "view-editor" || action === "back" || action === "again" || action === "continue-session") {
         if (action === "back") { goBackFromView(); return; }
         if (!data) { view = "error"; render(); return; }
@@ -9492,7 +9543,7 @@
       if (action === "native-exact") { try { var na = nativeV3(); if (na && na.openExactAlarmSettings) na.openExactAlarmSettings(); } catch (errA) {} return; }
       if (action === "cfg-paste") { cfgPaste_(); return; }
       if (action === "cfg-use") { cfgUse_(); return; }
-      if (action === "flush") { flushQueue(); return; }
+      if (action === "flush") { flushQueue(true); return; }
       if (action === "pick") { selected = button.dataset.code; errorText = ""; render(true); return; }
       if (action === "apply-progress") {
         var progEx = ensureDraft(selected)[Number(button.dataset.ex)];
@@ -9660,7 +9711,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.46.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.47.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9737,7 +9788,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.46.1");
+          window.PalestraEnhancements.openChangelogModal("v3.47.0");
         }
         return;
       }
@@ -10030,7 +10081,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.46.1"
+          version: "v3.47.0"
         });
         return;
       }
@@ -10050,7 +10101,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.46.1"
+          version: "v3.47.0"
         });
         return;
       }
@@ -10237,6 +10288,7 @@
         isPartial = true;
         isComplete = true;
       } else {
+        if (!confirmDuplicate && !(await ask("Nessuna serie è segnata come fatta. Vuoi registrare comunque tutte le serie pianificate?", "Registra serie"))) return;
         onlyDone = false;
         isPartial = false;
         isComplete = true;
@@ -10481,6 +10533,7 @@
 
     async function boot() {
       errorText = "";
+      var destination = view === "loading" || view === "welcome" || view === "error" ? "today" : view;
       var cached = readCachedState();
       var showedCache = false;
       var cachedSuggested = cached && cached.suggested;
@@ -10489,7 +10542,7 @@
         applyState(cached, false);
         if (!dateValue) dateValue = cached.today;
         if (!selected) selected = cached.suggested || "A";
-        view = "editor";
+        view = destination;
         showedCache = true;
         render();
         setRefreshing(!!navigator.onLine);
@@ -10511,9 +10564,13 @@
           var keepSelection = showedCache && selected && selected !== cachedSuggested;
           var keepDate = showedCache && dateValue && dateValue !== cachedToday;
           applyState(state, keepDrafts);
-          if (!keepDate) dateValue = state.today || dateValue;
+          if (!keepDate && state.today && dateValue !== state.today) {
+            persistDrafts();
+            dateValue = state.today;
+            drafts = loadPersistedDrafts(dateValue);
+          }
           if (!keepSelection) selected = state.suggested || selected || "A";
-          view = "editor";
+          if (view === "loading" || view === "welcome" || view === "error") view = destination;
           errorText = "";
           cfgPending = false;
           setRefreshing(false);
@@ -10537,7 +10594,7 @@
           applyState(cached, false);
           if (!dateValue) dateValue = cached.today;
           if (!selected) selected = cached.suggested || "A";
-          view = "editor";
+          view = destination;
           errorText = "Non riesco ad aggiornare: mostro l’ultima scheda salvata sul telefono.";
           render();
         } else {
@@ -10648,7 +10705,7 @@
       if (restRunning && keepEl && keepEl.paused) reassertRestLock();
     }, { capture: true, passive: true });
     restoreRest("init");
-    storeQueue(loadQueue());
+    updateQueueUi(loadQueue());
     startReminderClock();
     nativePushCoach();
     applyTheme(loadThemePref());
@@ -10979,7 +11036,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.46.1");
+          window.PalestraEnhancements.maybeShowChangelog("v3.47.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

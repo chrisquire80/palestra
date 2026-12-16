@@ -1412,3 +1412,10 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
   color: var(--chalk-text);
 }
 .settings-group-title:first-of-type { margin-top: 6px; }
+
+/* Focus: position remains visible while keeping the main action easy to reach. */
+.focus-session-progress {height:5px;margin:2px 12px 8px;background:var(--bar-track);border-radius:8px;overflow:hidden;}
+.focus-session-progress i {display:block;height:100%;background:var(--chalk);border-radius:8px;}
+.focus-overlay .focus-step {min-height:48px;min-width:48px;}
+.focus-overlay .focus-done-btn {min-height:56px;}
+.focus-overlay .focus-rest-acts button {min-height:44px;}

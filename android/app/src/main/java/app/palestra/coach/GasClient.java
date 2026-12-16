@@ -76,7 +76,12 @@ final class GasClient {
                 String loc = c.getHeaderField("Location");
                 c.disconnect();
                 if (loc == null || loc.isEmpty()) throw new Exception("redirect");
-                current = new URL(new URL(current), loc).toString();
+                URL next = new URL(new URL(current), loc);
+                String host = next.getHost();
+                if (!"https".equals(next.getProtocol()) ||
+                        !("script.google.com".equalsIgnoreCase(host) || "script.googleusercontent.com".equalsIgnoreCase(host)))
+                    throw new SecurityException("Redirect GAS non consentito");
+                current = next.toString();
                 continue;
             }
             InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();

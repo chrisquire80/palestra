@@ -132,14 +132,20 @@ const server = http.createServer((req, res) => {
   const e1 = await page.$eval('[data-chart="weight-load"]', (el) => el.innerText);
   check('1RM mode names the exercise', e1.indexOf('Panca piana') !== -1 && e1.indexOf('1RM') !== -1);
 
-  await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'dark'); });
+  await page.evaluate(() => { applyTheme('dark'); render(true); });
+  await page.$eval('[data-action="chart-load"][data-mode="tonnage"]', el => el.scrollIntoView({block:"center"}));
   await page.click('[data-action="chart-load"][data-mode="tonnage"]');
+  await page.waitForFunction(() => {
+    const svg = document.querySelector('[data-chart="weight-load"] svg');
+    const token = getComputedStyle(document.documentElement).getPropertyValue('--chalk-text').trim().toLowerCase();
+    return svg && svg.outerHTML.toLowerCase().includes(token);
+  }, { timeout: 4000 });
   const darkSvg = await page.$eval('[data-chart="weight-load"] svg', (el) => el.outerHTML);
   const darkChalk = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--chalk-text').trim().toLowerCase());
   check('dark theme weight line uses active --chalk-text token', !!darkChalk && darkSvg.toLowerCase().indexOf(darkChalk) !== -1, darkChalk);
 
-  await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'light'); });
-  await page.click('[data-action="history"]');
+  await page.evaluate(() => { applyTheme('light'); render(true); });
+  await page.evaluate(() => document.querySelector('.tab-btn[data-action="history"]').click());
   await page.waitForFunction(() => document.body.innerText.indexOf('Scarica CSV') !== -1);
   check('storico has file export', (await page.evaluate(() => document.body.innerText)).indexOf('punto e virgola') !== -1);
 
@@ -195,7 +201,7 @@ const server = http.createServer((req, res) => {
   const trainerShare = await page.evaluate(() => window.__exports[window.__exports.length - 1]);
   check('android bridge shares the trainer pdf', trainerShare && trainerShare.name === 'palestra-trainer-2026-12-03.pdf' && trainerShare.mime === 'application/pdf' && trainerShare.mode === 'share' && String(trainerShare.b64).indexOf('JVBER') === 0, trainerShare);
 
-  await page.evaluate(() => document.querySelector('[data-action="report"]').click());
+  await page.evaluate(() => document.querySelector('[data-view-root="history"] [data-action="report"]').click());
   await page.waitForFunction(() => document.body.innerText.indexOf('Stampa / Salva come PDF') !== -1);
   const report = await page.evaluate(() => document.body.innerText);
   check('report explains the android print dialog', report.indexOf('stampa di Android') !== -1);
@@ -214,7 +220,7 @@ const server = http.createServer((req, res) => {
   check('settings explain the Zepp path', settings.indexOf('Collegamento account di terze parti') !== -1 && settings.indexOf('Health Connect') !== -1);
   check('settings show the watch workout', settings.indexOf('Corsa') !== -1 && settings.indexOf('Zepp') !== -1 && /8[.\u00a0\u202f]?432/.test(settings), settings.slice(settings.indexOf('Health Connect'), settings.indexOf('Health Connect') + 700));
 
-  await page.evaluate(() => document.querySelector('[data-action="history"]').click());
+  await page.evaluate(() => document.querySelector('.tab-btn[data-action="history"]').click());
   await new Promise((r) => setTimeout(r, 400));
   await page.waitForFunction(() => document.querySelector('details.session'));
   const detail = await page.evaluate(() => {
