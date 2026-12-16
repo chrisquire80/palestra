@@ -178,12 +178,14 @@ public class TodayWidget extends AppWidgetProvider {
             v.setTextColor(R.id.widget_balance, muted);
             return "Senza piano";
         }
-        v.setTextViewText(R.id.widget_balance, r.label);
-        int color = muted;
-        if ("good".equals(r.tone)) color = good;
-        else if ("bad".equals(r.tone)) color = bad;
-        v.setTextColor(R.id.widget_balance, color);
-        return r.label;
+        // A scheduled meal is not evidence that it was eaten. Report a
+        // partial log without judging it against a daily nutrition target.
+        String label = snap.confirmedKcal >= 0
+                ? "Registrate " + itInt(snap.confirmedKcal) + " kcal · " + snap.confirmedCount + "/" + snap.plannedCount + " pasti"
+                : r.label.replace("Bilancio oggi", "Stima oggi");
+        v.setTextViewText(R.id.widget_balance, label);
+        v.setTextColor(R.id.widget_balance, muted);
+        return label;
     }
 
     private static PendingIntent restBroadcast(Context ctx, int reqCode, String action) {

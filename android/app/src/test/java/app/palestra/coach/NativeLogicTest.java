@@ -348,7 +348,7 @@ public class NativeLogicTest {
         assertEquals(1050, noon.intake);
         assertEquals(880, noon.burned);
         assertEquals(170, noon.balance);
-        assertEquals("bad", noon.tone);
+        assertEquals("none", noon.tone);
         assertEquals("Bilancio oggi +170 kcal · 12:00", noon.label);
 
         int[] mins = new int[]{8 * 60, 13 * 60, 20 * 60};
@@ -357,7 +357,7 @@ public class NativeLogicTest {
         assertEquals(1100, at14.intake);
         assertEquals(1227, at14.burned);
         assertEquals(-127, at14.balance);
-        assertEquals("good", at14.tone);
+        assertEquals("none", at14.tone);
         assertEquals("Bilancio oggi -127 kcal · 14:00", at14.label);
 
         BalanceSoFar.Result cheat = BalanceSoFar.compute(true, 2100, 400, 1760, 0, null, null, 60, "cut", -400);
@@ -367,7 +367,7 @@ public class NativeLogicTest {
 
         BalanceSoFar.Result skipped = BalanceSoFar.compute(true, 2100, -600, 1760, 0, null, null, 12 * 60, "keep", 0);
         assertEquals(450, skipped.intake);
-        assertEquals("bad", skipped.tone);
+        assertEquals("none", skipped.tone);
 
         BalanceSoFar.Result none = BalanceSoFar.compute(false, 0, 0, 1760, 0, null, null, 12 * 60, "cut", -400);
         assertFalse(none.hasBalance);
@@ -625,6 +625,20 @@ public class NativeLogicTest {
         assertEquals(50.0, second.totalWatch, 0.6);
         assertEquals(0.0, second.totalOurs, 0.1);
         assertTrue(second.active.isEmpty());
+    }
+
+    @Test
+    public void energyIntervalsNeverDoubleCountSameMinute() {
+        ZoneId zone=ZoneId.of("Europe/Rome");
+        long a=zoned(2026,12,14,9,0,zone), b=a+3600000;
+        EnergyDays.Day d=EnergyDays.bucket(
+            Arrays.asList(new EnergyDays.Slice(a,b,120,false),new EnergyDays.Slice(a+1800000,b+1800000,120,false)),
+            Arrays.asList(new EnergyDays.Slice(a,b,100,false),new EnergyDays.Slice(a,b,100,false)),
+            Collections.emptyList(),zone,LocalDate.of(2026,12,14),LocalDate.of(2026,12,14)).get(0);
+        assertEquals(180.0,d.totalWatch,0.01);
+        assertEquals(90L,d.totalCoverageMin);
+        assertEquals(100.0,d.activeWatch,0.01);
+        assertEquals(100,d.active.stream().mapToInt(iv->iv.kcal).sum());
     }
 
     private static long zoned(int y, int m, int d, int h, int min, ZoneId zone) {

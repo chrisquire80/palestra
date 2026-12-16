@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 
 /**
  * Raggruppa le calorie di Health Connect per giorno locale, senza sommare due volte
@@ -61,6 +62,7 @@ public final class EnergyDays {
         public final String date;
         public double totalWatch;
         public double totalOurs;
+        public long totalCoverageMin;
         public double activeWatch;
         public double activeOurs;
         public double basal;
@@ -110,11 +112,16 @@ public final class EnergyDays {
             long dayEnd = cursor.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L;
             day.basal = basalOn(basals, dayEnd);
             if (acc != null) {
-                day.totalWatch = deduped(filter(acc.totals, false));
+                List<Slice> watchTotals = nonOverlapping(filter(acc.totals, false));
+                day.totalWatch = sumKcal(watchTotals);
+                long coverageMs = 0;
+                for (Slice t : watchTotals) coverageMs += Math.max(0, t.endMs - t.startMs);
+                day.totalCoverageMin = Math.round(coverageMs / 60000.0);
                 day.totalOurs = deduped(filter(acc.totals, true));
-                day.activeWatch = deduped(filter(acc.actives, false));
+                List<Slice> watchActive = nonOverlapping(filter(acc.actives, false));
+                day.activeWatch = sumKcal(watchActive);
                 day.activeOurs = deduped(filter(acc.actives, true));
-                day.active.addAll(coalesce(filter(acc.actives, false), zone));
+                day.active.addAll(coalesce(watchActive, zone));
             }
             out.add(day);
         }
@@ -183,42 +190,54 @@ public final class EnergyDays {
         return out;
     }
 
-    /** Se due fette si sovrappongono per almeno metà della più corta, resta la più alta, non la somma. */
-    static double deduped(List<Slice> slices) {
-        if (slices == null || slices.isEmpty()) return 0;
-        List<Slice> sorted = new ArrayList<Slice>(slices);
-        sorted.sort(Comparator.comparingLong(s -> s.startMs));
-        List<Range> acc = new ArrayList<Range>();
-        for (int i = 0; i < sorted.size(); i++) {
-            Slice s = sorted.get(i);
-            if (s == null || !(s.kcal > 0) || Double.isNaN(s.kcal)) continue;
-            long a = s.startMs;
-            long b = s.endMs;
-            if (b < a) {
-                long tmp = a;
-                a = b;
-                b = tmp;
+    /** Integrate the maximum energy density on each elementary interval.
+     * Overlaps never sum; the non-overlapping portions of both records remain.
+     * Health Connect does not guarantee that raw records are deduplicated.
+     */
+    static List<Slice> nonOverlapping(List<Slice> slices) {
+        List<Slice> valid = new ArrayList<>();
+        TreeSet<Long> points = new TreeSet<>();
+        Map<Long, Double> instants = new HashMap<>();
+        if (slices == null) return valid;
+        for (Slice s : slices) {
+            if (s == null || !(s.kcal > 0) || !Double.isFinite(s.kcal)) continue;
+            long a = Math.min(s.startMs, s.endMs);
+            long b = Math.max(s.startMs, s.endMs);
+            if (a == b) {
+                instants.merge(a, s.kcal, Math::max);
+                continue;
             }
-            boolean merged = false;
-            for (int r = 0; r < acc.size(); r++) {
-                Range range = acc.get(r);
-                long ov = Math.min(b, range.end) - Math.max(a, range.start);
-                long shorter = Math.min(Math.max(0, b - a), Math.max(0, range.end - range.start));
-                boolean samePoint = shorter == 0 && a == range.start;
-                if (samePoint || (shorter > 0 && ov * 2 >= shorter)) {
-                    range.start = Math.min(range.start, a);
-                    range.end = Math.max(range.end, b);
-                    range.kcal = Math.max(range.kcal, s.kcal);
-                    merged = true;
-                    break;
-                }
-            }
-            if (!merged) acc.add(new Range(a, b, s.kcal));
+            valid.add(new Slice(a, b, s.kcal, s.ours));
+            points.add(a);
+            points.add(b);
         }
+        List<Slice> result = new ArrayList<>();
+        Long last = null;
+        for (Long next : points) {
+            if (last != null && next > last) {
+                double rate = 0;
+                for (Slice s : valid) {
+                    if (s.startMs < next && s.endMs > last) rate = Math.max(rate, s.kcal / (s.endMs - s.startMs));
+                }
+                if (rate > 0) result.add(new Slice(last, next, rate * (next-last), false));
+            }
+            last = next;
+        }
+        for (Map.Entry<Long,Double> point : instants.entrySet()) {
+            boolean covered = false;
+            for (Slice s : valid) if (s.startMs <= point.getKey() && s.endMs >= point.getKey()) { covered = true; break; }
+            if (!covered) result.add(new Slice(point.getKey(),point.getKey(),point.getValue(),false));
+        }
+        return result;
+    }
+
+    private static double sumKcal(List<Slice> slices) {
         double sum = 0;
-        for (int i = 0; i < acc.size(); i++) sum += acc.get(i).kcal;
+        for (Slice slice : slices) sum += slice.kcal;
         return sum;
     }
+
+    static double deduped(List<Slice> slices) { return sumKcal(nonOverlapping(slices)); }
 
     private static List<Interval> coalesce(List<Slice> slices, ZoneId zone) {
         List<Slice> sorted = new ArrayList<Slice>();

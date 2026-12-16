@@ -154,10 +154,10 @@ test("anatomical muscle recovery map classifies fatigued, recovering, and fresh"
   const map = pe.computeMuscleRecoveryMap(history, "2026-12-05");
   assert.strictEqual(map.Petto.state, "fatigued");
   assert.strictEqual(map.Dorso.state, "recovering");
-  assert.strictEqual(map.Gambe.state, "fresh");
+  assert.strictEqual(map.Gambe.state, "unknown");
   const svgHtml = pe.renderBodyHeatmapHtml(map, "Petto");
   assert.ok(svgHtml.includes("data-muscle=\"Petto\""));
-  assert.ok(svgHtml.includes("Affaticato"));
+  assert.ok(svgHtml.includes("Stimolo recente"));
 });
 
 test("Italian voice parser handles kg, half-kg, reps, RIR, notes, and done", () => {
@@ -311,7 +311,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.47.0");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.48.0");
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {

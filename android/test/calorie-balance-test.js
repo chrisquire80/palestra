@@ -417,7 +417,7 @@ test("balance so far prorates the plan when meals have no times and uses clocks 
   assert.strictEqual(noon.intake, 1050);
   assert.strictEqual(noon.burned, 880);
   assert.strictEqual(noon.balance, 170);
-  assert.strictEqual(noon.tone, "bad");
+  assert.strictEqual(noon.tone, "none");
   assert.strictEqual(noon.label, "Bilancio oggi +170 kcal · 12:00");
 
   const plan = { days: [{ name: "Lunedì", totals: { kcal: 2100 }, meals: [
@@ -438,7 +438,7 @@ test("balance so far prorates the plan when meals have no times and uses clocks 
   assert.strictEqual(at14.intake, 1100);
   assert.strictEqual(at14.burned, 1227);
   assert.strictEqual(at14.balance, -127);
-  assert.strictEqual(at14.tone, "good");
+  assert.strictEqual(at14.tone, "none");
   assert.strictEqual(at14.label, "Bilancio oggi -127 kcal · 14:00");
 
   const untuned = { days: [{ name: "Lunedì", meals: [{ name: "Colazione", macros: { kcal: 400 } }, { name: "Pranzo", macros: { kcal: 700 } }] }] };
@@ -449,7 +449,7 @@ test("balance so far prorates the plan when meals have no times and uses clocks 
   assert.strictEqual(cheat.balance, 415);
   const skipped = bal.balanceSoFar({ planKcal: 2100, restingFull: 1760, activityKcal: 0, minuteOfDay: 12 * 60, delta: -600, goal: { mode: "keep", target: 0 } });
   assert.strictEqual(skipped.intake, 450);
-  assert.strictEqual(skipped.tone, "bad");
+  assert.strictEqual(skipped.tone, "none");
   assert.strictEqual(bal.balanceSoFar({ restingFull: 1760, minuteOfDay: 12 * 60 }).balance, null);
   assert.strictEqual(bal.balanceSoFar({ planKcal: 2100, restingFull: 1760, activityKcal: 0, minuteOfDay: 18 * 60 + 40, delta: -1320, goal: { mode: "cut" } }).label, "Bilancio oggi -1.056 kcal · 18:40");
 });
@@ -467,4 +467,33 @@ test("manifest declares the calorie reads and not new write permissions", () => 
   const bridge = fs.readFileSync(path.join(ROOT, "android/app/src/main/java/app/palestra/coach/HealthBridge.kt"), "utf8");
   assert.ok(bridge.includes("ActiveCaloriesBurnedRecord"));
   assert.ok(bridge.includes("BasalMetabolicRateRecord"));
+});
+
+test("active aggregate wins over total; partial total subtracts only covered resting energy",()=>{
+  const base={date:"2026-12-14",today:"2026-12-14",minuteOfDay:720,weights:[{date:"2026-12-14",kg:80}],mode:"on"};
+  const a=bal.dailyBalance({...base,health:{energyDays:[{date:base.date,activeWatch:350,totalWatch:1450}]}});
+  assert.equal(a.burned,2110);assert.equal(a.partialBurned,1230);
+  const b=bal.dailyBalance({...base,health:{energyDays:[{date:base.date,totalWatch:1000,totalCoverageMin:720}]}});
+  assert.equal(b.burned,1880);assert.equal(b.partialBurned,1000);
+  // A low total is not an active-only record.
+  const c=bal.dailyBalance({...base,minuteOfDay:360,health:{energyDays:[{date:base.date,totalWatch:500,totalCoverageMin:360}]}});
+  assert.equal(c.partialBurned,500);
+});
+test("duplicate active intervals from older bridge cannot exceed deduped active total",()=>{
+  const date="2026-12-14",a=dayMs(date,10,0),b=dayMs(date,11,0);
+  const x=bal.dailyBalance({date,today:date,mode:"on",weights:[{date,kg:80}],health:{energyDays:[{date,activeWatch:250,active:[{s:a,e:b,k:250},{s:a,e:b,k:250}]}]}});
+  assert.equal(x.burned,2010);
+});
+test("actual check marks are separate from plan, and absent meals are unknown",()=>{
+ const date="2026-12-14",mealPlan={days:[{name:"Lunedì",totals:{kcal:2100},meals:[{name:"Colazione",macros:{kcal:400}},{name:"Pranzo",macros:{kcal:700}},{name:"Cena",macros:{kcal:1000}}]}]};
+ const ctx={date,today:date,mealPlan,minuteOfDay:720,weights:[{date,kg:80}],mode:"web"};
+ const no=bal.dailyBalance(ctx);assert.equal(no.confirmed.kcal,null);assert.equal(no.partialBalance,null);
+ const yes=bal.dailyBalance({...ctx,mealChecks:[{date,meal:"Colazione",done:true},{date,meal:"Pranzo",done:false}]});
+ assert.equal(yes.intake,2100);assert.equal(yes.confirmed.kcal,400);assert.equal(yes.confirmed.count,1);assert.equal(yes.partialBurned,880);
+ assert.equal(yes.partialBalance,-480);assert.equal(yes.confirmed.complete,false);
+});
+test("period totals use same comparable days and very large deficits are not marked successful",()=>{
+ const s=bal.summarizeDays([{date:"2026-12-14",intake:2000,burned:2400,balance:-400},{date:"2026-12-15",intake:null,burned:2200,intakeMissing:true}]);
+ assert.equal(s.burned,2400);assert.equal(s.burnedAll,4600);assert.equal(s.intake-s.burned,s.balance);
+ assert.notEqual(bal.goalTone(-1800,{mode:"cut",target:-400}),"good");
 });

@@ -99,7 +99,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.47.0');
+      localStorage.setItem('palestra-seen-version', 'v3.48.0');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -139,7 +139,7 @@ async function run() {
     await page.click('[data-balance] summary');
     const balanceText = await page.$eval('[data-balance]', (el) => el.textContent || '');
     assert.ok(balanceText.includes('Bilancio'), 'diet view shows the calorie balance');
-    assert.ok(balanceText.includes('Mangiate') && balanceText.includes('Bruciate'), balanceText.slice(0, 240));
+    assert.ok(balanceText.includes('Piano stimato') && balanceText.includes('Consumo stimato'), balanceText.slice(0, 240));
     assert.ok(balanceText.includes('MET') && balanceText.includes('Palestra'), 'method explains Palestra workouts');
     await page.click('[data-action="balance-scope"][data-scope="week"]');
     await page.waitForFunction(() => {

@@ -203,7 +203,7 @@
     var cm = Number(p.heightCm);
     var kg = Number(weightKg);
     if (sex !== "m" && sex !== "f") return null;
-    if (!(age >= 14 && age <= 90) || !(cm >= 140 && cm <= 230)) return null;
+    if (!(age >= 18 && age <= 90) || !(cm >= 140 && cm <= 230)) return null;
     if (!(kg >= 35 && kg <= 200)) return null;
     var bmr = 10 * kg + 6.25 * cm - 5 * age + (sex === "m" ? 5 : -161);
     if (!(bmr >= 900 && bmr <= 2800)) return null;
@@ -271,9 +271,7 @@
     if (balance == null || !isFinite(Number(balance))) return "none";
     var g = normalizeGoal(goal);
     var b = Number(balance);
-    if (g.mode === "bulk") return b > 0 ? "good" : (b < 0 ? "bad" : "none");
-    if (g.mode === "keep") return Math.abs(b - g.target) <= 150 ? "good" : "bad";
-    return b < 0 ? "good" : (b > 0 ? "bad" : "none");
+    return Math.abs(b - g.target) <= 150 ? "good" : "bad";
   }
 
   function goalLabel(mode) {
@@ -340,6 +338,40 @@
       return Math.round(n);
     }
     return null;
+  }
+
+  function confirmedMeals(mealPlan, date, checks) {
+    var day = ((mealPlan && mealPlan.days) || []).find(function (d) { return d && weekdayIndexFromName(d.name) === utcDowMon(date); });
+    var meals = (day && day.meals) || [], byName = Object.create(null);
+    (checks || []).forEach(function (c) { if (c && c.date === date && c.meal) byName[c.meal] = c.done === true || c.done === 1 || String(c.done).toLowerCase() === "true"; });
+    var count = 0, missing = 0, kcal = 0;
+    meals.forEach(function (m) {
+      if (!m || !byName[m.name]) return;
+      count++;
+      var k = m.macros && m.macros.kcal != null ? Number(m.macros.kcal) : NaN;
+      if (isFinite(k) && k >= 0) kcal += k; else missing++;
+    });
+    return { count: count, planned: meals.length, kcal: count && !missing ? Math.round(kcal) : null, complete: meals.length > 0 && count === meals.length && !missing };
+  }
+
+  // Union of time intervals, so overlapping exercise records consume the
+  // same watch energy only once.
+  function coveredMs(start, end, windows) {
+    var spans = (windows || []).map(function (w) {
+      return [Math.max(start, w.start), Math.min(end, w.end)];
+    }).filter(function (a) { return a[1] > a[0]; }).sort(function (a,b) { return a[0]-b[0]; });
+    var total=0, last=start;
+    spans.forEach(function (a) { var s=Math.max(last,a[0]); if (a[1]>s) total+=a[1]-s; last=Math.max(last,a[1]); });
+    return total;
+  }
+
+  function uncoveredKcal(intervals, start, end, windows) {
+    var sum=0;
+    (intervals || []).forEach(function (iv) {
+      var a=Math.max(start,Number(iv.s)), b=Math.min(end,Number(iv.e)), len=Number(iv.e)-Number(iv.s);
+      if (b>a && len>0 && Number(iv.k)>0) sum+=Number(iv.k)*(b-a-coveredMs(a,b,windows))/len;
+    });
+    return sum;
   }
 
   function normalizeSession(s) {
@@ -409,6 +441,7 @@
   function healthDay(health, date, today) {
     var out = {
       totalWatch: 0,
+      totalCoverageMin: 0,
       activeWatch: 0,
       basal: 0,
       steps: 0,
@@ -429,9 +462,10 @@
         var row = health.energyDays[i];
         if (!row || row.date !== date) continue;
         out.totalWatch = Number(row.totalWatch) || 0;
+        out.totalCoverageMin = Number(row.totalCoverageMin) || 0;
         out.activeWatch = Number(row.activeWatch) || 0;
         out.basal = Number(row.basal) || 0;
-        out.active = row.active || [];
+        out.active = Array.isArray(row.active) ? row.active : [];
         break;
       }
     } else if (date === today && Number(health.caloriesBurned) > 0) {
@@ -444,6 +478,7 @@
       if (stepsRows[i] && stepsRows[i].date === date) out.steps = Number(stepsRows[i].steps) || 0;
     }
     if (!out.steps && date === today && health.steps != null) out.steps = Number(health.steps) || 0;
+    if (!out.totalWatch && date === today && !Array.isArray(health.energyDays) && Number(health.caloriesBurned)>0) out.totalWatch=Number(health.caloriesBurned);
     if (!out.basal && date === today && Number(health.basalKcal) > 0) out.basal = Number(health.basalKcal);
     return out;
   }
@@ -486,12 +521,24 @@
     var planKcal = intakeForDate(o.mealPlan, date);
     var eaten = adjustedIntake(planKcal, o.adjustments && o.adjustments[date]);
     var intake = eaten.intake;
+    var confirmed = confirmedMeals(o.mealPlan, date, o.mealChecks);
     var weight = weightOn(o.weights, date, o.healthWeightKg);
     var health = mode === "on" ? healthDay(o.health, date, today) : healthDay(null, date, today);
     var horizon = mode === "on" ? healthHorizon(o.health, today) : null;
-    var healthMissing = !future && (mode !== "on" || !horizon || date < horizon.start || date > horizon.end);
+    var healthMissing = !future && (mode !== "on" || !horizon || date < horizon.start || date > horizon.end ||
+      !(health.activeWatch > 0 || health.totalWatch > 0 || health.steps > 0 || health.active.length || health.workouts.some(function(w){return w.source !== "palestra";})));
+    var minute = date === today && o.minuteOfDay != null ? Math.max(0, Math.min(1440, Number(o.minuteOfDay)||0)) : 1440;
+    var watchMinute = date === today && o.watchMinute != null ? Math.min(minute, Math.max(0,Number(o.watchMinute)||0)) : minute;
     var restChoice = chooseResting(weight.kg, health.basal, o.profile, weight.assumed);
     var resting = restChoice.kcal;
+    // Older Android versions sometimes sum overlapping active intervals
+    // while activeWatch is deduplicated. Bound interval energy to that budget.
+    var reportedActive = health.active.reduce(function(sum,iv){return sum+(iv && Number(iv.e)>Number(iv.s) ? Math.max(0,Number(iv.k)||0) : 0);},0);
+    if (health.activeWatch>0 && reportedActive>health.activeWatch) {
+      var ratio=health.activeWatch/reportedActive;
+      health.active=health.active.map(function(iv){return {s:iv.s,e:iv.e,k:Number(iv.k)*ratio};});
+      reportedActive=health.activeWatch;
+    }
     var lines = [];
     if (future) {
       return {
@@ -566,6 +613,7 @@
 
     var inside = 0;
     var palestraOnly = 0;
+    var unknownWindow = 0;
     var gymMin = 0;
     var windows = [];
     var restDetail = "Formula di Mifflin-St Jeor, con età, altezza, sesso e ultimo peso.";
@@ -583,9 +631,12 @@
       var item = prepared[p];
       if (!(item.gross > 0) && !(item.dur > 0)) continue;
       var matched = matchOf[p] != null ? healthSessions[matchOf[p]] : null;
-      var measured = item.end > item.start ? kcalInWindow(health.active, item.start, item.end) : 0;
-      var useWatch = !!(matched && measured >= 20);
-      var kcal = useWatch ? Math.round(measured) : item.gross;
+      var knownWindow = item.end > item.start;
+      var overlap = knownWindow ? coveredMs(item.start,item.end,windows) : 0;
+      var fraction = knownWindow ? Math.max(0,1-overlap/(item.end-item.start)) : 1;
+      var measured = knownWindow ? uncoveredKcal(health.active,item.start,item.end,windows) : 0;
+      var useWatch = measured > 0;
+      var kcal = useWatch ? Math.round(measured) : Math.round(item.gross*fraction);
       if (!(kcal > 0)) continue;
       var detail;
       if (useWatch) {
@@ -600,7 +651,8 @@
           : "Allenamento in Palestra. Orario sconosciuto, non unito al watch: stima MET al netto del riposo.";
         palestraOnly += kcal;
       }
-      if (item.dur > 0) gymMin += item.dur;
+      if (!knownWindow) unknownWindow += kcal;
+      if (item.dur > 0) gymMin += item.dur*fraction;
       if (item.end > item.start) windows.push({ start: item.start, end: item.end });
       lines.push({ source: "palestra", label: item.label, kcal: kcal, detail: detail, fromWatch: useWatch, measured: useWatch });
     }
@@ -609,57 +661,51 @@
       for (h = 0; h < healthSessions.length; h++) {
         var hsess = healthSessions[h];
         if (hsess.used) continue;
-        var measuredH = hsess.end > hsess.start ? kcalInWindow(health.active, hsess.start, hsess.end) : 0;
-        var hkcal = measuredH >= 20
-          ? Math.round(measuredH)
-          : estimateNetTypeKcal(hsess.w.type, hsess.dur, weight.kg);
+        var knownH=hsess.end>hsess.start;
+        var fracH=knownH ? Math.max(0,1-coveredMs(hsess.start,hsess.end,windows)/(hsess.end-hsess.start)) : 1;
+        var measuredH = knownH ? uncoveredKcal(health.active, hsess.start, hsess.end,windows) : 0;
+        var hkcal = measuredH > 0 ? Math.round(measuredH) : Math.round(estimateNetTypeKcal(hsess.w.type, hsess.dur, weight.kg)*fracH);
         if (!(hkcal > 0)) continue;
         inside += hkcal;
-        if (hsess.dur > 0) gymMin += hsess.dur;
+        if(!knownH) unknownWindow+=hkcal;
+        if (hsess.dur > 0) gymMin += hsess.dur*fracH;
         if (hsess.end > hsess.start) windows.push({ start: hsess.start, end: hsess.end });
         var who = hsess.w.sourceName || (hsess.w.source === "zepp" ? "Zepp" : "Watch");
         lines.push({
           source: "health",
           label: (hsess.w.title || hsess.w.type || "Attività") + " · " + who,
           kcal: hkcal,
-          detail: measuredH >= 20
+          detail: measuredH > 0
             ? "Solo dal watch, non è un allenamento registrato in Palestra."
             : "Solo dal watch, senza kcal misurate: stima MET al netto del riposo.",
-          measured: measuredH >= 20
+          measured: measuredH > 0
         });
       }
 
       var other = 0;
       var otherDetail = "";
       if (health.active && health.active.length) {
-        var sum = 0;
-        for (i = 0; i < health.active.length; i++) {
-          var iv = health.active[i];
-          if (!iv) continue;
-          var s0 = Number(iv.s), e0 = Number(iv.e), k0 = Number(iv.k);
-          if (!(e0 > s0) || !(k0 > 0)) continue;
-          var covered = 0;
-          var w;
-          for (w = 0; w < windows.length; w++) {
-            covered += overlapMs(s0, e0, windows[w].start, windows[w].end);
-          }
-          var len = e0 - s0;
-          if (covered > len) covered = len;
-          sum += k0 * (1 - covered / len);
-        }
-        other = Math.round(sum);
-        otherDetail = "Calorie attive del watch fuori dalle sessioni già in elenco.";
-      } else if (health.totalWatch > 0) {
-        var total = health.totalWatch;
-        var totalIsActiveOnly = total < resting * 0.55;
-        other = totalIsActiveOnly
-          ? Math.max(0, Math.round(total - inside))
-          : Math.max(0, Math.round(total - resting - inside));
-        otherDetail = "Il resto delle calorie del watch, senza il riposo e senza le sessioni già in elenco.";
+        var sum = health.active.reduce(function(acc,iv){
+          var a=Number(iv.s),b=Number(iv.e),k=Number(iv.k);
+          return b>a && k>0 ? acc+k*(1-coveredMs(a,b,windows)/(b-a)) : acc;
+        },0);
+        // Unknown-time workouts may already be included in the watch energy.
+        // Consume its unattributed remainder before adding extra estimates.
+        var unattributed=Math.max(0,health.activeWatch-reportedActive);
+        other = Math.max(0,Math.round(sum+unattributed-unknownWindow));
+        otherDetail = "Calorie attive del watch fuori dagli intervalli già conteggiati; gli allenamenti senza orario possono sovrapporsi.";
+      } else if (health.activeWatch > 0 || health.totalWatch > 0) {
+        var coverage = health.totalCoverageMin > 0 ? Math.min(1440,health.totalCoverageMin) : watchMinute;
+        // Health Connect TOTAL includes basal. ACTIVE does not. No threshold
+        // or guess based on magnitude: a partial-day total can be very small.
+        var aggregate = health.activeWatch > 0 ? health.activeWatch : Math.max(0,health.totalWatch-resting*coverage/1440);
+        other = Math.max(0,Math.round(aggregate-inside-palestraOnly));
+        otherDetail = health.activeWatch>0 ? "Totale attivo Health Connect, al netto delle sessioni già stimate." :
+          "Totale Health Connect meno il riposo del periodo coperto e le sessioni già stimate. Copertura parziale possibile.";
       } else if (health.steps > 0) {
         var gymSteps = Math.min(health.steps, Math.round(gymMin * 40));
         other = stepsKcal(health.steps - gymSteps, weight.kg);
-        otherDetail = "Passi del watch non già contati dentro le sessioni.";
+        otherDetail = "Stima dai passi, sottraendo una quota approssimativa per le sessioni; altre attività non rilevate.";
       }
       if (other > 0) {
         lines.push({ source: "other", label: "Altra attività", kcal: other, detail: otherDetail });
@@ -670,20 +716,22 @@
     var burnVar = 0;
     for (i = 0; i < lines.length; i++) {
       burned += lines[i].kcal;
-      var frac = 0.2;
+      var frac = 0.30;
       if (lines[i].source === "rest") frac = lines[i].restSource === "mifflin" ? 0.08 : (lines[i].restSource === "watch" ? 0.12 : 0.18);
-      else if (lines[i].measured) frac = 0.1;
-      else if (lines[i].source === "other") frac = 0.15;
+      else if (lines[i].measured) frac = 0.30;
+      else if (lines[i].source === "other") frac = 0.35;
       burnVar += Math.pow(lines[i].kcal * frac, 2);
     }
     burned = Math.round(burned);
     var intakeMissing = intake == null;
     var intakeVar = 0;
     if (!intakeMissing) {
-      intakeVar = Math.pow(intake * 0.08, 2);
+      intakeVar = Math.pow(intake * 0.20, 2);
       if (eaten.delta) intakeVar += Math.pow(Math.abs(eaten.delta) * 0.35, 2);
     }
     var balance = intakeMissing ? null : (intake - burned);
+    var partialBurned = Math.round(resting*minute/1440 + burned-resting);
+    var partialConfirmed = confirmed.kcal;
     var margin = null;
     if (balance != null) margin = Math.max(50, round10(Math.sqrt(burnVar + intakeVar)));
     var note = "";
@@ -691,13 +739,18 @@
     else if (mode === "wait") note = "In attesa del watch. Intanto: riposo e allenamenti registrati in Palestra.";
     else if (mode === "off") note = "Health Connect non è disponibile o manca il permesso. Stima da riposo e allenamenti Palestra.";
     else if (healthMissing) note = "Per questo giorno non ho il watch (data troppo indietro o non sincronizzata). Conto riposo e allenamenti Palestra.";
-    else if (health.legacy && palestraOnly > 0) note = "App senza calorie attive ora per ora: un allenamento solo di Palestra è sommato per intero.";
+    else if (health.legacy || unknownWindow > 0) note = "Dati aggregati o allenamenti senza orario: possibile sovrapposizione; il calcolo evita di sommarli integralmente al watch.";
 
     return {
       date: date,
       future: false,
       intake: intake,
       planKcal: eaten.plan,
+      confirmed: confirmed,
+      partialBurned: partialBurned,
+      partialConfirmed: partialConfirmed,
+      partialBalance: partialConfirmed == null ? null : partialConfirmed-partialBurned,
+      minuteOfDay: minute,
       intakeDelta: eaten.delta,
       intakeKind: eaten.kind,
       intakeMissing: intakeMissing,
@@ -724,6 +777,8 @@
     var upcoming = 0;
     var counted = 0;
     var balanceDays = 0;
+    var pairedBurned = 0;
+    var pairedIntake = 0;
     var sigma2 = 0;
     var i;
     for (i = 0; i < (days || []).length; i++) {
@@ -736,6 +791,7 @@
       if (d.healthMissing) missingHealth++;
       if (d.burned != null) burned += d.burned;
       if (d.intake != null && !d.intakeMissing && d.burned != null) {
+        pairedBurned += d.burned; pairedIntake += d.intake;
         balance += d.intake - d.burned;
         balanceDays++;
         if (d.margin) sigma2 += d.margin * d.margin;
@@ -743,7 +799,8 @@
     }
     return {
       intake: withIntake ? Math.round(intake) : null,
-      burned: counted ? Math.round(burned) : null,
+      burned: balanceDays ? Math.round(pairedBurned) : (counted ? Math.round(burned) : null),
+      burnedAll: counted ? Math.round(burned) : null,
       balance: balanceDays ? Math.round(balance) : null,
       days: (days || []).length,
       counted: counted,
@@ -753,7 +810,7 @@
       upcoming: upcoming,
       balanceDays: balanceDays,
       avgIntake: withIntake ? Math.round(intake / withIntake) : null,
-      avgBurned: counted ? Math.round(burned / counted) : null,
+      avgBurned: balanceDays ? Math.round(pairedBurned/balanceDays) : (counted ? Math.round(burned / counted) : null),
       avgBalance: balanceDays ? Math.round(balance / balanceDays) : null,
       margin: balanceDays && sigma2 ? Math.max(50, round10(Math.sqrt(sigma2))) : null,
       incomplete: missingIntake > 0 || missingHealth > 0
@@ -798,6 +855,9 @@
         weights: o.weights,
         healthWeightKg: o.healthWeightKg,
         mealPlan: o.mealPlan,
+        mealChecks: o.mealChecks,
+        minuteOfDay: o.minuteOfDay,
+        watchMinute: o.watchMinute,
         sessions: o.sessions,
         health: o.health,
         mode: o.mode,
@@ -820,7 +880,7 @@
     };
   }
 
-  var METHOD = "Ogni allenamento registrato in Palestra entra nel consumo. Se la stessa sessione è anche in Health Connect e gli orari si sovrappongono, la conto una volta sola e, se il watch ha misurato le kcal, uso quelle. Le stime MET sono al netto del riposo (MET − 1): il metabolismo di quelle ore è già nel riposo delle 24 ore. Il riposo è Mifflin-St Jeor se in Impostazioni ci sono sesso, età e altezza, con l’ultimo peso. Altrimenti il metabolismo basale del watch, se è fra 1.000 e 2.800 kcal. Solo in ultimo, circa 22 kcal per kg. Il ± combina in quadratura: 8% sul riposo con la formula, 12% sul basale del watch, 18% sul ripiego, 20% sulle stime MET, 10% sulle kcal misurate, 15% sull’altra attività, 8% sul piano e 35% sullo sgarro o sul pasto saltato. Le mangiate sono il piano più lo scarto del giorno.";
+  var METHOD = "Il consumo è una stima, non una misurazione clinica. Riposo: Mifflin-St Jeor per il profilo adulto, basale del watch o ripiego indicativo. Le calorie attive Health Connect escludono il riposo; il totale lo include. Non si sommano le due fonti e si evitano sovrapposizioni tra sessioni. In assenza di dati si stimano gli allenamenti con MET netti e i passi disponibili; attività quotidiane non rilevate e termogenesi non sono misurate separatamente. L’introito stimato usa il piano attuale, anche per date passate; i pasti confermati sono mostrati separatamente. Non presume che siano stati mangiati. Il ± è una fascia indicativa, non un intervallo statistico validato; errori sistematici e pasti non registrati possono essere maggiori.";
 
   var KCAL_PER_KG = 7700;
 
@@ -858,7 +918,7 @@
     }
     if (!first || !last) return { ok: false, reason: "few" };
     var span = enumerateDates(addDays(first.date, 1), last.date).length;
-    if (span < 4) return { ok: false, reason: "short" };
+    if (span < 14) return { ok: false, reason: "short" };
     var estimated = 0;
     var known = 0;
     var missing = 0;
@@ -868,7 +928,7 @@
       if (d.balance == null || d.intakeMissing) missing++;
       else { estimated += d.balance; known++; }
     }
-    if (known < 4 || known * 2 < span) return { ok: false, reason: "incomplete", known: known, span: span };
+    if (known !== span || missing > 0) return { ok: false, reason: "incomplete", known: known, span: span };
     var implied = Math.round((last.kg - first.kg) * KCAL_PER_KG);
     var perDay = (implied - estimated) / span;
     return {
@@ -913,13 +973,13 @@
     var label = tone === "surplus" ? "Surplus" : (tone === "deficit" ? "Deficit" : (tone === "even" ? "In pari" : "Saldo"));
     var value = balance == null ? "—" : itInt(Math.abs(balance));
     var band = margin ? (" ± " + itInt(margin)) : "";
-    var good = goalTone(balance, goal);
+    var good = margin && Math.abs(balance)<=margin ? "none" : goalTone(balance, goal);
     return '<div class="cal-cell is-' + tone + " is-" + good + '"><span>' + label + '</span><b>' + value + '</b><small>kcal' + band + '</small></div>';
   }
 
   function intakeSmallText(missing, plan, delta) {
     if (missing) return "piano assente, non è zero";
-    if (!delta) return "kcal del piano";
+    if (!delta) return "piano, non pasti effettivi";
     var sign = delta > 0 ? "+" : "−";
     return "piano " + itInt(plan) + " " + sign + " " + itInt(Math.abs(delta));
   }
@@ -928,8 +988,8 @@
     var intakeValue = intake == null ? "—" : itInt(intake);
     var burnedValue = burned == null ? "—" : itInt(burned);
     return '<div class="cal-grid">' +
-      '<div class="cal-cell"><span>Mangiate</span><b>' + intakeValue + '</b><small>' + esc(intakeSmallText(intakeMissing, plan, delta)) + '</small></div>' +
-      '<div class="cal-cell"><span>Bruciate</span><b>' + burnedValue + '</b><small>kcal</small></div>' +
+      '<div class="cal-cell"><span>Piano stimato</span><b>' + intakeValue + '</b><small>' + esc(intakeSmallText(intakeMissing, plan, delta)) + '</small></div>' +
+      '<div class="cal-cell"><span>Consumo stimato</span><b>' + burnedValue + '</b><small>kcal</small></div>' +
       saldoCell(balance, margin, goal) +
       "</div>";
   }
@@ -951,16 +1011,17 @@
     var bits = [];
     if (!summary || !summary.counted) return "";
     if (summary.missingIntake > 0) {
-      bits.push(summary.missingIntake + (summary.missingIntake === 1 ? " giorno senza piano" : " giorni senza piano") + ": non contati come zero nelle mangiate.");
+      bits.push(summary.missingIntake + (summary.missingIntake === 1 ? " giorno senza piano" : " giorni senza piano") + ": non contati come zero nel piano.");
     }
     if (summary.missingHealth > 0) {
       bits.push(summary.missingHealth + (summary.missingHealth === 1 ? " giorno senza watch" : " giorni senza watch") + ": in quei giorni il consumo è solo riposo e allenamenti Palestra.");
     }
+    if (summary.missingIntake > 0 && summary.burnedAll!=null) bits.push("Consumo su tutti i giorni: "+itInt(summary.burnedAll)+" kcal.");
     if (summary.upcoming > 0) {
       bits.push(summary.upcoming + (summary.upcoming === 1 ? " giorno ancora da venire, escluso." : " giorni ancora da venire, esclusi."));
     }
     if (summary.withIntake > 0 && summary.balanceDays !== summary.counted) {
-      bits.push("Il saldo usa i " + summary.balanceDays + " giorni che hanno sia il piano sia il consumo.");
+      bits.push("Introito, consumo e saldo comparabili usano i " + summary.balanceDays + " giorni che hanno sia il piano sia il consumo.");
     }
     if (!bits.length) return "";
     return '<p class="muted">' + esc(bits.join(" ")) + "</p>";
@@ -1015,10 +1076,10 @@
         bars += '<rect class="cal-bar-out is-' + tone + '" x="' + (x + Math.floor(bw / 2) + 1) + '" y="' + (h - 14 - bh) + '" width="' + Math.max(1, Math.ceil(bw / 2)) + '" height="' + bh + '"></rect>';
       }
     }
-    var label = "Grafico di " + rows.length + " giorni: a sinistra le mangiate, a destra le bruciate. Il colore segue l’obiettivo.";
+    var label = "Grafico di " + rows.length + " giorni: a sinistra il piano alimentare, a destra il consumo stimato. Il colore segue l’obiettivo.";
     return '<div class="cal-chart-scroll"><svg class="cal-chart" width="' + w + '" height="' + h + '" role="img" aria-label="' + esc(label) + '">' +
       bars + "</svg></div>" +
-      '<p class="muted cal-legend"><span class="cal-swatch is-in"></span> Mangiate <span class="cal-swatch is-out"></span> Bruciate, colore secondo l’obiettivo</p>';
+      '<p class="muted cal-legend"><span class="cal-swatch is-in"></span> Piano alimentare <span class="cal-swatch is-out"></span> Consumo stimato, colore secondo l’obiettivo</p>';
   }
 
   function dayListHtml(days) {
@@ -1082,16 +1143,12 @@
   function realityHtml(check) {
     if (!check) return "";
     if (!check.ok) {
-      if (check.reason === "incomplete") return '<p class="muted">Confronto con la bilancia incompleto: mancano le mangiate di troppi giorni.</p>';
-      if (check.reason === "short") return '<p class="muted">Per confrontare con la bilancia servono due pesate ad almeno 4 giorni di distanza.</p>';
-      return '<p class="muted">Con due pesate, a qualche giorno di distanza, confronto la stima con il peso reale (circa 7.700 kcal per kg).</p>';
+      if (check.reason === "incomplete") return '<p class="muted">Confronto con la bilancia incompleto: mancano registrazioni di troppi giorni.</p>';
+      if (check.reason === "short") return '<p class="muted">Per confrontare con la bilancia servono due pesate ad almeno 14 giorni di distanza.</p>';
+      return '<p class="muted">Il confronto del trend del peso richiede almeno 14 giorni completi e due pesate.</p>';
     }
-    var x = itInt(Math.abs(round10(check.perDay)) || Math.abs(check.perDay));
-    var text = Math.abs(check.perDay) <= 40
-      ? ("Stima e bilancia sono vicine, scarto circa " + x + " kcal/giorno.")
-      : (check.perDay > 0
-        ? ("La stima sovrastima il consumo di circa " + x + " kcal/giorno rispetto alla bilancia.")
-        : ("La stima sottostima il consumo di circa " + x + " kcal/giorno rispetto alla bilancia."));
+    var text = "Variazione peso nel periodo: " + (check.toKg-check.fromKg).toFixed(1).replace(".",",") +
+      " kg. Idratazione, glicogeno e registrazioni incomplete influenzano il peso: non permette di attribuire lo scarto soltanto al consumo calorico.";
     return '<p class="cal-reality">' + esc(text) + "</p>";
   }
 
@@ -1109,7 +1166,14 @@
       html += '<p class="alert">La data di inizio è dopo la fine. Scegli un intervallo valido: il primo e l’ultimo giorno sono compresi.</p>';
     } else if (m.scope === "day" && m.focus) {
       var day = m.focus;
+      if (!day.future) html += '<p class="muted">Scenario del giorno: piano alimentare e consumo stimato, non consuntivo effettivo.</p>';
       html += numbersHtml(day.intake, day.burned, day.balance, day.intakeMissing && !day.future, day.margin, goal, day.planKcal, day.intakeDelta);
+      if(!day.future){
+        var c=day.confirmed || {count:0,planned:0,kcal:null};
+        html+='<div class="cal-confirmed"><h4>Pasti confermati</h4><p><b>'+ (c.kcal==null?"—":itInt(c.kcal)+" kcal") +'</b> · '+c.count+'/'+c.planned+' pasti del piano. Le voci non registrate sono sconosciute.</p>';
+        if(day.minuteOfDay<1440) html+='<p>Consumo fino a quest’ora: <b>'+itInt(day.partialBurned)+' kcal</b> (stima). Il riepilogo sopra include il riposo dell’intera giornata; non è il saldo effettivo.</p>';
+        html+='</div>';
+      }
       html += adjustHtml(day);
       if (day.note) html += '<p class="cal-source">' + esc(day.note) + "</p>";
       if (m.freshness) html += '<p class="muted">' + esc(m.freshness) + "</p>";
@@ -1119,6 +1183,7 @@
       if (day.future && day.intake != null) html += '<p class="muted">Il piano di questo giorno c’è. Il consumo si calcola da oggi indietro.</p>';
     } else {
       var s = m.summary || summarizeDays([]);
+      html += '<p class="muted">Confronto del piano e del consumo stimato nei giorni comparabili; oggi può essere incompleto.</p>';
       html += numbersHtml(s.intake, s.burned, s.balance, !s.withIntake, s.margin, goal, null, 0);
       if (m.start && m.end) html += '<p class="muted">' + esc(shortDate(m.start) + " – " + shortDate(m.end)) + ", estremi compresi.</p>";
       html += averagesHtml(s) + progressHtml(s, goal) + summaryNotes(s);
@@ -1236,7 +1301,7 @@
     var burned = burnedSoFar(o.restingFull, o.activityKcal, minute);
     var balance = intake == null ? null : (intake - burned);
     var goal = normalizeGoal(o.goal);
-    var tone = goalTone(balance, goal);
+    var tone = "none";
     var label = "";
     if (balance != null) {
       var abs = itInt(Math.abs(balance));
@@ -1271,6 +1336,7 @@
     monthBounds: monthBounds,
     presetRange: presetRange,
     intakeForDate: intakeForDate,
+    confirmedMeals: confirmedMeals,
     dailyBalance: dailyBalance,
     summarizeDays: summarizeDays,
     buildView: buildView,

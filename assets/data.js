@@ -99,6 +99,8 @@ var queueMem = [];
 var queueHydrated = false;
 var queuePersist = Promise.resolve();
 var queueInitPromise = null;
+var queueLocalWrites = Object.create(null);
+var QUEUE_FLUSH_LOCK = "palestra-queue-flush-v1";
 var flushTimer = 0;
 var QUEUE_DB = "palestra-sync";
 var QUEUE_STORE = "queue";
@@ -292,19 +294,58 @@ function initQueue() {
     queueMem = mergeQueueItems(mergeQueueItems(disk, journal), queueMem);
     queueHydrated = true;
     updateQueueUi(queueMem);
-    await persistQueueChanges(queueMem, []);
+    // Do not write the disk snapshot back: another tab may acknowledge it
+    // while this tab is hydrating. Only recover actual journal/local writes.
+    var recovery = mergeQueueItems(journal, Object.keys(queueLocalWrites).map(function (k) { return queueLocalWrites[k]; }));
+    if (recovery.length) await persistQueueChanges(recovery, []);
   })().finally(function () { queueInitPromise = null; });
   return queueInitPromise;
 }
 
 function enqueue(item) {
   item = Object.assign({}, item, { revision: newRequestId() });
+  queueLocalWrites[queueItemKey(item)] = item;
   queueMem = mergeQueueItems(loadQueue(), [item]);
   updateQueueUi(queueMem);
   journalQueue(queueMem);
   var ready = initQueue();
   ready.then(function () { return persistQueueChanges([item], []); })
-    .then(requestBackgroundSync);
+    .then(function () {
+      if (sameQueueRevision(queueLocalWrites[queueItemKey(item)] || {}, item)) delete queueLocalWrites[queueItemKey(item)];
+      requestBackgroundSync();
+    });
+}
+
+// A Web Lock coordinates same-origin tabs/WebViews that share the same
+// browser storage. The server request IDs remain the safety net for other
+// devices or browsers without Web Locks.
+function withQueueFlushLock(callback) {
+  if (!navigator.locks || typeof navigator.locks.request !== "function") return callback(false);
+  var started = false;
+  return Promise.resolve().then(function () {
+    return navigator.locks.request(QUEUE_FLUSH_LOCK, { mode: "exclusive" }, function () {
+      started = true;
+      return callback(true);
+    });
+  }).catch(function (err) {
+    // Unsupported/denied lock: preserve the old single-window behavior.
+    // Never replay a callback that already started and then failed.
+    if (!started) return callback(false);
+    throw err;
+  });
+}
+
+async function refreshSharedQueue() {
+  // Do not merge the entire stale RAM snapshot: rows acknowledged by another
+  // tab must disappear. Preserve operations still being written locally.
+  try {
+    var disk = await readQueueIdb();
+    var pending = Object.keys(queueLocalWrites).map(function (key) { return queueLocalWrites[key]; });
+    queueMem = mergeQueueItems(mergeQueueItems(disk, readLegacyQueue()), pending);
+    updateQueueUi(queueMem);
+  } catch (err) {
+    // When IndexedDB is unavailable, retain the in-memory/fallback queue.
+  }
 }
 
 function settleQueue(processed, remaining) {

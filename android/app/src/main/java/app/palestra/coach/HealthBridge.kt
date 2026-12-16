@@ -723,6 +723,7 @@ object HealthBridge {
                 val row = JSONObject()
                 row.put("date", day.date)
                 if (day.totalWatch > 0.0) row.put("totalWatch", Math.round(day.totalWatch))
+                if (day.totalCoverageMin > 0) row.put("totalCoverageMin", day.totalCoverageMin)
                 if (day.totalOurs > 0.0) row.put("totalOurs", Math.round(day.totalOurs))
                 if (day.activeWatch > 0.0) row.put("activeWatch", Math.round(day.activeWatch))
                 if (day.basal > 0.0) row.put("basal", Math.round(day.basal))
