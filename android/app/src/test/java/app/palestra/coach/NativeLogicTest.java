@@ -383,6 +383,24 @@ public class NativeLogicTest {
         assertTrue(WidgetFit.showMeta(196));
     }
 
+    @Test
+    public void restTimerKeepsTheLevelAndDropsRowsThatWouldClip() {
+        // Fermo: le soglie di prima, anche passando timing = false.
+        assertFalse(WidgetFit.showProgress(140, false));
+        assertTrue(WidgetFit.showProgress(156, false));
+        assertFalse(WidgetFit.showMeta(180, false));
+        assertTrue(WidgetFit.showMeta(196, false));
+
+        // 2 celle sul Pixel, circa 188dp, con il cronometro acceso.
+        // La barra entra ancora; streak/XP no, finché il launcher non allunga il widget.
+        assertFalse(WidgetFit.showProgress(183, true));
+        assertTrue(WidgetFit.showProgress(184, true));
+        assertTrue(WidgetFit.showProgress(188, true));
+        assertFalse(WidgetFit.showMeta(188, true));
+        assertFalse(WidgetFit.showMeta(223, true));
+        assertTrue(WidgetFit.showMeta(224, true));
+    }
+
     public void widgetChronometerUsesElapsedTimeNotTheWallClock() {
         long elapsed = 80_000_000L;
         long now = 1_764_800_000_000L;

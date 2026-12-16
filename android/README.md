@@ -115,6 +115,12 @@ La PWA v3.46.0 manda in `setCoach` anche `soFar`: riposo dell’intera giornata,
 
 Alla dimensione di partenza (circa 2 celle, come sul Pixel) il sottotitolo sta su una riga e restano intestazione, titolo, «Bilancio oggi» e il livello. La barra della settimana e la riga streak/XP compaiono solo se il launcher dà più altezza (`onAppWidgetOptionsChanged`), così una riga visibile non finisce a metà. Il bilancio è `Bilancio oggi +15 kcal · 00:46`.
 
+## Recupero che non taglia il livello (1.0.35)
+
+La 1.0.34 misurava il widget fermo. In recupero, sotto il bilancio, c’erano ancora il cronometro a 28sp e, sotto, la riga −15s / +15s / Stop. Sulle 2 celle della home (Pixel, circa 188 dp, lo stesso posto in cui a riposo il livello si leggeva intero) quella coppia spingeva «Livello …» e il contatore `1/3` oltre il bordo arrotondato: restava solo la parte alta delle lettere. La barra, se il launcher la accendeva, finiva ancora più sotto.
+
+Dalla 1.0.35 cronometro e tasti stanno sulla stessa riga. Il cronometro resta a 28sp, i tasti sono gli stessi. A circa 188 dp entrano livello, contatore e barra; streak e XP compaiono solo se il widget è più alto, come a riposo, con 28 dp in più perché la riga di recupero occupa il margine che prima era vuoto. Non si toglie nulla: a riposo il layout non cambia.
+
 ## Build
 ```
 export JAVA_HOME=<JDK 17> ANDROID_HOME=<SDK con platform 34 + build-tools 34.0.0>

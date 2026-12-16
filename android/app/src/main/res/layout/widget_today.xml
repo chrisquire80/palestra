@@ -102,25 +102,29 @@
         android:visibility="gone"
         android:fontFamily="@font/outfit" />
 
-    <!-- Running countdown chronometer + inline controls -->
-    <Chronometer
-        android:id="@+id/widget_chrono"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="#D4F05A"
-        android:textSize="28sp"
-        android:textStyle="bold"
-        android:fontFamily="@font/outfit"
-        android:visibility="gone" />
-
+    <!--
+      Recupero: cronometro e tasti sulla stessa riga. Uno sotto l'altro (28sp +
+      la riga −15s/+15s/Stop) il piè di pagina usciva dal bordo a 2 celle.
+    -->
     <LinearLayout
         android:id="@+id/widget_timer_controls"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:orientation="horizontal"
+        android:gravity="center_vertical"
         android:visibility="gone">
+
+        <Chronometer
+            android:id="@+id/widget_chrono"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginRight="6dp"
+            android:minWidth="76dp"
+            android:textColor="#D4F05A"
+            android:textSize="28sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/outfit" />
 
         <TextView
             android:id="@+id/widget_btn_minus"
@@ -135,6 +139,8 @@
             android:textColor="#F6F3EA"
             android:textSize="12sp"
             android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:fontFamily="@font/outfit" />
 
         <TextView
@@ -151,6 +157,8 @@
             android:textColor="#F6F3EA"
             android:textSize="12sp"
             android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:fontFamily="@font/outfit" />
 
         <TextView
@@ -167,6 +175,8 @@
             android:textColor="#FF9C94"
             android:textSize="12sp"
             android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:fontFamily="@font/outfit" />
     </LinearLayout>
 
