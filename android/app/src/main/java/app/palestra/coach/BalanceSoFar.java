@@ -47,7 +47,7 @@ public final class BalanceSoFar {
         int intake = Math.max(0, base + delta);
         int burn = burned(resting, activity, minute);
         int balance = intake - burn;
-        String tone = tone(balance, goalMode, goalTarget);
+        String tone = "none";
         return new Result(true, intake, burn, balance, tone, label(balance, minute));
     }
 
@@ -59,13 +59,7 @@ public final class BalanceSoFar {
 
     /** Come goalTone in calorie-balance.js. */
     public static String tone(int balance, String goalMode, int goalTarget) {
-        String mode = "cut";
-        if ("bulk".equals(goalMode) || "keep".equals(goalMode)) mode = goalMode;
-        int target = goalTarget;
-        if ("bulk".equals(mode) && goalMode == null) target = 300;
-        if ("bulk".equals(mode)) return balance > 0 ? "good" : (balance < 0 ? "bad" : "none");
-        if ("keep".equals(mode)) return Math.abs(balance - target) <= 150 ? "good" : "bad";
-        return balance < 0 ? "good" : (balance > 0 ? "bad" : "none");
+        return Math.abs((long) balance - goalTarget) <= 150 ? "good" : "bad";
     }
 
     public static String label(int balance, int minuteOfDay) {

@@ -346,7 +346,7 @@
     var i;
     for (i = 0; i < MUSCLE_GROUPS.length; i++) {
       var k = MUSCLE_GROUPS[i].key;
-      map[k] = { key: k, sets7d: 0, daysSince: null, state: "fresh", stateLabel: "Fresco", lastLabel: "oltre 7 gg" };
+      map[k] = { key: k, sets7d: 0, daysSince: null, state: "unknown", stateLabel: "Nessuna serie registrata", lastLabel: "non disponibile" };
     }
     var sessions = Array.isArray(historyList) ? historyList : [];
     for (i = 0; i < sessions.length; i++) {
@@ -357,12 +357,12 @@
       var exList = sess.exercises || sess.items || [];
       for (var j = 0; j < exList.length; j++) {
         var ex = exList[j];
-        if (!ex || ex.kind === "cardio") continue;
+        if (!ex || ex.skipped || ex.kind === "cardio") continue;
         var looked = (typeof muscleLookupFn === "function" && ex.name) ? muscleLookupFn(ex.name) : "";
         if (String(looked || "").toLowerCase() === "cardio") continue;
         var grp = classifyMuscleGroup(looked || ex.muscle, ex.name);
         if (!grp || !map[grp]) continue;
-        var cnt = Array.isArray(ex.sets) ? ex.sets.length : (Number(ex.sets) || 0);
+        var cnt = Array.isArray(ex.sets) ? ex.sets.filter(function(st){return st && st.done !== false;}).length : (Number(ex.sets) || 0);
         if (cnt <= 0) continue;
         map[grp].sets7d += cnt;
         if (map[grp].daysSince == null || diff < map[grp].daysSince) {
@@ -373,20 +373,20 @@
     for (i = 0; i < MUSCLE_GROUPS.length; i++) {
       var entry = map[MUSCLE_GROUPS[i].key];
       if (entry.daysSince == null) {
-        entry.state = "fresh";
-        entry.stateLabel = "Fresco";
-        entry.lastLabel = "oltre 7 gg";
+        entry.state = "unknown";
+        entry.stateLabel = "Nessuna serie registrata";
+        entry.lastLabel = "non disponibile";
       } else {
         entry.lastLabel = entry.daysSince === 0 ? "oggi" : (entry.daysSince === 1 ? "ieri" : (entry.daysSince + " gg fa"));
         if (entry.daysSince === 0 || (entry.daysSince === 1 && entry.sets7d >= 8)) {
           entry.state = "fatigued";
-          entry.stateLabel = "Affaticato";
+          entry.stateLabel = "Stimolo recente";
         } else if (entry.daysSince <= 2) {
           entry.state = "recovering";
-          entry.stateLabel = "In recupero";
+          entry.stateLabel = "Stimolo 1–2 giorni fa";
         } else {
           entry.state = "fresh";
-          entry.stateLabel = "Fresco";
+          entry.stateLabel = "Stimolo 3–6 giorni fa";
         }
       }
     }
@@ -500,7 +500,7 @@
       '<path ' + attrOf("Gambe") + ' d="M126 260 C130 278 128 298 122 311 C115 303 112 282 114 260 Z"/>' +
       '</svg>';
 
-    var detail = '<div class="hm-detail hm-hint-box">👆 Tocca un gruppo muscolare per vedere fatica e recupero.</div>';
+    var detail = '<div class="hm-detail hm-hint-box">👆 Tocca un gruppo per vedere serie e ultimo stimolo.</div>';
     if (selectedKey && recoveryMap[selectedKey]) {
       var d = recoveryMap[selectedKey];
       detail = '<div class="hm-detail is-' + d.state + '"><b>' + escHtml(d.key) + '</b> · ' +
@@ -508,15 +508,15 @@
     }
 
     return '<article class="card chart-card hm-card" data-chart="body-heatmap">' +
-      '<h3>Mappa recupero muscolare</h3>' +
+      '<h3>Mappa muscolare · ultimi 7 giorni</h3><p class="muted">La mappa descrive lo storico; non misura il recupero fisiologico.</p>' +
       '<div class="hm-grid">' +
       '<div class="hm-col"><span>FRONTE</span>' + frontSvg + '</div>' +
       '<div class="hm-col"><span>RETRO</span>' + backSvg + '</div>' +
       '</div>' +
       '<div class="hm-legend">' +
-      '<span><i class="hm-dot is-fresh"></i>Fresco</span>' +
-      '<span><i class="hm-dot is-recovering"></i>In recupero</span>' +
-      '<span><i class="hm-dot is-fatigued"></i>Affaticato</span>' +
+      '<span><i class="hm-dot is-fresh"></i>3–6 giorni</span>' +
+      '<span><i class="hm-dot is-recovering"></i>1–2 giorni</span>' +
+      '<span><i class="hm-dot is-fatigued"></i>Stimolo recente</span><span><i class="hm-dot is-unknown"></i>Nessun dato</span>' +
       '</div>' + detail + '</article>';
   }
 
@@ -1231,6 +1231,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.48.0",date:"16 dicembre 2026",title:"Bilancio calorico e calendario annuale",items:["Separazione piano e pasti confermati, calorie watch senza doppio conteggio.","Calendario annuale e mappa muscolare basata sulle serie registrate.","Sincronizzazione multifinestra."]},
     {
       version: "v3.47.1",
       date: "16 dicembre 2026",

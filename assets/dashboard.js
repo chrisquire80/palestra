@@ -45,5 +45,30 @@
       weekDays: calendar.slice(-7).filter(function (d) { return d.sets > 0; }).length
     };
   }
-  return { metrics: metrics, dayOffset: dayOffset };
+  function yearCalendar(state, year) {
+    var today=state.today||"", byDate=Object.create(null), activeDays=0,totalSets=0;
+    (state.recent||[]).forEach(function(s){
+      if(!s || !s.date || s.date>today || s.date.slice(0,4)!==String(year))return;
+      var n=Array.isArray(s.items)&&s.items.length?s.items.reduce(function(sum,e){
+        if(!e||e.skipped)return sum;
+        return sum+(e.sets||[]).filter(function(st){return st&&st.done!==false;}).length;
+      },0):Math.max(0,Number(s.sets)||0);
+      if(!n)return;
+      if(!byDate[s.date])byDate[s.date]={sets:0,sessions:0};
+      byDate[s.date].sets+=n;byDate[s.date].sessions++;
+    });
+    var months=[];
+    for(var m=1;m<=12;m++){
+      var days=[],nDays=new Date(Date.UTC(year,m,0)).getUTCDate();
+      for(var d=1;d<=nDays;d++){
+        var iso=year+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+        var entry=byDate[iso]||{sets:0,sessions:0};
+        if(entry.sets){activeDays++;totalSets+=entry.sets;}
+        days.push({date:iso,sets:entry.sets,sessions:entry.sessions,future:iso>today});
+      }
+      months.push({month:m,days:days});
+    }
+    return {months:months,activeDays:activeDays,sets:totalSets};
+  }
+  return { metrics: metrics, dayOffset: dayOffset, yearCalendar:yearCalendar };
 }));

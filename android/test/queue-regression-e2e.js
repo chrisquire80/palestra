@@ -16,7 +16,7 @@ async function run() {
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   let browser;
   try {
-    browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome-stable',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+    browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome-stable',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
     const page=await browser.newPage();
     await page.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:1});
     await page.setRequestInterception(true);
@@ -29,7 +29,7 @@ async function run() {
     await page.evaluateOnNewDocument(()=>{
       sessionStorage.setItem('palestra-test','1');
       localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');
-      localStorage.setItem('palestra-seen-version','v3.47.1');
+      localStorage.setItem('palestra-seen-version','v3.48.0');
     });
     const url='http://127.0.0.1:'+server.address().port+'/index.html';
     await page.goto(url,{waitUntil:'networkidle0'});
@@ -85,28 +85,37 @@ async function run() {
     await other.setRequestInterception(true);
     other.on('request',req=>{
       if(req.url().startsWith('http://127.0.0.1:')) return req.continue();
+      if(/script\.google/.test(req.url())) return req.respond({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(state)});
       return req.abort();
     });
     await other.goto(url,{waitUntil:'domcontentloaded'});
-    await other.waitForFunction(()=>window.queueHydrated && document.querySelector('.today-screen'));
+    await other.waitForFunction(()=>window.queueHydrated && document.querySelector('.today-screen'),{polling:100,timeout:15000});
+    console.log('Second tab hydrated');
+    await page.bringToFront();
     assert.deepEqual(await other.evaluate(()=>loadQueue().map(x=>x.requestId)),['new']);
     await page.evaluate(()=>{
+      window.manualFlush=flushQueue; flushQueue=()=>Promise.resolve();
       Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true});
       window.firstCalls=0;
       rpc=()=>{window.firstCalls++;return new Promise(resolve=>{window.finishFirst=resolve;});};
     });
     await other.evaluate(()=>{
+      window.manualFlush=flushQueue; flushQueue=()=>Promise.resolve();
       Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true});
       window.secondCalls=0;
       rpc=()=>{window.secondCalls++;return Promise.resolve({ok:true});};
     });
-    const first=page.evaluate(()=>flushQueue());
-    await page.waitForFunction(()=>typeof window.finishFirst==='function');
-    const second=other.evaluate(()=>flushQueue());
-    await other.waitForFunction(()=>!!window.flushPromise);
+    await page.bringToFront();
+    // Start the async call without a pending CDP evaluation, then poll with a
+    // timer rather than requestAnimationFrame in potentially hidden tabs.
+    await page.evaluate(()=>{window.firstFlush=manualFlush();});
+    await page.waitForFunction(()=>typeof window.finishFirst==='function',{polling:100,timeout:15000});
+    await other.evaluate(()=>{window.secondFlush=manualFlush();});
+    await other.waitForFunction(()=>!!window.flushPromise,{polling:100,timeout:15000});
     assert.equal(await other.evaluate(()=>window.secondCalls),0);
     await page.evaluate(()=>window.finishFirst({ok:true}));
-    await Promise.all([first,second]);
+    await page.evaluate(()=>window.firstFlush);
+    await other.evaluate(()=>window.secondFlush);
     assert.equal(await page.evaluate(()=>window.firstCalls),1);
     assert.equal(await other.evaluate(()=>window.secondCalls),0);
     assert.deepEqual(await other.evaluate(()=>loadQueue()),[]);

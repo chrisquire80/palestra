@@ -1419,3 +1419,6 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
 .focus-overlay .focus-step {min-height:48px;min-width:48px;}
 .focus-overlay .focus-done-btn {min-height:56px;}
 .focus-overlay .focus-rest-acts button {min-height:44px;}
+
+.hm-anat .hm-muscle.is-unknown,.hm-muscle.is-unknown{fill:var(--muted);opacity:.28;filter:none}
+.hm-dot.is-unknown{background:var(--muted);opacity:.5}

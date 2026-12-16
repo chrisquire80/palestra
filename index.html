@@ -7,13 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.47.1"></script>
-  <script src="./assets/enhancements.js?v=3.47.1"></script>
-  <script src="./assets/calc.js?v=3.47.1"></script>
-  <script src="./assets/data.js?v=3.47.1"></script>
-  <script src="./assets/dashboard.js?v=3.47.1"></script>
-  <script src="./assets/trainer-report.js?v=3.47.1"></script>
-  <script src="./assets/calorie-balance.js?v=3.47.1"></script>
+  <script src="./assets/coach.js?v=3.48.0"></script>
+  <script src="./assets/enhancements.js?v=3.48.0"></script>
+  <script src="./assets/calc.js?v=3.48.0"></script>
+  <script src="./assets/data.js?v=3.48.0"></script>
+  <script src="./assets/dashboard.js?v=3.48.0"></script>
+  <script src="./assets/trainer-report.js?v=3.48.0"></script>
+  <script src="./assets/calorie-balance.js?v=3.48.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -62,8 +62,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.47.1">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.47.1">
+  <link rel="stylesheet" href="./assets/app.css?v=3.48.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.48.0">
 </head>
 <body>
   <div class="shell">
@@ -72,7 +72,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.47.1</span></h1>
+          <h1>Palestra <span class="ver">v3.48.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -247,6 +247,8 @@
     var chartMuscle = "all";
     var chartPeriodMode = "month";
     var chartHeatDate = "";
+    var calendarYearOffset = 0;
+    var calendarSelected = "";
     var chartLoadMode = "tonnage";
     var chartScroll = "";
     var exportNote = "";
@@ -2189,6 +2191,9 @@
           weights: data.weights || [],
           healthWeightKg: healthCache && healthCache.weightKg,
           mealPlan: data.mealPlan,
+          mealChecks: data.mealChecks || [],
+          minuteOfDay: calorieClockMinute(nowPartsRome().hm),
+          watchMinute: healthReadAt && nowPartsRome(new Date(healthReadAt)).date === today ? calorieClockMinute(nowPartsRome(new Date(healthReadAt)).hm) : undefined,
           sessions: data.recent || [],
           health: healthCache,
           mode: mode,
@@ -2214,6 +2219,11 @@
         target: goalNow.target
       };
       if (day.planKcal != null) out.plan = day.planKcal;
+      if(day.confirmed) {
+        out.confirmedCount=day.confirmed.count;
+        out.plannedCount=day.confirmed.planned;
+        if(day.confirmed.kcal!=null) out.confirmedKcal=day.confirmed.kcal;
+      }
       var slots = api.mealSlotsForDate(data.mealPlan, today);
       if (slots && slots.length) {
         out.meals = [];
@@ -5411,6 +5421,25 @@
         '<p class="focus">' + esc(sentence) + "</p></article>";
     }
 
+    function paintAnnualCalendar() {
+      var today=data && data.today;
+      if(!today || !window.PalestraDashboard) return "";
+      var year=Number(today.slice(0,4))+calendarYearOffset;
+      var model=window.PalestraDashboard.yearCalendar(data,year);
+      var labels=["Gen","Feb","Mar","Apr","Mag","Giu","Lug","Ago","Set","Ott","Nov","Dic"];
+      var rows=model.months.map(function(month,i){
+        var days=month.days.map(function(d){
+          if(d.future) return '<span class="year-cell year-future"></span>';
+          var lvl=d.sets>0?Math.min(4,Math.ceil(d.sets/5)):0;
+          return '<button class="year-cell heat-'+lvl+(d.date===calendarSelected?' selected':'')+'" type="button" data-action="annual-day" data-date="'+esc(d.date)+'" aria-label="'+esc(d.date+': '+d.sets+' serie registrate')+'">'+Number(d.date.slice(8))+'</button>';
+        }).join("");
+        return '<div class="year-month"><b>'+labels[i]+'</b><div class="year-days">'+days+'</div></div>';
+      }).join("");
+      var selected=model.months.flatMap(function(m){return m.days;}).find(function(d){return d.date===calendarSelected;});
+      var info=selected?'<p class="muted">'+esc(itDateShort(selected.date))+': '+selected.sets+' serie nello storico disponibile. '+selected.sessions+' sessioni.</p>':'<p class="muted">Tocca una data per vedere le serie registrate.</p>';
+      return '<article class="card chart-card annual-card"><h3>Calendario annuale</h3><div class="year-nav"><button type="button" class="ghost" data-action="annual-year" data-direction="-1" aria-label="Anno precedente">‹</button><b>'+year+'</b><button type="button" class="ghost" data-action="annual-year" data-direction="1" '+(calendarYearOffset>=0?'disabled':'')+' aria-label="Anno successivo">›</button></div><p class="muted">'+model.activeDays+' giorni registrati · '+model.sets+' serie. Dati assenti non equivalgono a giorni di riposo.</p><div class="year-grid">'+rows+'</div>'+info+'</article>';
+    }
+
     function paintCharts() {
       var history = (data && data.history) || [];
       var recent = (data && data.recent) || [];
@@ -5450,7 +5479,7 @@
           '<button class="ghost' + (isMonth ? " is-on" : "") + '" type="button" data-action="chart-period" data-mode="month" aria-pressed="' + (isMonth ? "true" : "false") + '">Mese vs scorso</button>' +
           '<button class="ghost' + (!isMonth ? " is-on" : "") + '" type="button" data-action="chart-period" data-mode="4w" aria-pressed="' + (!isMonth ? "true" : "false") + '">4 sett. vs prec.</button>' +
         "</div>" +
-        '<p class="chart-sub">' + esc(cmp.currLabel) + " rispetto a " + esc(cmp.prevLabel) + "</p>" +
+        '<p class="chart-sub">' + esc(cmp.currLabel) + " rispetto a " + esc(cmp.prevLabel) + (isMonth ? " · mese corrente in corso: confronto dei totali registrati, non una previsione." : "") + "</p>" +
         '<div class="chart-kpis">' +
           '<div class="chart-kpi"><b>' + cmp.curr.sessions + '</b><span>Sessioni</span><div class="delta ' + dSess.cls + '">' + esc(dSess.text) + "</div></div>" +
           '<div class="chart-kpi"><b>' + cmp.curr.sets + '</b><span>Serie</span><div class="delta ' + dSets.cls + '">' + esc(dSets.text) + "</div></div>" +
@@ -5641,7 +5670,7 @@
         : "";
 
       return '<section class="history charts-view"><div class="history-top"><h2>Grafici</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
-        bodyHeatmapCard + muscleBalanceCard + cmpCard + heatCard + muscleCard + exCard + ratioCard + loadCard + bodyNutritionCard + recoveryCard + "</section>";
+        bodyHeatmapCard + muscleBalanceCard + cmpCard + paintAnnualCalendar() + heatCard + muscleCard + exCard + ratioCard + loadCard + bodyNutritionCard + recoveryCard + "</section>";
     }
 
     function weekdayNameIt(iso) {
@@ -5938,6 +5967,9 @@
         weights: (data && data.weights) || [],
         healthWeightKg: healthCache && healthCache.weightKg,
         mealPlan: data && data.mealPlan,
+        mealChecks: (data && data.mealChecks) || [],
+        minuteOfDay: calorieClockMinute(nowPartsRome().hm),
+        watchMinute: healthReadAt && nowPartsRome(new Date(healthReadAt)).date === today ? calorieClockMinute(nowPartsRome(new Date(healthReadAt)).hm) : undefined,
         sessions: (data && data.recent) || [],
         health: healthCache,
         mode: mode,
@@ -5968,6 +6000,7 @@
           weights: ctx.weights,
           healthWeightKg: ctx.healthWeightKg,
           mealPlan: ctx.mealPlan,
+          mealChecks: ctx.mealChecks, minuteOfDay: ctx.minuteOfDay, watchMinute: ctx.watchMinute,
           sessions: ctx.sessions,
           health: ctx.health,
           mode: ctx.mode,
@@ -5980,12 +6013,14 @@
         var todayView = api.buildView({
           scope: "day", date: today, today: today,
           weights: ctx.weights, healthWeightKg: ctx.healthWeightKg, mealPlan: ctx.mealPlan,
+          mealChecks: ctx.mealChecks, minuteOfDay: ctx.minuteOfDay, watchMinute: ctx.watchMinute,
           sessions: ctx.sessions, health: ctx.health, mode: ctx.mode,
           profile: ctx.profile, adjustments: ctx.adjustments, goal: ctx.goal
         });
         var weekView = api.buildView({
           scope: "week", today: today,
           weights: ctx.weights, healthWeightKg: ctx.healthWeightKg, mealPlan: ctx.mealPlan,
+          mealChecks: ctx.mealChecks, minuteOfDay: ctx.minuteOfDay, watchMinute: ctx.watchMinute,
           sessions: ctx.sessions, health: ctx.health, mode: ctx.mode,
           profile: ctx.profile, adjustments: ctx.adjustments, goal: ctx.goal
         });
@@ -6074,7 +6109,7 @@
       } else if (plan.note) {
         totalCard = '<p class="plan-note">' + esc(plan.note) + "</p>";
       }
-      var intro = '<p class="muted">' + (isToday ? "Piano di oggi, " : (isTomorrow ? "Piano di domani, " : "Piano del ")) + esc(day ? day.name : "") + ". Consultazione rapida, senza spunte.</p>";
+      var intro = '<p class="muted">' + (isToday ? "Piano di oggi, " : (isTomorrow ? "Piano di domani, " : "Piano del ")) + esc(day ? day.name : "") + ". Conferma solo i pasti effettivamente consumati: puoi correggere la spunta.</p>";
       var uploadOpen = mealUpload.phase ? " open" : "";
       var uploadUi = '<details class="plan-manage"' + uploadOpen + '><summary>Gestisci piano</summary>' + paintMealPlanUpload() + "</details>";
       var meals = ((day && day.meals) || []).map(function (meal) {
@@ -6085,6 +6120,7 @@
           (meal.macros ? '<p class="meal-macros">' + esc(formatMacros(meal.macros)) + "</p>" : "") + "</div></div>" +
           (foods ? '<ul class="foods">' + foods + "</ul>" : "") +
           (meal.note ? '<p class="meal-note">' + esc(meal.note) + "</p>" : "") +
+          (isToday && meal.name ? '<button type="button" class="secondary meal-check" data-action="meal-confirm" data-meal="' + esc(meal.name) + '" aria-pressed="' + (mealIsDone(meal.name,data.today)?"true":"false") + '"'+(mealCheckBusy[mealCheckId(data.today,meal.name)]?' disabled':'')+'>' + (mealIsDone(meal.name,data.today)?"✓ Consumato · annulla":"Conferma pasto consumato") + '</button>' : '') +
           "</article>";
       }).join("");
       return intro + shortcuts + '<div class="day-picks" role="tablist" aria-label="Giorno del piano, con totale kcal">' + picks + "</div>" + dietIns + paintCalorieBalance(day) + totalCard + (meals || '<p class="muted">Nessun pasto in questo giorno.</p>') + uploadUi;
@@ -6787,6 +6823,10 @@
         carb: (a.carb || 0) + (b.carb || 0),
         fat: (a.fat || 0) + (b.fat || 0)
       };
+    }
+
+    function calorieClockMinute(hm) {
+      var p=String(hm||"").split(":"); return (Number(p[0])||0)*60+(Number(p[1])||0);
     }
 
     function nowPartsRome(d) {
@@ -8629,8 +8669,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.47.1. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.47.1</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.48.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.48.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9405,6 +9445,13 @@
       }
       if (action === "history") { view = "history"; errorText = ""; render(); nativeHealthKick(); return; }
       if (action === "charts") { view = "charts"; errorText = ""; render(); nativeHealthKick(); return; }
+      if (action === "annual-year") {
+        calendarYearOffset=Math.min(0,Math.max(-20,calendarYearOffset+Number(button.getAttribute("data-direction")||0)));
+        calendarSelected="";viewNeedsPaint.charts=true;render(true);return;
+      }
+      if (action === "annual-day") {
+        calendarSelected=button.getAttribute("data-date")||"";viewNeedsPaint.charts=true;render(true);return;
+      }
       if (action === "chart-period") {
         chartPeriodMode = button.getAttribute("data-mode") === "4w" ? "4w" : "month";
         viewNeedsPaint.charts = true;
@@ -9445,6 +9492,13 @@
       if (action === "weight") { errorText = ""; if (!mealDay && data && data.today) mealDay = weekdayNameIt(data.today); openWeightSub(weightSub || "piano"); return; }
       if (action === "view-piano") { openWeightSub("piano"); return; }
       if (action === "view-peso") { openWeightSub("peso"); return; }
+      if (action === "meal-confirm") {
+        var mealName=button.getAttribute("data-meal");
+        if(mealName && data && data.today && sameWeekday((selectedPlanDay()||{}).name,weekdayNameIt(data.today))) {
+          saveMealCheck(mealName,!mealIsDone(mealName,data.today));
+        }
+        return;
+      }
       if (action === "meal-day") { mealDay = button.getAttribute("data-day") || ""; viewNeedsPaint.weight = true; render(true); return; }
       if (action === "balance-scope") {
         balanceScope = button.getAttribute("data-scope") || "day";
@@ -9713,7 +9767,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.47.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.48.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9790,7 +9844,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.47.1");
+          window.PalestraEnhancements.openChangelogModal("v3.48.0");
         }
         return;
       }
@@ -10083,7 +10137,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.47.1"
+          version: "v3.48.0"
         });
         return;
       }
@@ -10103,7 +10157,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.47.1"
+          version: "v3.48.0"
         });
         return;
       }
@@ -10465,10 +10519,13 @@
       invalidateViews();
     }
 
+    var mealCheckBusy = Object.create(null);
     async function saveMealCheck(meal, done) {
       var date = (data && data.today) || "";
       if (!date || !meal) return;
       var requestId = mealCheckId(date, meal);
+      if(mealCheckBusy[requestId])return;
+      mealCheckBusy[requestId]=true;
       var payload = { requestId: requestId, date: date, meal: meal, done: !!done };
       setLocalMealCheck(date, meal, !!done, requestId);
       if (done) nativeWriteNutrition(meal, date);
@@ -10488,7 +10545,7 @@
         }
       } catch (err) {
         errorText = queueOrThrow("saveMealCheck", payload, err);
-      }
+      } finally { delete mealCheckBusy[requestId]; invalidateViews(); }
       render(true);
     }
 
@@ -11038,7 +11095,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.47.1");
+          window.PalestraEnhancements.maybeShowChangelog("v3.48.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

@@ -1870,3 +1870,17 @@
 .progress-switch {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 14px;}
 .progress-switch button {min-width:0;padding:10px 3px;white-space:normal;font-size:.8rem;}
 .progress-switch button.is-on {background:var(--chalk);color:var(--on-chalk);border-color:var(--chalk);}
+
+/* Annual calendar: day numbers remain readable on mobile; future dates inactive. */
+.year-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.year-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.year-month{min-width:0;display:grid;gap:4px;font-size:.8rem}
+.year-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.year-cell{border:1px solid var(--line);border-radius:3px;min-width:0;min-height:21px;padding:0!important;font-size:.65rem;line-height:1;background:var(--heat-0);color:var(--text);font-variant-numeric:tabular-nums}
+.year-cell.heat-1{background:var(--heat-1)}.year-cell.heat-2{background:var(--heat-2)}.year-cell.heat-3{background:var(--heat-3)}.year-cell.heat-4{background:var(--heat-4)}
+.year-cell.selected{outline:2px solid var(--chalk-text);outline-offset:1px}
+.year-future{border-color:transparent;background:transparent}
+.cal-confirmed{padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:10px 0}
+.cal-confirmed h4{margin:0 0 4px}.cal-confirmed p{margin:4px 0;font-size:.85rem}
+.meal-check{margin-top:8px;width:100%}.meal-check[aria-pressed=true]{border-color:var(--chalk-text)}
+@media(min-width:700px){.year-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}

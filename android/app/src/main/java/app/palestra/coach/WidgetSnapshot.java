@@ -22,6 +22,9 @@ final class WidgetSnapshot {
     int delta;
     int resting;
     int activity;
+    int confirmedKcal = -1;
+    int confirmedCount;
+    int plannedCount;
     int[] mealMin = new int[0];
     int[] mealKcal = new int[0];
     String goalMode = "cut";
@@ -52,6 +55,9 @@ final class WidgetSnapshot {
                 s.delta = so.optInt("delta", 0);
                 s.resting = Math.max(0, so.optInt("rest", 0));
                 s.activity = Math.max(0, so.optInt("activity", 0));
+                s.confirmedKcal = so.optInt("confirmedKcal", -1);
+                s.confirmedCount = Math.max(0, so.optInt("confirmedCount", 0));
+                s.plannedCount = Math.max(0, so.optInt("plannedCount", 0));
                 s.goalMode = so.optString("goal", "cut");
                 s.goalTarget = so.optInt("target", -400);
                 JSONArray meals = so.optJSONArray("meals");
