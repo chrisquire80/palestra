@@ -10,6 +10,12 @@
 - Dashboard Oggi, navigazione Progressi, heatmap 28 giorni e volume per gruppo muscolare; Focus con progresso e controlli più grandi. Dati derivati esclusivamente dallo storico disponibile.
 - Test di regressione browser per operazione concorrente e riavvio, identificativi serie e bozze indipendenti; test del modello dashboard. Verifiche native dopo CI e su dispositivo prima del rilascio.
 
+## 3.47.1 — coordinamento invii (proposta)
+
+- Web Locks serializza gli invii fra contesti della stessa origine e partizione di archiviazione; ogni invio rilegge IndexedDB prima di elaborare la coda. La fase di idratazione non riscrive l'intero snapshot su disco.
+- Test browser con due schede: dopo il completamento del primo invio, il secondo contesto rilegge la coda e non ripete la richiesta.
+- Limiti: browser senza Web Locks mantengono il comportamento precedente; il journal localStorage di emergenza resta condiviso e va ulteriormente protetto contro concorrenza/arresti. Non è un lock tra dispositivi o un sostituto dell'idempotenza lato server. WorkManager e gestione conflitti ancora da realizzare.
+
 ## Passi successivi, senza cambio di backend
 
 1. Eseguire CI, verificare notifiche, widget, cronometro, migrazione bozze reali e aggiornamento APK sul Pixel. Testare più finestre e condizioni di arresto del processo.

@@ -29,7 +29,7 @@ async function run() {
     await page.evaluateOnNewDocument(()=>{
       sessionStorage.setItem('palestra-test','1');
       localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');
-      localStorage.setItem('palestra-seen-version','v3.47.0');
+      localStorage.setItem('palestra-seen-version','v3.47.1');
     });
     const url='http://127.0.0.1:'+server.address().port+'/index.html';
     await page.goto(url,{waitUntil:'networkidle0'});
@@ -76,6 +76,43 @@ async function run() {
     assert.equal(await page.$$eval('.today-heat-cell',els=>els.length),28);
     assert.deepEqual(await page.evaluate(()=>loadQueue().map(x=>x.requestId)),['new']);
     console.log('PASS real offline reload serves versioned assets and restores queued data');
+    await page.setOfflineMode(false);
+    const other=await browser.newPage();
+    await other.evaluateOnNewDocument(()=>{
+      Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});
+      localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');
+    });
+    await other.setRequestInterception(true);
+    other.on('request',req=>{
+      if(req.url().startsWith('http://127.0.0.1:')) return req.continue();
+      return req.abort();
+    });
+    await other.goto(url,{waitUntil:'domcontentloaded'});
+    await other.waitForFunction(()=>window.queueHydrated && document.querySelector('.today-screen'));
+    assert.deepEqual(await other.evaluate(()=>loadQueue().map(x=>x.requestId)),['new']);
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true});
+      window.firstCalls=0;
+      rpc=()=>{window.firstCalls++;return new Promise(resolve=>{window.finishFirst=resolve;});};
+    });
+    await other.evaluate(()=>{
+      Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true});
+      window.secondCalls=0;
+      rpc=()=>{window.secondCalls++;return Promise.resolve({ok:true});};
+    });
+    const first=page.evaluate(()=>flushQueue());
+    await page.waitForFunction(()=>typeof window.finishFirst==='function');
+    const second=other.evaluate(()=>flushQueue());
+    await other.waitForFunction(()=>!!window.flushPromise);
+    assert.equal(await other.evaluate(()=>window.secondCalls),0);
+    await page.evaluate(()=>window.finishFirst({ok:true}));
+    await Promise.all([first,second]);
+    assert.equal(await page.evaluate(()=>window.firstCalls),1);
+    assert.equal(await other.evaluate(()=>window.secondCalls),0);
+    assert.deepEqual(await other.evaluate(()=>loadQueue()),[]);
+    assert.deepEqual(await other.evaluate(()=>readQueueIdb()),[]);
+    console.log('PASS two tabs share one flush lock and the second never resends acknowledged data');
+    await other.close();
     assert.deepEqual(errors,[]);
   } finally { if(browser) await browser.close(); await new Promise(r=>server.close(r)); }
 }

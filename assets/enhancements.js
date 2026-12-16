@@ -1232,6 +1232,12 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.47.1",
+      date: "16 dicembre 2026",
+      title: "Sincronizzazione tra finestre",
+      items: ["Le finestre compatibili coordinano gli invii attraverso un lock condiviso e rileggono la coda prima di inviarla."]
+    },
+    {
       version: "v3.47.0",
       date: "16 dicembre 2026",
       title: "Oggi, progressi e salvataggi più robusti",
