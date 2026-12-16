@@ -843,9 +843,11 @@ object HealthBridge {
             var end = o.optLong("end", 0)
             if (id.isEmpty() || !id.matches(Regex("[A-Za-z0-9._:-]{6,80}"))) return
             val now = System.currentTimeMillis()
-            if (end <= 0) end = now
-            if (start <= 0 || start >= end) start = end - 60_000
-            if (end - start > 6 * 60 * 60 * 1000) start = end - 6 * 60 * 60 * 1000
+            val loggedSets = o.optInt("sets", 0)
+            // Reject save-time placeholders, including offline replays with no set count.
+            // The web model still reconstructs a duration from the completed log.
+            val minimumMs = maxOf(120_000L, loggedSets.toLong() * 36_000L)
+            if (loggedSets <= 0 || start <= 0 || end <= 0 || end > now + 60_000L || end - start < minimumMs || end - start > 6 * 60 * 60 * 1000L) return
             val app = ctx.applicationContext
             val client = HealthConnectClient.getOrCreate(app)
             val got = runBlocking { withTimeout(8000) { client.permissionController.getGrantedPermissions() } }

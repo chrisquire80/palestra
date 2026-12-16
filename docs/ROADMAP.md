@@ -23,6 +23,12 @@
 - Progressi: calendario annuale basato sui dati disponibili, mappa muscolare distinta da una misura di recupero fisiologico e confronto mensile esplicitamente parziale.
 - Nessuna modifica al backend, al dominio o a Cloudflare. Restano da validare il contratto lato server, il comportamento reale del dispositivo, la migrazione graduale Room/WorkManager/Compose e la gestione delle credenziali.
 
+## 3.48.0 asset hotfix r1 / 1.0.38 Android (proposta)
+
+- Durata ricostruita dalle serie concluse, ripetizioni, recuperi e cardio quando il cronometro non è plausibile; separazione delle stime di forza, circuito e cardio.
+- Riconciliazione con Health Connect per tipologia compatibile e orari attendibili. Attività generiche senza dati calorici non ricevono un MET arbitrario. Se il cronometro non è affidabile, evitare di esportare un orario inventato in Health Connect. Durate delle singole fasi non misurate; sovrapposizioni senza orari possono produrre sottostima.
+- Test di regressione con sessione sintetica completa e durata errata di un minuto. Nessun dato personale nel repository. Backend invariato. Il file HTML e la sua versione restano invariati; il service worker usa una revisione distinta della cache.
+
 ## Passi successivi, senza cambio di backend
 
 1. Eseguire CI, verificare notifiche, widget, cronometro, migrazione bozze reali e aggiornamento APK sul Pixel. Testare più finestre e condizioni di arresto del processo.

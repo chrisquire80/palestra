@@ -1,6 +1,8 @@
 /* Palestra service worker v3.48.0 */
 const APP_VERSION = 'v3.48.0';
 const CACHE = 'palestra-shell-v3.48.0';
+// Independent cache revision for an asset-only hotfix; HTML shell stays unchanged.
+const SHELL_CACHE = CACHE + '-r1';
 const SHELL = [
   './',
   './index.html',
@@ -29,7 +31,7 @@ self.addEventListener('install', function (event) {
   // Activate this version for clients still on v2.4 whose Aggiorna button
   // only reloads and does not send SKIP_WAITING.
   event.waitUntil(
-    caches.open(CACHE).then(function (cache) { return cache.addAll(SHELL.map(function (path) { return new Request(new URL(path, self.registration.scope), { cache: "reload" }); })); }).then(function () {
+    caches.open(SHELL_CACHE).then(function (cache) { return cache.addAll(SHELL.map(function (path) { return new Request(new URL(path, self.registration.scope), { cache: "reload" }); })); }).then(function () {
       return self.skipWaiting();
     })
   );
@@ -97,7 +99,7 @@ self.addEventListener('message', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (key) { return key !== CACHE && key.indexOf("palestra-") === 0; }).map(function (key) {
+      return Promise.all(keys.filter(function (key) { return key !== SHELL_CACHE && key.indexOf("palestra-") === 0; }).map(function (key) {
         return caches.delete(key);
       }));
     }).then(function () { return self.clients.claim(); })
@@ -118,7 +120,7 @@ self.addEventListener('fetch', function (event) {
       Array.from(canonical.searchParams.keys()).length === 1) canonical.search = '';
   var shellUrls = SHELL.map(function (path) { return new URL(path, self.registration.scope).href; });
   if (!navigation && shellUrls.indexOf(canonical.href) === -1) return;
-  event.respondWith(caches.open(CACHE).then(function (cache) {
+  event.respondWith(caches.open(SHELL_CACHE).then(function (cache) {
     return cache.match(canonical.href).then(function (cached) {
       // The service worker update installs a new coherent shell. Never cache
       // navigation URLs carrying query parameters or return HTML for a script.

@@ -320,9 +320,9 @@
         body = "Il bilancio sotto confronta queste calorie con il consumo: allenamenti Palestra, attività del watch e saldo del periodo.";
       } else {
         title = "Piano alimentare da consultare";
-        body = "Totale del giorno e bilancio calorie qui sotto, senza spunte da fare.";
+        body = "Totale del giorno e bilancio calorico qui sotto; puoi confermare i pasti consumati.";
       }
-      sub = (hc.steps != null ? ("Passi oggi: " + String(hc.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " · ") : "") + "Il piano si segue e basta: niente check dei pasti.";
+      sub = (hc.steps != null ? ("Passi oggi: " + String(hc.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " · ") : "") + "La conferma dei pasti è facoltativa.";
     } else if (tab === "weight") {
       var ws = Array.isArray(d.weights) ? d.weights : [];
       var latest = ws[0] ? Number(String(ws[0].kg).replace(",", ".")) : (hc.weightKg != null ? Number(hc.weightKg) : null);

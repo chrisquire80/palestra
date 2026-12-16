@@ -374,34 +374,52 @@
     return sum;
   }
 
+  // The log has completed sets, not necessarily a trustworthy clock. Model
+  // work, recovery and transitions separately; the result is an estimate.
+  function sessionDuration(s) {
+    s=s || {};
+    var items=Array.isArray(s.items)&&s.items.length?s.items:(Array.isArray(s.exercises)?s.exercises:[]);
+    var force=0, circuit=0, cardio=0, forceSets=0, groups=0, reps=0, circuitSets=0;
+    items.forEach(function (it) {
+      if(!it || it.skipped) return;
+      var sets=(Array.isArray(it.sets)?it.sets:[]).filter(function(st){return st && !st.skipped && st.done!==false && Number(st.reps)>0;});
+      if(!sets.length) return;
+      var name=String(it.name||"");
+      if(/cardio|tapis roulant/i.test(name) || it.kind==="cardio") {
+        sets.forEach(function(st){cardio+=Math.min(180,Number(st.reps)||0);}); return;
+      }
+      if(/circuit/i.test(name) || it.kind==="circuit") {
+        circuitSets+=sets.length; circuit+=sets.length*2+Math.max(0,sets.length-1)+0.5; return;
+      }
+      forceSets+=sets.length; groups++;
+      var n=sets.reduce(function(sum,st){return sum+Math.min(100,Number(st.reps));},0); reps+=n;
+      var rest=Number(it.restSec || it.restSeconds);
+      if(!(rest>=15 && rest<=300)) rest=90;
+      var note=String(it.note||it.notes||"");
+      if(/recupero\s*2\s*['’]/i.test(note)) rest=120;
+      var drop=/rest[- ]?drop|drop set/i.test(name+" "+note);
+      var restCount=Math.max(0,sets.length-1);
+      force+=n*3.5/60+restCount*rest/60+1;
+      if(drop && restCount>=2) force-=2*Math.max(0,(rest-20)/60);
+    });
+    if(!cardio) cardio=Math.max(0,Math.min(180,Number(s.cardioMin)||0));
+    if(!forceSets && !circuitSets && !items.length) {
+      forceSets=Math.max(0,Number(s.sets)||0);
+      force=forceSets?Math.max(5,Math.min(150,forceSets*2.5)):0;
+    }
+    var estimate=Math.round(force+circuit+cardio);
+    // Generous lower bound: rejects a one-minute save window for a full workout,
+    // without replacing a genuinely fast workout merely because the model differs.
+    var minimum=Math.max(cardio,Math.ceil(reps*1.5/60+forceSets*0.25+circuitSets*0.75+cardio));
+    if(!items.length && forceSets) minimum=Math.max(minimum,Math.ceil(forceSets*0.6+cardio));
+    return {estimatedMin:estimate,minimumMin:minimum,forceMin:force,circuitMin:circuit,cardioMin:cardio,forceSets:forceSets,circuitSets:circuitSets,groups:groups};
+  }
+
   function normalizeSession(s) {
     if (!s || !s.date || !parseIso(s.date)) return null;
-    var cardio = Number(s.cardioMin) || 0;
-    var sets = Number(s.sets) || 0;
-    var items = s.items || [];
-    var i, j;
-    for (i = 0; i < items.length; i++) {
-      var it = items[i];
-      if (!it) continue;
-      var isCardio = /cardio/i.test(it.name || "");
-      var itemSets = it.sets || [];
-      if (isCardio) {
-        for (j = 0; j < itemSets.length; j++) {
-          var r = Number(itemSets[j] && itemSets[j].reps);
-          if (r > 0) cardio += r;
-        }
-      } else if (!Number(s.sets)) {
-        sets += itemSets.length;
-      }
-    }
-    return {
-      date: parseIso(s.date),
-      code: String(s.code || ""),
-      sets: sets,
-      tonnage: Number(s.tonnage) || 0,
-      durationMin: Number(s.durationMin) || 0,
-      cardioMin: cardio
-    };
+    var parts=sessionDuration(s);
+    return {date:parseIso(s.date),code:String(s.code||""),sets:parts.forceSets,
+      tonnage:Number(s.tonnage)||0,durationMin:Number(s.durationMin)||0,cardioMin:parts.cardioMin,parts:parts};
   }
 
   function findPalestraWindow(session, workouts) {
@@ -422,21 +440,34 @@
   }
 
   function sessionWindow(session, workouts) {
-    var win = findPalestraWindow(session, workouts);
-    var start = win && Number(win.start) > 0 ? Number(win.start) : 0;
-    var end = win && Number(win.end) > start ? Number(win.end) : 0;
-    var dur = 0;
-    if (session.durationMin > 0 && session.durationMin < 600) dur = session.durationMin;
-    else if (win && Number(win.min) > 0) dur = Number(win.min);
-    else if (end > start) dur = Math.max(1, Math.round((end - start) / 60000));
-    else {
-      var fromSets = session.sets > 0 ? Math.max(20, Math.min(150, Math.round(session.sets * 3))) : 0;
-      var fromCardio = session.cardioMin > 0 ? Math.max(5, Math.min(180, Math.round(session.cardioMin))) : 0;
-      dur = Math.max(fromSets, fromCardio);
-    }
-    if (!(end > start)) { start = 0; end = 0; }
-    return { start: start, end: end, dur: dur, win: win };
+    var win=findPalestraWindow(session,workouts);
+    var start=win && Number(win.start)>0?Number(win.start):0;
+    var end=win && Number(win.end)>start?Number(win.end):0;
+    var clock=end>start?(end-start)/60000:0;
+    var parts=session.parts, minimum=parts.minimumMin;
+    function valid(n){return n>0 && n>=minimum && n<360;}
+    var explicit=valid(session.durationMin)?session.durationMin:0;
+    var usableClock=valid(clock) && (!explicit || Math.abs(clock-explicit)<=Math.max(5,explicit*0.35));
+    var recorded=explicit || (usableClock?Math.round(clock):0);
+    var dur=recorded || parts.estimatedMin;
+    if(!usableClock){start=0;end=0;}
+    // Cardio duration comes from the log; allocate the remaining recorded time
+    // proportionally to strength and circuit, not another full workout.
+    var cardio=Math.min(dur,parts.cardioMin), remaining=Math.max(0,dur-cardio);
+    var sum=parts.forceMin+parts.circuitMin;
+    var force=sum>0?remaining*parts.forceMin/sum:remaining;
+    return {start:start,end:end,dur:dur,win:win,estimated:!recorded,
+      forceMin:force,circuitMin:sum>0?remaining-force:0,cardioMin:cardio};
   }
+
+  function healthActivityType(w) {
+    var raw=String(w && w.type || "").toLowerCase().trim();
+    var names={walk:"Camminata",walking:"Camminata",run:"Corsa",running:"Corsa",strength:"Forza",weightlifting:"Pesi",treadmill:"Tapis roulant"};
+    function known(value){return names[value]||Object.keys(MET_BY_TYPE).find(function(k){return k!=="Allenamento" && k.toLowerCase()===value;})||"";}
+    return known(raw)||known(String(w && w.title||"").toLowerCase().trim());
+  }
+  function strengthType(t){return t==="Forza"||t==="Pesi";}
+  function cardioType(t){return /^(Corsa|Tapis roulant|Camminata|Bici|Cyclette|Ellittica|Vogatore|Canottaggio|Nuoto|Escursione|Scale)$/.test(t);}
 
   function healthDay(health, date, today) {
     var out = {
@@ -567,15 +598,17 @@
     for (i = 0; i < sessions.length; i++) {
       var sess = sessions[i];
       var windowed = sessionWindow(sess, health.workouts);
-      var gross = (sess.sets <= 0 && sess.cardioMin > 0)
-        ? netCardioKcal(windowed.dur, weight.kg)
-        : estimateNetWorkoutKcal(windowed.dur, weight.kg, sess.sets, sess.tonnage);
+      var components=[];
+      if(windowed.forceMin>0)components.push({name:"Pesi",min:windowed.forceMin,kcal:estimateNetWorkoutKcal(windowed.forceMin,weight.kg,sess.sets,sess.tonnage)});
+      if(windowed.circuitMin>0)components.push({name:"Circuito",min:windowed.circuitMin,kcal:kcalAtMet(5,weight.kg,windowed.circuitMin)});
+      if(windowed.cardioMin>0)components.push({name:"Cardio",min:windowed.cardioMin,kcal:netCardioKcal(windowed.cardioMin,weight.kg)});
+      var gross=components.reduce(function(sum,c){return sum+c.kcal;},0);
       prepared.push({
         session: sess,
         start: windowed.start,
         end: windowed.end,
         dur: windowed.dur,
-        gross: gross,
+        gross: gross, components:components, estimated:windowed.estimated,
         label: sess.code ? ("Scheda " + sess.code) : "Allenamento Palestra"
       });
     }
@@ -587,7 +620,7 @@
       var hs = Number(hw.start) || 0;
       var he = Number(hw.end) || 0;
       var hdur = Number(hw.min) > 0 ? Number(hw.min) : (he > hs ? Math.max(1, Math.round((he - hs) / 60000)) : 0);
-      healthSessions.push({ w: hw, start: hs, end: he > hs ? he : 0, dur: hdur, used: false });
+      healthSessions.push({ w: hw, start: hs, end: he > hs ? he : 0, dur: hdur, type:healthActivityType(hw), used: false });
     }
 
     var pairs = [];
@@ -598,7 +631,8 @@
         if (!(healthSessions[h].end > healthSessions[h].start)) continue;
         var ov = overlapMs(prepared[p].start, prepared[p].end, healthSessions[h].start, healthSessions[h].end);
         var shorter = Math.min(prepared[p].end - prepared[p].start, healthSessions[h].end - healthSessions[h].start);
-        if (shorter > 0 && ov * 2 >= shorter) pairs.push({ p: p, h: h, ov: ov });
+        var compatible=prepared[p].session.parts.forceSets>0 ? strengthType(healthSessions[h].type) : cardioType(healthSessions[h].type);
+        if (compatible && shorter > 0 && ov*2>=Math.max(prepared[p].end-prepared[p].start,healthSessions[h].end-healthSessions[h].start)) pairs.push({ p: p, h: h, ov: ov });
       }
     }
     pairs.sort(function (a, b) { return b.ov - a.ov; });
@@ -614,6 +648,8 @@
     var inside = 0;
     var palestraOnly = 0;
     var unknownWindow = 0;
+    var unknownCardio = 0;
+    var unknownImported = 0;
     var gymMin = 0;
     var windows = [];
     var restDetail = "Formula di Mifflin-St Jeor, con età, altezza, sesso e ultimo peso.";
@@ -635,15 +671,18 @@
       var overlap = knownWindow ? coveredMs(item.start,item.end,windows) : 0;
       var fraction = knownWindow ? Math.max(0,1-overlap/(item.end-item.start)) : 1;
       var measured = knownWindow ? uncoveredKcal(health.active,item.start,item.end,windows) : 0;
-      var useWatch = measured > 0;
-      var kcal = useWatch ? Math.round(measured) : Math.round(item.gross*fraction);
+      var localEstimate=Math.round(item.gross*fraction);
+      // A tiny motion-only record must not replace the completed lifting log.
+      // For a verified same-type duplicate, a substantive watch estimate can win.
+      var useWatch=measured>0 && measured>=localEstimate;
+      var kcal=useWatch?Math.round(measured):localEstimate;
       if (!(kcal > 0)) continue;
       var detail;
       if (useWatch) {
         detail = "Allenamento in Palestra. Stesse ore sul watch: kcal misurate, contate una volta sola.";
         inside += kcal;
       } else if (matched) {
-        detail = "Allenamento in Palestra. Stessa sessione del watch, senza kcal misurate: stima MET al netto del riposo.";
+        detail = "Allenamento in Palestra. Stessa tipologia e orari compatibili; stima MET al netto del riposo se calorie watch assenti o troppo basse.";
         inside += kcal;
       } else {
         detail = item.end > item.start
@@ -651,10 +690,20 @@
           : "Allenamento in Palestra. Orario sconosciuto, non unito al watch: stima MET al netto del riposo.";
         palestraOnly += kcal;
       }
-      if (!knownWindow) unknownWindow += kcal;
+      if (!knownWindow) {
+        unknownWindow += kcal;
+        unknownCardio += item.components.filter(function(c){return c.name==="Cardio";}).reduce(function(sum,c){return sum+c.kcal;},0);
+      }
       if (item.dur > 0) gymMin += item.dur*fraction;
       if (item.end > item.start) windows.push({ start: item.start, end: item.end });
-      lines.push({ source: "palestra", label: item.label, kcal: kcal, detail: detail, fromWatch: useWatch, measured: useWatch });
+      detail+=" Durata "+Math.round(item.dur)+" min ("+(item.estimated?"stimata da serie, recuperi e cardio":"registrata")+").";
+      // Without a trustworthy phase clock, split only the local model; a watch
+      // total cannot be reliably allocated to individual gym phases.
+      if(item.components.length>1 && !useWatch){
+        var allocated=0;
+        item.components.forEach(function(c,index){var amount=index===item.components.length-1?kcal-allocated:Math.round(kcal*c.kcal/item.gross);allocated+=amount;
+          lines.push({source:"palestra",label:item.label+" · "+c.name,kcal:amount,detail:detail+" Quota "+Math.round(c.min)+" min; orari delle fasi stimati.",fromWatch:false,measured:false});});
+      }else lines.push({ source: "palestra", label: item.label, kcal: kcal, detail: detail, fromWatch: useWatch, measured: useWatch });
     }
 
     if (!healthMissing) {
@@ -664,7 +713,13 @@
         var knownH=hsess.end>hsess.start;
         var fracH=knownH ? Math.max(0,1-coveredMs(hsess.start,hsess.end,windows)/(hsess.end-hsess.start)) : 1;
         var measuredH = knownH ? uncoveredKcal(health.active, hsess.start, hsess.end,windows) : 0;
-        var hkcal = measuredH > 0 ? Math.round(measuredH) : Math.round(estimateNetTypeKcal(hsess.w.type, hsess.dur, weight.kg)*fracH);
+        if(!hsess.type && !(measuredH>0)){unknownImported++;continue;}
+        var hkcal = measuredH > 0 ? Math.round(measuredH) : Math.round(estimateNetTypeKcal(hsess.type, hsess.dur, weight.kg)*fracH);
+        // If a logged cardio phase has no timestamp, a same-day imported cardio
+        // estimate may be its copy. Credit only the unmatched remainder.
+        if(unknownCardio>0 && cardioType(hsess.type) && !health.active.length && !(health.activeWatch>0 || health.totalWatch>0)){
+          var credit=Math.min(unknownCardio,hkcal);unknownCardio-=credit;hkcal-=credit;
+        }
         if (!(hkcal > 0)) continue;
         inside += hkcal;
         if(!knownH) unknownWindow+=hkcal;
@@ -739,7 +794,9 @@
     else if (mode === "wait") note = "In attesa del watch. Intanto: riposo e allenamenti registrati in Palestra.";
     else if (mode === "off") note = "Health Connect non è disponibile o manca il permesso. Stima da riposo e allenamenti Palestra.";
     else if (healthMissing) note = "Per questo giorno non ho il watch (data troppo indietro o non sincronizzata). Conto riposo e allenamenti Palestra.";
-    else if (health.legacy || unknownWindow > 0) note = "Dati aggregati o allenamenti senza orario: possibile sovrapposizione; il calcolo evita di sommarli integralmente al watch.";
+    else if (health.legacy || unknownWindow > 0) note = "Dati aggregati o allenamenti senza orario: possibile sovrapposizione. Il calcolo evita di sommarli integralmente al watch; può sottostimare attività distinte.";
+
+    if(unknownImported) note+=(note?" ":"")+unknownImported+" attività generiche senza calorie: escluse dalla stima MET per tipologia sconosciuta.";
 
     return {
       date: date,
@@ -880,7 +937,7 @@
     };
   }
 
-  var METHOD = "Il consumo è una stima, non una misurazione clinica. Riposo: Mifflin-St Jeor per il profilo adulto, basale del watch o ripiego indicativo. Le calorie attive Health Connect escludono il riposo; il totale lo include. Non si sommano le due fonti e si evitano sovrapposizioni tra sessioni. In assenza di dati si stimano gli allenamenti con MET netti e i passi disponibili; attività quotidiane non rilevate e termogenesi non sono misurate separatamente. L’introito stimato usa il piano attuale, anche per date passate; i pasti confermati sono mostrati separatamente. Non presume che siano stati mangiati. Il ± è una fascia indicativa, non un intervallo statistico validato; errori sistematici e pasti non registrati possono essere maggiori.";
+  var METHOD = "Il consumo è una stima, non una misurazione clinica. Durata: se il cronometro è assente o incompatibile con le serie, stima da ripetizioni, recuperi e cardio. Riposo: Mifflin-St Jeor per il profilo adulto, basale del watch o ripiego indicativo. Le calorie attive Health Connect escludono il riposo; il totale lo include. Non si sommano le due fonti e si evitano sovrapposizioni tra sessioni. In assenza di dati si stimano separatamente pesi, circuito e cardio con MET netti e i passi disponibili. Le attività importate generiche senza calorie non ricevono un MET arbitrario; attività quotidiane non rilevate e termogenesi non sono misurate separatamente. L’introito stimato usa il piano attuale, anche per date passate; i pasti confermati sono mostrati separatamente. Non presume che siano stati mangiati. Il ± è una fascia indicativa, non un intervallo statistico validato; errori sistematici e pasti non registrati possono essere maggiori.";
 
   var KCAL_PER_KG = 7700;
 
@@ -1320,6 +1377,7 @@
   }
 
   return {
+    sessionDuration: sessionDuration,
     estimateWorkoutKcal: estimateWorkoutKcal,
     estimateNetWorkoutKcal: estimateNetWorkoutKcal,
     estimateTypeKcal: estimateTypeKcal,
