@@ -715,7 +715,7 @@ object HealthBridge {
                 try { readActiveSlices(client, start, end, actives) } catch (t: Throwable) { /* le calorie attive restano assenti */ }
             }
             if (got.contains(READ_BASAL)) {
-                try { readBasalSamples(client, start, end, basals) } catch (t: Throwable) { /* il metabolismo basale resta assente */ }
+                try { readBasalSamples(client, start.minusSeconds(14L * 86400L), end, basals) } catch (t: Throwable) { /* il metabolismo basale resta assente */ }
             }
             val days = EnergyDays.bucket(totals, actives, basals, zone, from, to)
             val arr = JSONArray()
@@ -726,7 +726,13 @@ object HealthBridge {
                 if (day.totalCoverageMin > 0) row.put("totalCoverageMin", day.totalCoverageMin)
                 if (day.totalOurs > 0.0) row.put("totalOurs", Math.round(day.totalOurs))
                 if (day.activeWatch > 0.0) row.put("activeWatch", Math.round(day.activeWatch))
-                if (day.basal > 0.0) row.put("basal", Math.round(day.basal))
+                if (day.basal > 0.0) {
+                    row.put("basal", Math.round(day.basal))
+                    row.put("basalAt", day.basalAt)
+                    row.put("basalSource", day.basalSource)
+                }
+                if (day.activeSources.isNotEmpty()) row.put("activeSources", JSONArray(day.activeSources))
+                if (day.totalSources.isNotEmpty()) row.put("totalSources", JSONArray(day.totalSources))
                 if (day.active.isNotEmpty()) {
                     val iv = JSONArray()
                     for (slice in day.active) {
@@ -750,6 +756,16 @@ object HealthBridge {
         return pkg == "app.palestra.coach" || id.startsWith("palestra-")
     }
 
+    private fun energySource(meta: Metadata): String {
+        val pkg = meta.dataOrigin.packageName
+        return when {
+            pkg.contains("huami", ignoreCase = true) || pkg.contains("zepp", ignoreCase = true) -> "Zepp"
+            pkg == "com.google.android.apps.fitness" -> "Google Fit"
+            pkg == "com.fitbit.FitbitMobile" -> "Fitbit"
+            else -> pkg.take(120)
+        }
+    }
+
     private fun readTotalSlices(client: HealthConnectClient, start: Instant, end: Instant, into: MutableList<EnergyDays.Slice>) {
         var token: String? = null
         var pages = 0
@@ -765,7 +781,7 @@ object HealthBridge {
             for (rec in page.records) {
                 val kcal = rec.energy.inKilocalories
                 if (kcal > 0.0 && !kcal.isNaN()) {
-                    into.add(EnergyDays.Slice(rec.startTime.toEpochMilli(), rec.endTime.toEpochMilli(), kcal, ours(rec.metadata)))
+                    into.add(EnergyDays.Slice(rec.startTime.toEpochMilli(), rec.endTime.toEpochMilli(), kcal, ours(rec.metadata), energySource(rec.metadata)))
                 }
             }
             token = page.pageToken
@@ -789,7 +805,7 @@ object HealthBridge {
             for (rec in page.records) {
                 val kcal = rec.energy.inKilocalories
                 if (kcal > 0.0 && !kcal.isNaN()) {
-                    into.add(EnergyDays.Slice(rec.startTime.toEpochMilli(), rec.endTime.toEpochMilli(), kcal, ours(rec.metadata)))
+                    into.add(EnergyDays.Slice(rec.startTime.toEpochMilli(), rec.endTime.toEpochMilli(), kcal, ours(rec.metadata), energySource(rec.metadata)))
                 }
             }
             token = page.pageToken
@@ -808,7 +824,7 @@ object HealthBridge {
         }
         for (rec in page.records) {
             val rate = rec.basalMetabolicRate.inKilocaloriesPerDay
-            if (rate > 0.0 && !rate.isNaN()) into.add(EnergyDays.Basal(rec.time.toEpochMilli(), rate))
+            if (rate > 0.0 && !rate.isNaN()) into.add(EnergyDays.Basal(rec.time.toEpochMilli(), rate, energySource(rec.metadata)))
         }
     }
 
