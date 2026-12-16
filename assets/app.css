@@ -1884,3 +1884,7 @@
 .cal-confirmed h4{margin:0 0 4px}.cal-confirmed p{margin:4px 0;font-size:.85rem}
 .meal-check{margin-top:8px;width:100%}.meal-check[aria-pressed=true]{border-color:var(--chalk-text)}
 @media(min-width:700px){.year-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Fit period tabs even with increased Android text size. */
+.cal-balance .subnav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+.cal-balance .subnav button { min-width:0; padding-inline:6px; white-space:normal; overflow-wrap:anywhere; }

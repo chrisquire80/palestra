@@ -1231,7 +1231,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
-    {version:"v3.48.0",date:"16 dicembre 2026",title:"Bilancio calorico e calendario annuale",items:["Separazione piano e pasti confermati, calorie watch senza doppio conteggio.","Calendario annuale e mappa muscolare basata sulle serie registrate.","Sincronizzazione multifinestra."]},
+    {version:"v3.48.0",date:"16 dicembre 2026",title:"Bilancio calorico e calendario annuale",items:["Hotfix Android 1.0.38: durata ricostruita dalle serie, pesi/circuito/cardio separati; sessioni generiche senza calorie escluse.","Separazione piano e pasti confermati, calorie watch senza doppio conteggio.","Calendario annuale e mappa muscolare basata sulle serie registrate.","Sincronizzazione multifinestra."]},
     {
       version: "v3.47.1",
       date: "16 dicembre 2026",

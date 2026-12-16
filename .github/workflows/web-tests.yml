@@ -34,6 +34,7 @@ jobs:
           node android/test/trainer-report-test.js
           node android/test/calorie-balance-test.js
           node android/test/dashboard-test.js
+          node android/test/duration-regression-test.js
       - name: Install puppeteer-core for browser E2E
         run: npm install --no-save puppeteer-core
       - name: Run browser E2E smoke & chart export tests
