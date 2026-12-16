@@ -27,22 +27,34 @@ public final class EnergyDays {
         public final long endMs;
         public final double kcal;
         public final boolean ours;
+        public final String source;
 
         public Slice(long startMs, long endMs, double kcal, boolean ours) {
+            this(startMs, endMs, kcal, ours, "");
+        }
+
+        public Slice(long startMs, long endMs, double kcal, boolean ours, String source) {
             this.startMs = startMs;
             this.endMs = endMs;
             this.kcal = kcal;
             this.ours = ours;
+            this.source = source == null ? "" : source;
         }
     }
 
     public static final class Basal {
         public final long atMs;
         public final double kcalPerDay;
+        public final String source;
 
         public Basal(long atMs, double kcalPerDay) {
+            this(atMs, kcalPerDay, "");
+        }
+
+        public Basal(long atMs, double kcalPerDay, String source) {
             this.atMs = atMs;
             this.kcalPerDay = kcalPerDay;
+            this.source = source == null ? "" : source;
         }
     }
 
@@ -66,6 +78,10 @@ public final class EnergyDays {
         public double activeWatch;
         public double activeOurs;
         public double basal;
+        public long basalAt;
+        public String basalSource = "";
+        public final TreeSet<String> activeSources = new TreeSet<>();
+        public final TreeSet<String> totalSources = new TreeSet<>();
         public final List<Interval> active = new ArrayList<Interval>();
 
         public Day(String date) {
@@ -110,8 +126,15 @@ public final class EnergyDays {
             Acc acc = map.get(key);
             Day day = new Day(key);
             long dayEnd = cursor.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L;
-            day.basal = basalOn(basals, dayEnd);
+            Basal sample = basalSampleOn(basals, dayEnd);
+            if (sample != null) {
+                day.basal = sample.kcalPerDay;
+                day.basalAt = sample.atMs;
+                day.basalSource = sample.source;
+            }
             if (acc != null) {
+                for (Slice slice : filter(acc.totals, false)) if (!slice.source.isEmpty()) day.totalSources.add(slice.source);
+                for (Slice slice : filter(acc.actives, false)) if (!slice.source.isEmpty()) day.activeSources.add(slice.source);
                 List<Slice> watchTotals = nonOverlapping(filter(acc.totals, false));
                 day.totalWatch = sumKcal(watchTotals);
                 long coverageMs = 0;
@@ -130,7 +153,12 @@ public final class EnergyDays {
 
     /** Ultimo metabolismo basale plausibile entro 14 giorni prima della fine del giorno. */
     public static double basalOn(List<Basal> samples, long dayEndMs) {
-        if (samples == null || samples.isEmpty()) return 0;
+        Basal sample = basalSampleOn(samples, dayEndMs);
+        return sample == null ? 0 : sample.kcalPerDay;
+    }
+
+    private static Basal basalSampleOn(List<Basal> samples, long dayEndMs) {
+        if (samples == null || samples.isEmpty()) return null;
         Basal best = null;
         for (int i = 0; i < samples.size(); i++) {
             Basal b = samples.get(i);
@@ -139,7 +167,7 @@ public final class EnergyDays {
             if (b.kcalPerDay < 800 || b.kcalPerDay > 4000 || Double.isNaN(b.kcalPerDay)) continue;
             if (best == null || b.atMs > best.atMs) best = b;
         }
-        return best == null ? 0 : best.kcalPerDay;
+        return best;
     }
 
     private static void distribute(Map<String, Acc> map, Slice slice, boolean active, ZoneId zone) {
@@ -153,7 +181,7 @@ public final class EnergyDays {
         }
         if (end <= start) {
             add(map, Instant.ofEpochMilli(start).atZone(zone).toLocalDate().toString(),
-                    new Slice(start, end, slice.kcal, slice.ours), active);
+                    new Slice(start, end, slice.kcal, slice.ours, slice.source), active);
             return;
         }
         long total = end - start;
@@ -165,7 +193,7 @@ public final class EnergyDays {
             long sliceEnd = Math.min(dayEnd, end);
             long part = sliceEnd - cursor;
             double share = sliceEnd == end ? left : slice.kcal * part / (double) total;
-            add(map, z.toLocalDate().toString(), new Slice(cursor, sliceEnd, share, slice.ours), active);
+            add(map, z.toLocalDate().toString(), new Slice(cursor, sliceEnd, share, slice.ours, slice.source), active);
             left -= share;
             cursor = sliceEnd;
         }
