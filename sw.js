@@ -1,6 +1,6 @@
-/* Palestra service worker v3.46.1 */
-const APP_VERSION = 'v3.46.1';
-const CACHE = 'palestra-shell-v3.46.1';
+/* Palestra service worker v3.47.0 */
+const APP_VERSION = 'v3.47.0';
+const CACHE = 'palestra-shell-v3.47.0';
 const SHELL = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const SHELL = [
   './assets/enhancements.js',
   './assets/calc.js',
   './assets/data.js',
+  './assets/dashboard.js',
   './assets/trainer-report.js',
   './assets/calorie-balance.js',
   './manifest.webmanifest',
@@ -28,7 +29,7 @@ self.addEventListener('install', function (event) {
   // Activate this version for clients still on v2.4 whose Aggiorna button
   // only reloads and does not send SKIP_WAITING.
   event.waitUntil(
-    caches.open(CACHE).then(function (cache) { return cache.addAll(SHELL); }).then(function () {
+    caches.open(CACHE).then(function (cache) { return cache.addAll(SHELL.map(function (path) { return new Request(new URL(path, self.registration.scope), { cache: "reload" }); })); }).then(function () {
       return self.skipWaiting();
     })
   );
@@ -96,7 +97,7 @@ self.addEventListener('message', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (key) { return key !== CACHE; }).map(function (key) {
+      return Promise.all(keys.filter(function (key) { return key !== CACHE && key.indexOf("palestra-") === 0; }).map(function (key) {
         return caches.delete(key);
       }));
     }).then(function () { return self.clients.claim(); })
@@ -109,38 +110,21 @@ self.addEventListener('fetch', function (event) {
   var url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (/\/sw\.js$/.test(url.pathname)) return;
-  var path = url.pathname;
-  var isShell = request.mode === 'navigate' || /\/$|index\.html$|manifest\.webmanifest$|assets\/(enhancements\.(js|css)|app\.css|calc\.js|coach\.js|data\.js|trainer-report\.js|calorie-balance\.js)$/.test(path);
-  if (isShell) {
-    // Stale-While-Revalidate: apertura istantanea (0 ms) dalla cache locale + aggiornamento silenzioso in background
-    event.respondWith(
-      caches.match(request).then(function (cached) {
-        var net = fetch(request).then(function (response) {
-          if (response && response.ok) {
-            var copy = response.clone();
-            caches.open(CACHE).then(function (cache) { cache.put(request, copy); });
-          }
-          return response;
-        }).catch(function () {
-          return cached || caches.match('./index.html');
-        });
-        return cached || net;
-      })
-    );
-    return;
-  }
-  event.respondWith(
-    caches.match(request).then(function (cached) {
-      if (cached) return cached;
-      return fetch(request).then(function (response) {
-        if (response && response.ok) {
-          var copy = response.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(request, copy); });
-        }
-        return response;
-      });
-    })
-  );
+  // Keep the installed version coherent: query-versioned asset URLs in
+  // index.html must resolve to the same precached shell when offline.
+  var navigation = request.mode === 'navigate';
+  var canonical = navigation ? new URL('./index.html', self.registration.scope) : new URL(url.href);
+  if (!navigation && canonical.searchParams.get('v') === APP_VERSION.slice(1) &&
+      Array.from(canonical.searchParams.keys()).length === 1) canonical.search = '';
+  var shellUrls = SHELL.map(function (path) { return new URL(path, self.registration.scope).href; });
+  if (!navigation && shellUrls.indexOf(canonical.href) === -1) return;
+  event.respondWith(caches.open(CACHE).then(function (cache) {
+    return cache.match(canonical.href).then(function (cached) {
+      // The service worker update installs a new coherent shell. Never cache
+      // navigation URLs carrying query parameters or return HTML for a script.
+      return cached || fetch(request);
+    });
+  }));
 });
 
 self.addEventListener('notificationclick', function (event) {

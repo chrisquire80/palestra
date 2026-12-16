@@ -696,6 +696,7 @@
       '<span class="focus-pos tabular-nums">Esercizio ' + (idx + 1) + ' / ' + list.length + '</span>' +
       '<button class="focus-mic-btn" type="button" data-action="voice-set" data-ex="' + idx + '" data-set="' + setIdx + '" title="Detta carico e ripetizioni">🎤 Voce</button>' +
       '</div>' +
+      '<div class="focus-session-progress" role="progressbar" aria-label="Posizione esercizio" aria-valuemin="0" aria-valuemax="' + list.length + '" aria-valuenow="' + (idx + 1) + '"><i style="width:' + Math.round((idx + 1) / list.length * 100) + '%"></i></div>' +
       '<div class="focus-card" data-focus-swipe="1">' +
       '<p class="muscle">' + escHtml(ex.muscle || "Esercizio") + (ex.superset ? (' · Superset ' + escHtml(ex.superset)) : '') + '</p>' +
       '<h2 class="focus-title">' + escHtml(ex.name) + '</h2>' +
@@ -1231,6 +1232,11 @@
 
   var PALESTRA_CHANGELOG = [
     {
+      version: "v3.47.0",
+      date: "16 dicembre 2026",
+      title: "Oggi, progressi e salvataggi più robusti",
+      items: ["Dashboard Oggi con attività e volume muscolare.", "Progressi raggruppati in Diario, Grafici, Record e Livello.", "Bozze per data e coda offline protetta durante la sincronizzazione."]
+    }, {
       version: "v3.46.1",
       date: "Oggi",
       items: [

@@ -401,6 +401,7 @@ public class NativeLogicTest {
         assertTrue(WidgetFit.showMeta(224, true));
     }
 
+    @Test
     public void widgetChronometerUsesElapsedTimeNotTheWallClock() {
         long elapsed = 80_000_000L;
         long now = 1_764_800_000_000L;

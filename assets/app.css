@@ -1842,4 +1842,31 @@
       .muted, .plan-totals, .macro-split { color: #444; }
       .chart { height: 160px; }
     }
-  
+
+/* Oggi / Progressi — responsive, uses existing light/dark theme tokens. */
+.today-screen { display:grid; gap:16px; padding: 8px 0 20px; }
+.today-intro h2 { font-size:clamp(1.7rem,6vw,2.1rem); margin:4px 0; letter-spacing:-.04em; }
+.today-intro .eyebrow {color:var(--muted);}
+.today-workout {background:#d4f05a;color:#161e06;border-radius:22px;padding:20px;display:grid;gap:8px;box-shadow:var(--shadow-soft);}
+.today-workout p {font-size:.72rem;font-weight:700;letter-spacing:.08em;margin:0;}
+.today-workout h3 {font-size:2rem;margin:0;line-height:1.05;letter-spacing:-.04em;}
+.today-workout>span {font-size:.95rem;}
+.today-session-meta,.today-card-footer,.today-card-title,.today-muscle>div:first-child {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.today-session-meta {font-size:.82rem;margin-top:8px;}
+.today-start {width:100%;margin-top:8px;padding:14px;border:0;border-radius:12px;background:#18200b;color:#d4f05a;font:inherit;font-weight:700;display:flex;justify-content:space-between;align-items:center;min-height:48px;}
+.today-card {display:grid;gap:12px;}
+.today-card h3,.today-card p {margin:0;}
+.today-heat {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;}
+.today-heat-cell {aspect-ratio:1.5;border-radius:5px;background:var(--heat-0);border:1px solid var(--line);}
+.today-heat-cell.heat-1 {background:var(--heat-1);}
+.today-heat-cell.heat-2 {background:var(--heat-2);}
+.today-heat-cell.heat-3 {background:var(--heat-3);}
+.today-heat-cell.heat-4 {background:var(--heat-4);}
+.today-card-footer {font-size:.8rem;}
+.today-muscle {display:grid;gap:5px;font-size:.86rem;}
+.today-muscle-track {height:7px;border-radius:10px;background:var(--bar-track);overflow:hidden;}
+.today-muscle-track i {display:block;height:100%;background:var(--chalk);border-radius:10px;}
+.today-links {display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));}
+.progress-switch {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 14px;}
+.progress-switch button {min-width:0;padding:10px 3px;white-space:normal;font-size:.8rem;}
+.progress-switch button.is-on {background:var(--chalk);color:var(--on-chalk);border-color:var(--chalk);}

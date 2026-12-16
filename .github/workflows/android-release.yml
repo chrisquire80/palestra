@@ -85,6 +85,12 @@ jobs:
           cp "$SRC" "$DEST"
           SIZE=$(stat -c%s "$DEST")
           SHA=$(sha256sum "$DEST" | awk '{print $1}')
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+            test -n "$APKSIGNER"
+            "$APKSIGNER" verify --print-certs "$DEST"
+          fi
+          printf '%s  %s\n' "$SHA" "$(basename "$DEST")" > "$DEST.sha256"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "path=$DEST" >> "$GITHUB_OUTPUT"
           echo "filename=$(basename "$DEST")" >> "$GITHUB_OUTPUT"
@@ -94,7 +100,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.apk.outputs.filename }}
-          path: ${{ steps.apk.outputs.path }}
+          path: |
+            ${{ steps.apk.outputs.path }}
+            ${{ steps.apk.outputs.path }}.sha256
           retention-days: 30
 
       - name: Publish GitHub Release
@@ -106,7 +114,8 @@ jobs:
         run: |
           TAG="android-v${{ steps.apk.outputs.version }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${{ steps.apk.outputs.path }}" --clobber
+            echo "::error::Release $TAG già esistente. Incrementare la versione prima di pubblicare nuovamente."
+            exit 1
           else
-            gh release create "$TAG" "${{ steps.apk.outputs.path }}"               --title "Palestra Android ${{ steps.apk.outputs.version }}"               --generate-notes
+            gh release create "$TAG" "${{ steps.apk.outputs.path }}" "${{ steps.apk.outputs.path }}.sha256"               --title "Palestra Android ${{ steps.apk.outputs.version }}"               --generate-notes
           fi

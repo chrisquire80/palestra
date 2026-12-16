@@ -20,6 +20,7 @@ jobs:
           node --check assets/enhancements.js
           node --check assets/coach.js
           node --check assets/data.js
+          node --check assets/dashboard.js
           node --check assets/trainer-report.js
           node --check assets/calorie-balance.js
           node --check sw.js
@@ -32,6 +33,7 @@ jobs:
           node android/test/session-snapshot-test.js
           node android/test/trainer-report-test.js
           node android/test/calorie-balance-test.js
+          node android/test/dashboard-test.js
       - name: Install puppeteer-core for browser E2E
         run: npm install --no-save puppeteer-core
       - name: Run browser E2E smoke & chart export tests
@@ -40,3 +42,4 @@ jobs:
           CHROME_PATH="$CHROME_PATH" node android/test/pwa-smoke-e2e-test.js
           CHROME_PATH="$CHROME_PATH" node android/test/pwa-export-chart-test.js
           CHROME_PATH="$CHROME_PATH" node test/sw-update-toast-e2e.js
+          CHROME_PATH="$CHROME_PATH" node android/test/queue-regression-e2e.js

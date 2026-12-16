@@ -49,6 +49,18 @@ function rpcGetFallback_(name, body) {
   return url;
 }
 
+function fetchRpcText(url, options) {
+  var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  if (controller) options.signal = controller.signal;
+  var timer = controller ? setTimeout(function () { controller.abort(); }, 25000) : 0;
+  return fetch(url, options).then(function (res) {
+    return res.text().then(function (text) { return parseRpcResponse_(res, text); });
+  }).catch(function (err) {
+    if (err && err.name === "AbortError") throw new Error("Tempo di risposta scaduto. Riprova quando la connessione è stabile.");
+    throw err;
+  }).finally(function () { if (timer) clearTimeout(timer); });
+}
+
 function rpc(name, arg) {
   var token = getToken();
   var initData = getTelegramInitData();
@@ -61,26 +73,22 @@ function rpc(name, arg) {
   if (token) body.token = token;
   if (initData) body.initData = initData;
   if (arg !== undefined) body.payload = arg;
-  var post = fetch(apiUrl(), {
+  var post = fetchRpcText(apiUrl(), {
     method: "POST",
     headers: { "Content-Type": "text/plain" },
     body: JSON.stringify(body),
     redirect: "follow",
     mode: "cors",
     credentials: "omit"
-  }).then(function (res) {
-    return res.text().then(function (text) { return parseRpcResponse_(res, text); });
   });
   return post.catch(function (err) {
     var getUrl = rpcGetFallback_(name, body);
     if (!getUrl) throw new Error(describeMiniAppError_((err && err.message) || err));
-    return fetch(getUrl, {
+    return fetchRpcText(getUrl, {
       method: "GET",
       redirect: "follow",
       mode: "cors",
       credentials: "omit"
-    }).then(function (res) {
-      return res.text().then(function (text) { return parseRpcResponse_(res, text); });
     }).catch(function (err2) {
       throw new Error(describeMiniAppError_((err2 && err2.message) || (err && err.message) || err2));
     });
@@ -90,6 +98,7 @@ function rpc(name, arg) {
 var queueMem = [];
 var queueHydrated = false;
 var queuePersist = Promise.resolve();
+var queueInitPromise = null;
 var flushTimer = 0;
 var QUEUE_DB = "palestra-sync";
 var QUEUE_STORE = "queue";
@@ -150,35 +159,37 @@ function readQueueIdb() {
   });
 }
 
-function writeQueueIdb(items) {
+function writeQueueChanges(puts, removes) {
   return openQueueDb().then(function (db) {
     return new Promise(function (resolve, reject) {
       var tx = db.transaction(QUEUE_STORE, "readwrite");
       var store = tx.objectStore(QUEUE_STORE);
-      var clear = store.clear();
-      clear.onerror = function () { reject(clear.error); };
-      clear.onsuccess = function () {
-        var i;
-        for (i = 0; i < items.length; i++) {
-          var item = items[i] || {};
-          var row = {
-            qid: queueItemKey(item) || ("tmp-" + item.queuedAt + "-" + i),
-            action: item.action,
-            requestId: item.requestId,
-            payload: item.payload,
-            queuedAt: item.queuedAt || Date.now()
-          };
-          store.put(row);
-        }
-      };
+      (puts || []).forEach(function (item) {
+        var row = Object.assign({}, item, { qid: queueItemKey(item) });
+        store.put(row);
+      });
+      (removes || []).forEach(function (item) {
+        var key = queueItemKey(item);
+        var req = store.get(key);
+        req.onsuccess = function () {
+          var current = req.result;
+          if (current && sameQueueRevision(current, item)) store.delete(key);
+        };
+      });
       tx.oncomplete = function () { db.close(); resolve(); };
-      tx.onerror = function () { reject(tx.error); };
+      tx.onabort = tx.onerror = function () { db.close(); reject(tx.error || new Error("Coda non salvata")); };
     });
   });
 }
 
+function sameQueueRevision(a, b) {
+  return queueItemKey(a) === queueItemKey(b) &&
+    (a.revision || "") === (b.revision || "") &&
+    Number(a.queuedAt || 0) === Number(b.queuedAt || 0);
+}
+
 function readLegacyQueue() {
-  try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); } catch (err) { return []; }
+  try { var q = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); return Array.isArray(q) ? q : []; } catch (err) { return []; }
 }
 
 function mergeQueueItems(a, b) {
@@ -204,9 +215,13 @@ function updateQueueUi(items) {
     banner.hidden = !pendingCount;
     var label = document.getElementById("pendingLabel");
     if (label) {
+      var needs = (items || []).filter(function (x) { return x.needsUserConfirm; }).length;
+      var failed = (items || []).filter(function (x) { return x.lastError && !x.needsUserConfirm; }).length;
       label.textContent = pendingCount === 1
         ? "1 in attesa di sincronizzazione"
         : pendingCount + " in attesa di sincronizzazione";
+      if (needs) label.textContent += " · " + needs + " da confermare";
+      if (failed) label.textContent += " · " + failed + " da riprovare";
     }
   }
   updateConnectionUi();
@@ -218,60 +233,90 @@ function updateConnectionUi() {
 }
 
 function loadQueue() {
-  if (queueHydrated) return queueMem.slice();
-  return mergeQueueItems(readLegacyQueue(), []);
+  return queueHydrated ? queueMem.slice() : mergeQueueItems(readLegacyQueue(), queueMem);
 }
 
-function persistQueue(items) {
-  queueMem = (items || []).slice();
-  queueHydrated = true;
-  updateQueueUi(queueMem);
-  var snapshot = queueMem.slice();
-  queuePersist = queuePersist.then(function () {
-    return writeQueueIdb(snapshot).then(function () {
-      try { localStorage.removeItem(QUEUE_KEY); } catch (err) {}
+// Retain entries enqueued during a flush, including newer revisions of an existing request.
+function settleQueueItems(current, processed, remaining) {
+  return (current || []).filter(function (item) {
+    return !(processed || []).some(function (old) { return sameQueueRevision(item, old); });
+  }).concat((remaining || []).filter(function (item) {
+    return !(current || []).some(function (now) {
+      return queueItemKey(now) === queueItemKey(item) && !sameQueueRevision(now, item);
+    });
+  })).sort(function (a,b) { return (a.queuedAt || 0) - (b.queuedAt || 0); });
+}
+
+// LocalStorage serves as a synchronous emergency journal; no render may overwrite the queue.
+function journalQueue(items) {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(items)); return true; }
+  catch (err) { return false; }
+}
+
+function persistQueueChanges(puts, removes) {
+  var journalSnapshot = JSON.stringify(queueMem);
+  var journalOk = journalQueue(queueMem);
+  queuePersist = queuePersist.catch(function () {}).then(function () {
+    return writeQueueChanges(puts, removes).then(function () {
+      // Only clear the exact journal that has now reached IndexedDB.
+      // An enqueue during this transaction has its own newer journal.
+      try { if (localStorage.getItem(QUEUE_KEY) === journalSnapshot) localStorage.removeItem(QUEUE_KEY); } catch (err) {}
     });
   }).catch(function () {
-    try { localStorage.setItem(QUEUE_KEY, JSON.stringify(snapshot)); } catch (err) {}
+    if (!journalOk && !journalQueue(queueMem)) {
+      showErrorToast("Coda non salvata sul dispositivo. Non chiudere l’app e riprova.");
+    }
   });
   return queuePersist;
 }
 
-function storeQueue(items) {
-  persistQueue(items);
+// Explicit replace is retained for test tooling only; production uses per-entry writes.
+function persistQueue(items) {
+  return initQueue().then(function () {
+    var previous = queueMem.slice();
+    queueMem = (items || []).slice();
+    updateQueueUi(queueMem);
+    return persistQueueChanges(queueMem, previous.filter(function (old) {
+      return !queueMem.some(function (item) { return queueItemKey(item) === queueItemKey(old); });
+    }));
+  });
 }
 
-async function initQueue() {
-  var fromLs = readLegacyQueue();
-  var fromIdb = [];
-  try { fromIdb = await readQueueIdb(); } catch (err) { fromIdb = []; }
-  queueMem = mergeQueueItems(fromIdb, fromLs);
-  queueHydrated = true;
-  updateQueueUi(queueMem);
-  try {
-    await writeQueueIdb(queueMem);
-    if (fromLs.length) {
-      try { localStorage.removeItem(QUEUE_KEY); } catch (err) {}
-    }
-  } catch (err) {
-    try { localStorage.setItem(QUEUE_KEY, JSON.stringify(queueMem)); } catch (err2) {}
-  }
+function initQueue() {
+  if (queueInitPromise) return queueInitPromise;
+  if (queueHydrated) return Promise.resolve();
+  queueInitPromise = (async function () {
+    var disk = [];
+    try { disk = await readQueueIdb(); } catch (err) {}
+    var journal = readLegacyQueue();
+    queueMem = mergeQueueItems(mergeQueueItems(disk, journal), queueMem);
+    queueHydrated = true;
+    updateQueueUi(queueMem);
+    await persistQueueChanges(queueMem, []);
+  })().finally(function () { queueInitPromise = null; });
+  return queueInitPromise;
 }
 
 function enqueue(item) {
-  var items = loadQueue();
-  var i;
-  var found = false;
-  for (i = 0; i < items.length; i++) {
-    if (items[i].requestId && items[i].requestId === item.requestId && items[i].action === item.action) {
-      items[i] = item;
-      found = true;
-      break;
-    }
-  }
-  if (!found) items.push(item);
-  storeQueue(items);
-  requestBackgroundSync();
+  item = Object.assign({}, item, { revision: newRequestId() });
+  queueMem = mergeQueueItems(loadQueue(), [item]);
+  updateQueueUi(queueMem);
+  journalQueue(queueMem);
+  var ready = initQueue();
+  ready.then(function () { return persistQueueChanges([item], []); })
+    .then(requestBackgroundSync);
+}
+
+function settleQueue(processed, remaining) {
+  queueMem = settleQueueItems(queueMem, processed, remaining);
+  updateQueueUi(queueMem);
+  var removed = processed.filter(function (old) {
+    return !remaining.some(function (item) { return sameQueueRevision(item, old); });
+  });
+  var keep = remaining.filter(function (item) {
+    return queueMem.some(function (now) { return sameQueueRevision(now, item); });
+  });
+  return persistQueueChanges(keep, removed);
 }
 
 function requestBackgroundSync() {

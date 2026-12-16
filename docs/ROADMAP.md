@@ -1,0 +1,22 @@
+# Palestra — stabilizzazione e roadmap
+
+## 3.47.0 PWA / 1.0.36 Android (proposta)
+
+- Backend invariato: App Script / Google Sheets. Nessun deploy o cutover Cloudflare.
+- La UI non riscrive più la coda durante il rendering. Gli invii riconciliano le revisioni e salvano/eliminano singole operazioni in IndexedDB; un journal locale protegge le scritture in attesa.
+- Le conferme duplicate rifiutate restano in attesa, senza ripresentarsi automaticamente.
+- Bozze indicizzate per data con migrazione dal formato precedente; riconciliazione serie tramite identità e non posizione; conferma esplicita per serie non segnate.
+- Timeout RPC, pulizia cache limitata a Palestra, verifica pacchetto/versione/certificato APK prima dell'installazione e redirect GAS consentiti solo ai relativi host.
+- Dashboard Oggi, navigazione Progressi, heatmap 28 giorni e volume per gruppo muscolare; Focus con progresso e controlli più grandi. Dati derivati esclusivamente dallo storico disponibile.
+- Test di regressione browser per operazione concorrente e riavvio, identificativi serie e bozze indipendenti; test del modello dashboard. Verifiche native dopo CI e su dispositivo prima del rilascio.
+
+## Passi successivi, senza cambio di backend
+
+1. Eseguire CI, verificare notifiche, widget, cronometro, migrazione bozze reali e aggiornamento APK sul Pixel. Testare più finestre e condizioni di arresto del processo.
+2. Evolvere la coda con lock tra contesti, gestione esplicita dei conflitti, revisioni server e sincronizzazione WorkManager; non cancellare bozze non confermate.
+3. Separare i moduli JS rimanenti e ridurre dipendenze globali; accesso e protezione credenziali per origine, scadenza/revoca, CSP verificata. Non cambiare token o dominio automaticamente.
+4. Estendere Progressi con mappa anatomica, calendario annuale e report comparativi; verificare editor schede, sostituzioni esercizi, cicli e diario. Conservare il modello dati corrente fino a contratto backend e test compatibili.
+5. Introdurre Jetpack Compose gradualmente, iniziando da Focus/allenamento e usando il bridge esistente; Room per le bozze e WorkManager per la sincronizzazione. Verificare su copia dei dati, con possibilità di tornare alla UI WebView. Non è una riscrittura completata da questa versione.
+6. Cloudflare: nessun passaggio preventivo. Quando autorizzato, colmare le incompatibilità tra client PWA/nativo e il Worker (sessioni parziali, intake, Telegram, calendario, storico, idempotenza), verificare backup e riconciliazione prima del cutover.
+
+La stima di recupero/calorie è informativa, non un giudizio clinico; distinguere stime, rilevazioni e valori non disponibili.
