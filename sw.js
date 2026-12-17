@@ -2,7 +2,7 @@
 const APP_VERSION = 'v3.48.0';
 const CACHE = 'palestra-shell-v3.48.0';
 // Independent cache revision for an asset-only hotfix; HTML shell stays unchanged.
-const SHELL_CACHE = CACHE + '-r2';
+const SHELL_CACHE = CACHE + '-r3';
 const SHELL = [
   './',
   './index.html',
