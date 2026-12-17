@@ -145,7 +145,22 @@ const server = http.createServer((req, res) => {
   check('dark theme weight line uses active --chalk-text token', !!darkChalk && darkSvg.toLowerCase().indexOf(darkChalk) !== -1, darkChalk);
 
   await page.evaluate(() => { applyTheme('light'); render(true); });
-  await page.evaluate(() => document.querySelector('.tab-btn[data-action="history"]').click());
+  await page.evaluate(() => document.querySelector('.tab-btn[data-action="progress-overview"]').click());
+  await page.waitForSelector('[data-view-root="overview"]:not([hidden])');
+  check('new overview is the primary progress view', (await page.evaluate(() => document.body.innerText)).includes('Ultima settimana conclusa'));
+  check('overview has no horizontal overflow on mobile', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if(process.env.PROGRESS_SCREENSHOTS) await page.screenshot({path:process.env.PROGRESS_SCREENSHOTS+'/overview.png'});
+
+  await page.evaluate(() => document.querySelector('[data-view-root="overview"] .progress-switch [data-action="history"]').click());
+  await page.waitForSelector('[data-view-root="history"]:not([hidden])');
+  check('one search box and no duplicate global search', await page.$$eval('[data-view-root="history"] input[type="search"]', nodes => nodes.length===1));
+  await page.type('#historySearch','inexistent');
+  check('search updates diary', await page.evaluate(() => document.querySelector('#historyList').innerText.includes('Nessuna sessione trovata')));
+  await page.click('[data-view-root="history"] [data-action="history-clear-search"]');
+  check('clear restores diary', await page.$$eval('#historyList details.session', nodes => nodes.length===12));
+  if(process.env.PROGRESS_SCREENSHOTS) await page.screenshot({path:process.env.PROGRESS_SCREENSHOTS+'/diary.png'});
+
+  await page.evaluate(() => document.querySelector('[data-view-root="history"] .progress-exports').open=true);
   await page.waitForFunction(() => document.body.innerText.indexOf('Scarica CSV') !== -1);
   check('storico has file export', (await page.evaluate(() => document.body.innerText)).indexOf('punto e virgola') !== -1);
 
@@ -167,7 +182,7 @@ const server = http.createServer((req, res) => {
   check('pdf contains the exercise and the accented note', pdfInfo.hasPanca && pdfInfo.hasAccent, pdfInfo);
 
   await page.evaluate(() => { window.__blobs = []; const orig = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { window.__blobs.push(b); return orig(b); }; });
-  await page.evaluate(() => document.querySelector('[data-action="export-csv"]').click());
+  await page.evaluate(() => document.querySelector('[data-view-root="history"] [data-action="export-csv"]').click());
   await new Promise((r) => setTimeout(r, 200));
   const nativeExport = await page.evaluate(() => window.__exports);
   check('android bridge receives the csv', nativeExport.length === 1 && nativeExport[0].name.indexOf('palestra-storico-') === 0 && nativeExport[0].mime === 'text/csv' && nativeExport[0].mode === 'save', nativeExport[0]);
@@ -196,17 +211,18 @@ const server = http.createServer((req, res) => {
   check('trainer summary trends the last six weeks', trainerPdf.empty === false && trainerPdf.code === 'A' && trainerPdf.name === 'Panca piana' && trainerPdf.trend === '87,5 → 90 → 92,5 → 95 → 97,5', trainerPdf);
   check('trainer pdf is a readable document', trainerPdf.head === '%PDF-1.4' && trainerPdf.eof && trainerPdf.pages >= 1 && trainerPdf.hasTitle && trainerPdf.hasPanca && trainerPdf.hasTimes && trainerPdf.hasArrow, trainerPdf);
 
-  await page.evaluate(() => document.querySelector('[data-action="share-trainer"]').click());
+  await page.evaluate(() => document.querySelector('[data-view-root="history"] [data-action="share-trainer"]').click());
   await new Promise((r) => setTimeout(r, 200));
   const trainerShare = await page.evaluate(() => window.__exports[window.__exports.length - 1]);
   check('android bridge shares the trainer pdf', trainerShare && trainerShare.name === 'palestra-trainer-2026-12-03.pdf' && trainerShare.mime === 'application/pdf' && trainerShare.mode === 'share' && String(trainerShare.b64).indexOf('JVBER') === 0, trainerShare);
 
   await page.evaluate(() => document.querySelector('[data-view-root="history"] [data-action="report"]').click());
   await page.waitForFunction(() => document.body.innerText.indexOf('Stampa / Salva come PDF') !== -1);
+  await page.evaluate(() => document.querySelector('[data-view-root="report"] .progress-exports').open=true);
   const report = await page.evaluate(() => document.body.innerText);
   check('report explains the android print dialog', report.indexOf('stampa di Android') !== -1);
   check('riepilogo has trainer report', report.indexOf('Report per il trainer') !== -1);
-  await page.evaluate(() => document.querySelector('[data-action="save-trainer"]').click());
+  await page.evaluate(() => document.querySelector('[data-view-root="report"] [data-action="save-trainer"]').click());
   await new Promise((r) => setTimeout(r, 200));
   const trainerSave = await page.evaluate(() => window.__exports[window.__exports.length - 1]);
   check('riepilogo saves the trainer pdf', trainerSave && trainerSave.name === 'palestra-trainer-2026-12-03.pdf' && trainerSave.mime === 'application/pdf' && trainerSave.mode === 'save', trainerSave);
@@ -220,7 +236,9 @@ const server = http.createServer((req, res) => {
   check('settings explain the Zepp path', settings.indexOf('Collegamento account di terze parti') !== -1 && settings.indexOf('Health Connect') !== -1);
   check('settings show the watch workout', settings.indexOf('Corsa') !== -1 && settings.indexOf('Zepp') !== -1 && /8[.\u00a0\u202f]?432/.test(settings), settings.slice(settings.indexOf('Health Connect'), settings.indexOf('Health Connect') + 700));
 
-  await page.evaluate(() => document.querySelector('.tab-btn[data-action="history"]').click());
+  await page.evaluate(() => document.querySelector('.tab-btn[data-action="progress-overview"]').click());
+  await page.waitForSelector('[data-view-root="overview"]:not([hidden])');
+  await page.evaluate(() => document.querySelector('[data-view-root="overview"] .progress-switch [data-action="history"]').click());
   await new Promise((r) => setTimeout(r, 400));
   await page.waitForFunction(() => document.querySelector('details.session'));
   const detail = await page.evaluate(() => {

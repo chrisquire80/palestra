@@ -1,3 +1,4 @@
+// Synthetic, non-user-specific fixtures; dates deliberately use a historical test year.
 const assert = require("assert");
 const pe = require("../../assets/enhancements.js");
 
@@ -39,12 +40,12 @@ test("superset advances to next member before starting rest", () => {
 });
 
 test("recovery uses dated observations and does not invent a readiness score", () => {
-  const unknown=pe.computeReadiness({sleep:{minutes:480,tone:"good"},hrv:62},[],"2026-12-04");
+  const unknown=pe.computeReadiness({sleep:{minutes:420,tone:"good"},hrv:40},[],"2009-12-04");
   assert.strictEqual(unknown.level,"unknown");assert.strictEqual(unknown.score100,null);
-  const partial=pe.computeReadiness({sleep:{last:{date:"2026-12-04",minutes:300}}},[],"2026-12-04");
-  assert.strictEqual(partial.level,"partial");assert.strictEqual(partial.sleep.latest.value,300);
-  const m=pe.buildTriangulatedInsights({},[],"2026-12-04",3,partial);
-  assert.strictEqual(m.readinessScore,null);assert.strictEqual(m.sleepMin,300);
+  const partial=pe.computeReadiness({sleep:{last:{date:"2009-12-04",minutes:240}}},[],"2009-12-04");
+  assert.strictEqual(partial.level,"partial");assert.strictEqual(partial.sleep.latest.value,240);
+  const m=pe.buildTriangulatedInsights({},[],"2009-12-04",3,partial);
+  assert.strictEqual(m.readinessScore,null);assert.strictEqual(m.sleepMin,240);
 });
 
 test("deload reduces weight by 15% and drops 1 set, then reverts cleanly", () => {
@@ -73,18 +74,18 @@ test("deload reduces weight by 15% and drops 1 set, then reverts cleanly", () =>
 test("weekly muscle volume balance counts last 7 days", () => {
   const history = [
     {
-      date: "2026-12-03",
+      date: "2009-12-03",
       exercises: [
         { name: "Panca piana", muscle: "Petto", sets: Array.from({length: 4}, () => ({ reps: 10 })) },
         { name: "Lat machine", muscle: "Dorso", sets: Array.from({length: 3}, () => ({ reps: 10 })) },
       ],
     },
     {
-      date: "2026-11-10", // older than 7 days
+      date: "2009-11-10", // older than 7 days
       exercises: [{ name: "Squat", muscle: "Gambe", sets: Array.from({length: 4}, () => ({ reps: 10 })) }],
     },
   ];
-  const groups = pe.computeWeeklyMuscleVolume(history, "2026-12-04");
+  const groups = pe.computeWeeklyMuscleVolume(history, "2009-12-04");
   const petto = groups.find((g) => g.key === "Petto");
   const gambe = groups.find((g) => g.key === "Gambe");
   assert.strictEqual(petto.sets, 4);
@@ -116,18 +117,18 @@ test("warmup ramp generates progressive sets and prevents duplicates", () => {
 
 test("weekly muscle volume uses custom muscleLookupFn when provided", () => {
   const history = [
-    { date: "2026-12-03", items: [{ name: "Esercizio Custom X", sets: Array.from({length: 5}, () => ({ reps: 10 })) }] },
+    { date: "2009-12-03", items: [{ name: "Esercizio Custom X", sets: Array.from({length: 5}, () => ({ reps: 10 })) }] },
   ];
-  const groups = pe.computeWeeklyMuscleVolume(history, "2026-12-04", () => "Schiena");
+  const groups = pe.computeWeeklyMuscleVolume(history, "2009-12-04", () => "Schiena");
   assert.strictEqual(groups.find((g) => g.key === "Dorso").sets, 5);
 });
 
 test("anatomical muscle recovery map classifies only recorded recency", () => {
   const history = [
-    { date: "2026-12-05", items: [{ name: "Panca piana", sets: Array.from({length: 4}, () => ({ reps: 10 })) }] },
-    { date: "2026-12-03", items: [{ name: "Lat machine", sets: Array.from({length: 3}, () => ({ reps: 10 })) }] },
+    { date: "2009-12-05", items: [{ name: "Panca piana", sets: Array.from({length: 4}, () => ({ reps: 10 })) }] },
+    { date: "2009-12-03", items: [{ name: "Lat machine", sets: Array.from({length: 3}, () => ({ reps: 10 })) }] },
   ];
-  const map = pe.computeMuscleRecoveryMap(history, "2026-12-05");
+  const map = pe.computeMuscleRecoveryMap(history, "2009-12-05");
   assert.strictEqual(map.Petto.state, "recent");
   assert.strictEqual(map.Dorso.state, "mid");
   assert.strictEqual(map.Gambe.state, "unknown");
@@ -161,20 +162,20 @@ test("coach does not use readiness as a medical or load clearance signal", () =>
 test("share card PNG data normalizer formats tonnage, kcal, PRs, and exercises", () => {
   const c = pe.prepareShareCardData({
     code: "A",
-    dateIso: "2026-12-07",
-    dateLabel: "7 dicembre 2026",
+    dateIso: "2009-12-07",
+    dateLabel: "7 dicembre 2009",
     sets: 18,
-    tonnage: 8450,
-    delta: 4.2,
-    durationMin: 52,
-    bodyWeightKg: 81,
-    hrAvg: 134,
-    hrMax: 166,
+    tonnage: 6000,
+    delta: 5,
+    durationMin: 60,
+    bodyWeightKg: 75,
+    hrAvg: 120,
+    hrMax: 150,
     prs: [{ name: "Panca piana" }],
     exercises: [{ name: "Panca piana", sets: [{ reps: 8, kg: 80 }, { reps: 8, kg: 80 }] }]
   });
-  assert.strictEqual(c.fileName, "palestra-scheda-A-2026-12-07.png");
-  assert.strictEqual(c.tonnageText, "8.450");
+  assert.strictEqual(c.fileName, "palestra-scheda-A-2009-12-07.png");
+  assert.strictEqual(c.tonnageText, "6.000");
   assert.ok(c.kcal >= 300 && c.kcal <= 600);
   assert.strictEqual(c.exercises.length, 1);
   assert.ok(c.exercises[0].meta.includes("2×8"));
@@ -182,37 +183,37 @@ test("share card PNG data normalizer formats tonnage, kcal, PRs, and exercises",
 
 test("Material 3 Health Coach triangulates Fit, Health Connect, Zepp, and sessions", () => {
   const m = pe.buildTriangulatedInsights(
-    { steps: 5423, caloriesBurned: 1950, distanceKm: 4.2, restingHr: 58, hrv: 54, sleep: { last: { minutes: 460, deep: 85 } }, openHr: { avg: 128, max: 162 } },
-    [{ date: "2026-12-07", tonnage: 8200, sets: 18 }, { date: "2026-12-05", tonnage: 7900, sets: 16 }],
-    "2026-12-08", 3, { score: 84, level: "go" }
+    { steps: 6000, caloriesBurned: 2000, distanceKm: 4, restingHr: 60, hrv: 50, sleep: { last: { minutes: 420, deep: 60 } }, openHr: { avg: 120, max: 150 } },
+    [{ date: "2009-12-07", tonnage: 6000, sets: 18 }, { date: "2009-12-05", tonnage: 5000, sets: 16 }],
+    "2009-12-08", 3, { score: 80, level: "go" }
   );
   assert.strictEqual(m.weekSessions, 2);
   assert.strictEqual(m.weekPct, 67);
   assert.strictEqual(m.sleepScore,null);
   assert.strictEqual(m.rhrOk,null);
   assert.strictEqual(m.hrvOk,null);
-  const hero = pe.renderHealthCoachHeroHtml({ steps: 5423 }, [], "2026-12-08", 3, { score: 84, level: "go" });
-  assert.ok(hero.includes("m3-hero-grid") && hero.includes("5.423"));
+  const hero = pe.renderHealthCoachHeroHtml({ steps: 6000 }, [], "2009-12-08", 3, { score: 80, level: "go" });
+  assert.ok(hero.includes("m3-hero-grid") && hero.includes("6.000"));
   // Triangolazione solo in dettaglio espandibile, niente numeri ripetuti in prosa
   assert.ok(hero.includes("<details") && hero.includes("Dettagli salute"));
   assert.ok(!hero.includes("/100"));
   const focus = pe.renderReadinessCardHtml(
-    { level: "normal", label: "Prontezza: Normale", reason: "FC riposo 59 bpm" },
-    false, "<p>Stanotte 4h 56m</p>", "Coach: salto su Seated row (+2,5 kg)"
+    { level: "normal", label: "Prontezza: Normale", reason: "FC riposo 60 bpm" },
+    false, "<p>Stanotte 6h 0m</p>", "Coach: esempio Rematore (+2,5 kg)"
   );
-  assert.ok(focus.includes("Focus di oggi") && focus.includes("Seated row"));
+  assert.ok(focus.includes("Focus di oggi") && focus.includes("Rematore"));
   assert.ok(!focus.includes("Prontezza:"));
-  assert.ok(focus.includes("Dettagli recupero") && focus.includes("FC riposo 59 bpm"));
-  const ind = pe.renderRecoveryIndicatorsHtml({ restingHr: 58, hrv: 54, openHr: { avg: 128, max: 162 } }, [], "2026-12-08", 3, null);
+  assert.ok(focus.includes("Dettagli recupero") && focus.includes("FC riposo 60 bpm"));
+  const ind = pe.renderRecoveryIndicatorsHtml({ restingHr: 60, hrv: 50, openHr: { avg: 120, max: 150 } }, [], "2009-12-08", 3, null);
   assert.ok(ind.includes("Battito allenamento") && ind.includes("Le zone non sono disponibili"));
 });
 
 test("Contextual Coach only displays supported observations", () => {
-  const today="2026-12-17";
+  const today="2009-12-17";
   const session=(date,kg,code="B",extra={})=>({date,code,items:[{name:"Squat",sets:[{kg,reps:10},{kg,reps:10}]}],...extra});
-  const data={today,recent:[session("2026-12-16",55),session("2026-12-12",50),session("2026-12-18",99),session("2026-12-15",90,"A")],
-    weights:[{date:"2026-12-16",kg:80.6},{date:"2026-12-12",kg:81.2},{kg:70}]};
-  const day={date:today,intake:2104,burned:2200,balance:-96,margin:450,confirmed:{count:0,planned:6}};
+  const data={today,recent:[session("2009-12-16",55),session("2009-12-12",50),session("2009-12-18",99),session("2009-12-15",90,"A")],
+    weights:[{date:"2009-12-16",kg:70.5},{date:"2009-12-12",kg:71},{kg:70}]};
+  const day={date:today,intake:1900,burned:2100,balance:-200,margin:400,confirmed:{count:0,planned:6}};
   const personal=pe.buildPersonalCoach({data,balance:day});
   assert.equal(personal.activeDays,3);
   assert.equal(personal.comparisons.length,1);
@@ -220,12 +221,12 @@ test("Contextual Coach only displays supported observations", () => {
   assert.ok(pe.renderPersonalCoachHtml(personal,true).includes('data-coach="personal"'));
   assert.ok(pe.renderContextualInsightHtml("history",null,data,{personal}).includes("Scheda B"));
   assert.ok(pe.renderContextualInsightHtml("diet",null,data,{balance:day}).includes("Pasti confermati: 0/6"));
-  assert.ok(pe.renderContextualInsightHtml("weight",null,data).includes("-0,6 kg"));
+  assert.ok(pe.renderContextualInsightHtml("weight",null,data).includes("-0,5 kg"));
   assert.ok(pe.renderContextualInsightHtml("records",null,data,{personal}).includes("Squat"));
-  for (const bad of [session("2026-12-16",55,"B",{partial:true}),session("2026-12-16",55,"A")]) {
-    assert.equal(pe.buildPersonalCoach({data:{today,recent:[bad,session("2026-12-12",50)]}}).comparisons.length,0);
+  for (const bad of [session("2009-12-16",55,"B",{partial:true}),session("2009-12-16",55,"A")]) {
+    assert.equal(pe.buildPersonalCoach({data:{today,recent:[bad,session("2009-12-12",50)]}}).comparisons.length,0);
   }
-  assert.equal(pe.buildPersonalCoach({data:{today,recent:[session("2026-12-16",55),session("2026-12-16",55),session("2026-12-12",50)]}}).comparisons.length,0);
+  assert.equal(pe.buildPersonalCoach({data:{today,recent:[session("2009-12-16",55),session("2009-12-16",55),session("2009-12-12",50)]}}).comparisons.length,0);
   assert.ok(pe.renderContextualInsightHtml("diet",null,data,{balance:{future:true}}).includes("Giorno futuro"));
   assert.ok(pe.renderContextualInsightHtml("weight",null,{today,weights:[{kg:80}]}).includes("Nessuna pesata datata"));
 });
@@ -236,13 +237,13 @@ test("Coach compact compares exposure not intensity, dates and missing data", ()
   assert.equal(w.average,27); assert.equal(Math.round(w.previousAverage*10)/10,26.7);
   assert.ok(w.text.includes("pressoché invariate") && w.text.includes("meno numerosi"));
   assert.equal(c.weekSummary({activeDays:0,previousDays:3,primary:0,previous:80}).average,null);
-  const today="2026-12-17", health={steps:2579,sleep:{last:{date:today,minutes:357}}};
+  const today="2009-12-17", health={steps:3000,sleep:{last:{date:today,minutes:370}}};
   const session=(date,name,kg)=>({date,code:"B",items:[{name,sets:[{kg,reps:10}]}]});
-  const data={today,recent:["Panca","Squat","Lat machine","Circuito"].flatMap(n=>[session("2026-12-16",n,55),session("2026-12-09",n,50)])};
+  const data={today,recent:["Panca","Squat","Lat machine","Circuito"].flatMap(n=>[session("2009-12-16",n,55),session("2009-12-09",n,50)])};
   const p=pe.buildPersonalCoach({data,health});
   const html=pe.renderPersonalCoachHtml(p,true,health);
-  assert.ok(html.includes("2.579") && html.includes("5 h 57 min") && html.includes("Non disponibile"));
-  assert.ok(html.includes("16/12/2026") && html.includes("09/12/2026") && !html.includes("2026-12-16"));
+  assert.ok(html.includes("3.000") && html.includes("6 h 10 min") && html.includes("Non disponibile"));
+  assert.ok(html.includes("16/12/2009") && html.includes("09/12/2009") && !html.includes("2009-12-16"));
   assert.ok(html.includes("Altro confronto") && html.indexOf("Panca")<html.indexOf("Circuito"));
   assert.ok(html.includes("non misura da solo intensità o forza") && !html.includes("Coach Insight"));
   const editor=pe.renderEditorCoachHtml(p.recovery,[{name:"Squat",sets:[{}],progression:{chip:"Prova 52 kg",suggests:[52],text:"Motivo verificato"}}],false,health);
@@ -260,22 +261,22 @@ test("Legacy Smart RIR cannot bypass the history-aware progression policy", () =
 
 test("Automatic 3-week stall detection proposes deload and nutritionist report renders HTML", () => {
   const stalled = pe.detectStallForDeload([
-    { date: "2026-11-18", tonnage: 5000 },
-    { date: "2026-11-25", tonnage: 4950 },
-    { date: "2026-12-02", tonnage: 4900 }
+    { date: "2009-11-18", tonnage: 5000 },
+    { date: "2009-11-25", tonnage: 4950 },
+    { date: "2009-12-02", tonnage: 4900 }
   ]);
   assert.strictEqual(stalled.stalled, true);
   assert.ok(stalled.message.includes("Deload"));
 
   const growing = pe.detectStallForDeload([
-    { date: "2026-11-18", tonnage: 4500 },
-    { date: "2026-11-25", tonnage: 4900 },
-    { date: "2026-12-02", tonnage: 5300 }
+    { date: "2009-11-18", tonnage: 4500 },
+    { date: "2009-11-25", tonnage: 4900 },
+    { date: "2009-12-02", tonnage: 5300 }
   ]);
   assert.strictEqual(growing.stalled, false);
 
-  const html = pe.renderNutritionistReportHtml({ today: "2026-12-08", weights: [{ date: "2026-12-08", kg: 78.2 }], recent: [{ date: "2026-12-07", code: "A", sets: 16, tonnage: 5200 }] }, { steps: 8200, caloriesBurned: 2400 });
-  assert.ok(html.includes("Report Palestra") && html.includes("78.2 kg") && html.includes("8200"));
+  const html = pe.renderNutritionistReportHtml({ today: "2009-12-08", weights: [{ date: "2009-12-08", kg: 75 }], recent: [{ date: "2009-12-07", code: "A", sets: 16, tonnage: 4000 }] }, { steps: 8000, caloriesBurned: 2200 });
+  assert.ok(html.includes("Report Palestra") && html.includes("75 kg") && html.includes("8000"));
 });
 
 
@@ -285,9 +286,9 @@ test("Exercise substitutes, 12-week 1RM projection, last-month diff, and recover
   assert.ok(!subs.includes("Panca piana"));
 
   const cmp = pe.compareWithLastMonth([
-    { date: "2026-12-05", tonnage: 5500 },
-    { date: "2026-11-01", tonnage: 5000 }
-  ], "2026-12-08");
+    { date: "2009-12-05", tonnage: 5500 },
+    { date: "2009-11-01", tonnage: 5000 }
+  ], "2009-12-08");
   assert.strictEqual(cmp.curSessions, 1);
   assert.strictEqual(cmp.prevSessions, 1);
   assert.strictEqual(cmp.deltaPct, 10);
@@ -295,7 +296,7 @@ test("Exercise substitutes, 12-week 1RM projection, last-month diff, and recover
   const proj = pe.project1RM12Weeks([{ name: "Squat", e1rm: 120, sessions: 8 }]);
   assert.strictEqual(proj.length, 0);
 
-  const corr = pe.computeRecoveryPerformanceCorrelation([{ tonnage: 5200 }], { sleep: { last: { minutes: 480 } }, hrv: 48, restingHr: 60 });
+  const corr = pe.computeRecoveryPerformanceCorrelation([{ tonnage: 4000 }], { sleep: { last: { minutes: 420 } }, hrv: 40, restingHr: 65 });
   assert.strictEqual(corr.score, null);
 });
 
@@ -308,7 +309,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.51.0");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.52.0");
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {

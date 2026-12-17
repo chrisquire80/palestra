@@ -7,13 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.51.0"></script>
-  <script src="./assets/enhancements.js?v=3.51.0"></script>
-  <script src="./assets/calc.js?v=3.51.0"></script>
-  <script src="./assets/data.js?v=3.51.0"></script>
-  <script src="./assets/dashboard.js?v=3.51.0"></script>
-  <script src="./assets/trainer-report.js?v=3.51.0"></script>
-  <script src="./assets/calorie-balance.js?v=3.51.0"></script>
+  <script src="./assets/coach.js?v=3.52.0"></script>
+  <script src="./assets/enhancements.js?v=3.52.0"></script>
+  <script src="./assets/calc.js?v=3.52.0"></script>
+  <script src="./assets/data.js?v=3.52.0"></script>
+  <script src="./assets/dashboard.js?v=3.52.0"></script>
+  <script src="./assets/progress.js?v=3.52.0"></script>
+  <script src="./assets/trainer-report.js?v=3.52.0"></script>
+  <script src="./assets/calorie-balance.js?v=3.52.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -62,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.51.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.51.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.52.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.52.0">
 </head>
 <body>
   <div class="shell">
@@ -72,7 +73,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.51.0</span></h1>
+          <h1>Palestra <span class="ver">v3.52.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -140,7 +141,7 @@
   <nav class="tabbar" aria-label="Sezioni">
     <button class="tab-btn" type="button" data-action="today" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/></svg><span>Oggi</span></button>
     <button class="tab-btn" type="button" data-action="view-editor" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="8" width="3" height="8" rx="1"/><rect x="19" y="8" width="3" height="8" rx="1"/><rect x="5" y="9.5" width="2" height="5" rx=".5"/><rect x="17" y="9.5" width="2" height="5" rx=".5"/><line x1="7" y1="12" x2="17" y2="12"/></svg><span>Allenati</span></button>
-    <button class="tab-btn" type="button" data-action="history" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18M6 19V10m6 9V5m6 14v-7"/></svg><span>Progressi</span></button>
+    <button class="tab-btn" type="button" data-action="progress-overview" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18M6 19V10m6 9V5m6 14v-7"/></svg><span>Progressi</span></button>
     <button class="tab-btn" type="button" data-action="weight" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7s1.2-3.2 3.6-3.6"/><path d="M12 21c-3.3 0-7-4.6-7-10.2C5 7.7 7.2 6 9.8 6c1 0 1.5.7 2.2 1.3.8-.6 1.2-1.3 2.2-1.3 2.6 0 4.8 1.7 4.8 4.8S17.5 21 14 21z"/></svg><span>Dieta</span></button>
     <button class="tab-btn" type="button" data-action="settings" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Altro</span></button>
   </nav>
@@ -411,11 +412,12 @@
       }, 60);
     }
 
+    var reportReturnView = "history";
     function goBackFromView() {
       if (view === "session-edit") {
         editSession = null; editDraft = null; view = "history"; errorText = ""; render(); return;
       }
-      if (view === "report") { view = "history"; errorText = ""; render(); return; }
+      if (view === "report") { view = reportReturnView || "history"; errorText = ""; render(); return; }
       if (view === "settings") { view = "editor"; errorText = ""; render(); return; }
       if (view === "howto") { view = "editor"; howtoName = ""; errorText = ""; render(); window.scrollTo(0, editorScrollY); return; }
       if (view === "record-detail") {
@@ -3301,9 +3303,9 @@
         // asincroni (calendario, Telegram, salute) non devono far sfarfallare la pagina.
         if (html !== lastPaintedHtml[view]) {
           var openDetails = Object.create(null);
-          root.querySelectorAll("details[data-keep-open][open]").forEach(function(el){openDetails[el.getAttribute("data-keep-open")]=true;});
+          root.querySelectorAll("details[data-keep-open]").forEach(function(el){openDetails[el.getAttribute("data-keep-open")]=el.open;});
           root.innerHTML = html;
-          root.querySelectorAll("details[data-keep-open]").forEach(function(el){if(openDetails[el.getAttribute("data-keep-open")])el.open=true;});
+          root.querySelectorAll("details[data-keep-open]").forEach(function(el){var k=el.getAttribute("data-keep-open"); if(Object.prototype.hasOwnProperty.call(openDetails,k)) el.open=openDetails[k];});
           lastPaintedHtml[view] = html;
         }
         viewNeedsPaint[view] = false;
@@ -3326,7 +3328,7 @@
     }
 
     function syncNav() {
-      var map = { today: "today", editor: "view-editor", history: "history", charts: "history", progress: "history", weight: "weight", records: "history", "record-detail": "history", confirm: "view-editor", settings: "settings", report: "history", "session-edit": "history", howto: "view-editor" };
+      var map = { today: "today", editor: "view-editor", history: "progress-overview", charts: "progress-overview", progress: "progress-overview", overview: "progress-overview", weight: "weight", records: "progress-overview", "record-detail": "progress-overview", confirm: "view-editor", settings: "settings", report: "progress-overview", "session-edit": "progress-overview", howto: "view-editor" };
       var current = map[view] || "";
       var buttons = document.querySelectorAll(".tab-btn");
       var i;
@@ -3349,6 +3351,7 @@
         return '<section class="error-box"><h2>' + esc(errTitle) + '</h2><p>' + esc(errorText) + '</p><button class="primary" type="button" data-action="retry">Riprova</button></section>';
       }
       if (view === "today") return paintToday();
+      if (view === "overview") return progressNav() + paintProgressOverview();
       if (view === "history") return progressNav() + paintHistory();
       if (view === "charts") return progressNav() + paintCharts();
       if (view === "weight") return paintWeight();
@@ -3365,9 +3368,45 @@
 
     function progressNav() {
       return '<div class="progress-switch" role="group" aria-label="Sezioni progressi">' +
-        [["history","Diario"],["charts","Grafici"],["records","Record"],["progress","Livello"]].map(function (tab) {
-          return '<button type="button" class="secondary' + (view === tab[0] ? ' is-on' : '') + '" data-action="' + tab[0] + '" aria-pressed="' + (view === tab[0]) + '">' + tab[1] + '</button>';
+        [["overview","Panoramica"],["history","Diario"],["charts","Grafici"],["records","Record"],["progress","Livello"]].map(function (tab) {
+          return '<button type="button" class="progress-tab' + (view === tab[0] ? ' is-on' : '') + '" data-action="' + (tab[0] === "overview" ? "progress-overview" : tab[0]) + '" aria-pressed="' + (view === tab[0]) + '">' + tab[1] + '</button>';
         }).join("") + '</div>';
+    }
+
+    function paintProgressOverview() {
+      var api=window.PalestraProgress, entries=getHistoryModel().entries || [];
+      var model=api && api.build(entries,todayIso(),5);
+      var head='<section class="history progress-overview"><div class="history-top progress-heading"><div><h2>Progressi</h2><p class="muted">Situazione al '+esc(itDateShort(todayIso()))+'</p></div></div>'+exportMenuHtml();
+      if(!model || !model.sessionCount) return head+emptyState("Ancora nessuna sessione","Registra il primo allenamento per vedere i progressi.")+'</section>';
+      var w=model.complete, prev=model.previous, now=model.current;
+      function sign(n){return n>0?"+":"";}
+      function delta(n){return n==null?"—":sign(n)+progressPct(n)+"%";}
+      function deltaClass(n){return n==null||Math.abs(n)<0.1?"":n>0?"up":"down";}
+      var hero='<article class="card progress-hero"><div class="progress-label"><span>Ultima settimana conclusa</span><span>'+esc(itDateShort(w.start))+' – '+esc(itDateShort(w.end))+'</span></div>'+
+        (w.sessions?'<div class="progress-big">'+esc(itNum(w.volume))+' <small>kg</small></div>':'<div class="progress-big">—</div>')+
+        (model.weekDelta!=null?'<p class="progress-delta '+deltaClass(model.weekDelta)+'">'+esc(delta(model.weekDelta))+' vs settimana precedente · '+w.sessions+' vs '+prev.sessions+' sessioni</p>':'<p class="muted">Nessun confronto disponibile tra le due settimane.</p>')+
+        '<p class="muted progress-footnote">Volume registrato (carico × ripetizioni). '+(!w.coverageKnown?'Lo storico disponibile potrebbe non coprire tutta la settimana.':'Non misura direttamente la forza.')+'</p></article>'+
+        '<div class="progress-kpis"><div><span>Sessioni</span><b>'+w.sessions+'</b></div><div><span>Serie</span><b>'+w.sets+'</b></div><div><span>PR (esercizi)</span><b>'+w.prs+'</b></div></div>';
+      var max=Math.max.apply(null,model.weeks.map(function(b){return b.volume;}))||1;
+      var bars=model.weeks.map(function(b){
+        return '<div class="progress-bar-col" aria-label="'+esc(itDateShort(b.start)+': '+(b.sessions?itNum(b.volume)+' kg, '+b.sessions+' sessioni':'nessuna sessione disponibile')+(b.current?', in corso':''))+'">'+
+          '<b>'+ (b.sessions?esc(itNum(b.volume/1000))+'k':'—') +'</b><div class="progress-bar-track"><i class="'+(b.current?'partial':b===w?'current':'')+'" style="height:'+Math.max(b.volume?2:0,b.volume/max*100).toFixed(1)+'%"></i></div><span>'+esc(itDateShort(b.start))+'</span></div>';
+      }).join("");
+      var weekly='<article class="card progress-chart-card"><div class="progress-label"><h3>Volume settimanale</h3><button class="ghost" type="button" data-action="charts">Grafici ›</button></div><div class="progress-bars" role="group" aria-label="Volume registrato per settimana in migliaia di kg">'+bars+'</div><p class="muted progress-footnote">Ultima colonna: settimana in corso. — = nessuna sessione disponibile.</p></article>';
+      var currentRows=now.entries.slice().reverse().map(function(e){
+        var s=e.session, pct=e.cmp&&e.cmp.deltaPct;
+        return '<div class="progress-routine"><span class="routine-letter routine-'+esc(s.code)+'">'+esc(s.code)+'</span><div><strong>Scheda '+esc(s.code)+'</strong><span>'+esc(itDateShort(s.date))+' · '+esc(seriesWord(s.sets))+'</span></div><div class="progress-figure"><strong>'+esc(itNum(s.tonnage))+' kg</strong><span class="'+deltaClass(pct)+'">'+esc(delta(pct))+'</span></div></div>';
+      }).join("");
+      var currentBlock='<article class="card progress-chart-card"><div class="progress-label"><h3>Questa settimana</h3><button class="ghost" type="button" data-action="history">Diario ›</button></div><p class="muted">'+now.sessions+' sessioni · '+now.sets+' serie · '+esc(itNum(now.volume))+' kg</p>'+(currentRows||'<p class="muted">Nessuna sessione ancora registrata.</p>')+'</article>';
+      var routines=model.routines.map(function(r){
+        var c=r.comparison, text=c?delta(c.deltaPct):"Prima sessione", color=c&&c.comparable?deltaClass(c.deltaPct):"";
+        var points=r.points, maxPoint=Math.max.apply(null,points.map(function(p){return p.volume;}))||1;
+        var mini=points.map(function(p){return '<i style="height:'+Math.max(3,100*p.volume/maxPoint).toFixed(1)+'%" title="'+esc(itDateShort(p.date)+": "+itNum(p.volume)+" kg")+'"></i>';}).join("");
+        return '<div class="progress-routine progress-trend"><span class="routine-letter routine-'+esc(r.code)+'">'+esc(r.code)+'</span><div><strong>Scheda '+esc(r.code)+'</strong><span>'+esc(itDateShort(r.latest.date))+' · '+esc(seriesWord(r.latest.sets))+'</span>'+(c&&!c.comparable?'<span>Serie o esercizi diversi</span>':'')+'</div><div class="progress-mini" aria-hidden="true">'+mini+'</div><div class="progress-figure"><strong>'+esc(itNum(r.latest.tonnage))+' kg</strong><span class="'+color+'">'+esc(text)+'</span></div></div>';
+      }).join("");
+      var overview='<article class="card progress-chart-card"><h3>Andamento per scheda</h3><p class="muted">Ultima sessione vs precedente della stessa scheda</p>'+routines+'</article>';
+      var insight=model.weekDelta!=null?'<article class="card progress-insight-card"><h3>Analisi del periodo</h3><p>Il volume registrato nell’ultima settimana conclusa '+(Math.abs(model.weekDelta)<0.1?'è rimasto sostanzialmente stabile.':(model.weekDelta>0?'è aumentato ':'è diminuito ')+esc(progressPct(Math.abs(model.weekDelta)))+'%.')+' '+esc(seriesWord(prev.sets))+' → '+esc(seriesWord(w.sets))+'.'+(w.sessions!==prev.sessions?' Frequenza diversa: non confrontare come prestazione equivalente.':'')+'</p></article>':'';
+      return head+hero+weekly+currentBlock+overview+insight+'<p class="muted progress-footnote">PR calcolati sullo storico disponibile, non sullo storico completo a vita.</p></section>';
     }
 
     function coachDayBalance(date) {
@@ -3705,10 +3744,11 @@
         var cmp = null;
         if (prev) {
           var dKg = Math.round(((s.tonnage || 0) - (prev.tonnage || 0)) * 10) / 10;
-          var dPct = prev.tonnage > 0 ? Math.round((dKg / prev.tonnage) * 1000) / 10 : null;
+          var dPct = prev.tonnage > 0 ? (dKg / prev.tonnage) * 100 : null;
           cmp = {
             prevDate: prev.date, prevTonnage: prev.tonnage || 0, prevSets: prev.sets || 0,
-            deltaKg: dKg, deltaPct: dPct, deltaSets: (s.sets || 0) - (prev.sets || 0)
+            deltaKg: dKg, deltaPct: dPct, deltaSets: (s.sets || 0) - (prev.sets || 0),
+            comparable: window.PalestraProgress ? window.PalestraProgress.comparison(s,prev).comparable : null
           };
         }
         prevByCode[code] = s;
@@ -3817,8 +3857,8 @@
       if (entry.cmp) {
         var dKg = entry.cmp.deltaKg;
         var sign = dKg > 0 ? "+" : "";
-        var cls = dKg > 0 ? " up" : dKg < 0 ? " down" : "";
-        var pctText = entry.cmp.deltaPct != null ? (" (" + (entry.cmp.deltaPct > 0 ? "+" : "") + itNum(entry.cmp.deltaPct) + "%)") : "";
+        var cls = entry.cmp.comparable === false || entry.cmp.deltaPct == null || Math.abs(entry.cmp.deltaPct) < 0.1 ? "" : dKg > 0 ? " up" : dKg < 0 ? " down" : "";
+        var pctText = entry.cmp.deltaPct != null ? (" (" + (entry.cmp.deltaPct > 0 ? "+" : "") + progressPct(entry.cmp.deltaPct) + "%)") : "";
         cmpLine = '<span class="session-sum-delta' + cls + '">' +
           esc(sign + itNum(dKg) + " kg" + pctText + " vs " + s.code + " del " + itDateShort(entry.cmp.prevDate)) + "</span>";
       } else {
@@ -3849,7 +3889,7 @@
         var setsPreview = (it.sets || []).slice(0, 4).map(function (st) { return formatSetShort(st, isCardio); }).filter(Boolean).join(" · ");
         if ((it.sets || []).length > 4) setsPreview += " · +" + (it.sets.length - 4);
         var prTags = entry.prByEx[key];
-        var prTagHtml = prTags && prTags.length ? '<span class="pr-badge">PR</span>' : "";
+        var prTagHtml = prTags && prTags.length ? '<span class="pr-badge">' + esc(prTags.join(" · ")) + '</span>' : "";
         return '<button class="history-ex-btn" type="button" data-action="history-exercise" data-name="' + esc(it.name) + '">' +
           '<span class="history-ex-main"><span class="history-ex-title">' + esc(it.name) + prTagHtml + "</span>" +
           (setsPreview ? '<span class="history-ex-sets">' + esc(setsPreview) + "</span>" : "") +
@@ -3861,19 +3901,19 @@
         var dSets = entry.cmp.deltaSets;
         var dSetsTxt = dSets === 0 ? "stesse serie" : ((dSets > 0 ? "+" : "") + dSets + " serie");
         var dKg2 = entry.cmp.deltaKg;
-        var dPct2 = entry.cmp.deltaPct != null ? (" (" + (dKg2 > 0 ? "+" : "") + itNum(dKg2) + " kg, " + (entry.cmp.deltaPct > 0 ? "+" : "") + itNum(entry.cmp.deltaPct) + "%)") : "";
+        var dPct2 = entry.cmp.deltaPct != null ? (" (" + (dKg2 > 0 ? "+" : "") + itNum(dKg2) + " kg, " + (entry.cmp.deltaPct > 0 ? "+" : "") + progressPct(entry.cmp.deltaPct) + "%)") : "";
         cmpBox = '<div class="session-cmp">Confronto con <strong>' + esc(s.code + " del " + itDate(entry.cmp.prevDate)) + "</strong>: " +
-          esc(itNum(entry.cmp.prevTonnage) + " kg" + dPct2 + " · " + dSetsTxt) + "</div>";
+          esc(itNum(entry.cmp.prevTonnage) + " kg → " + itNum(s.tonnage) + " kg" + dPct2 + " · " + dSetsTxt) + (entry.cmp.comparable === false ? '<p class="muted">Serie o esercizi diversi: confronto dei volumi, non della forza.</p>' : "") + "</div>";
       }
 
-      return '<details class="session">' +
+      return '<details class="session" data-keep-open="session-' + esc(s.date) + '-' + esc(s.code) + '-' + idx + '">' +
         '<summary>' +
-          '<span class="session-sum-top"><strong>Scheda ' + esc(s.code) + " · " + esc(itDate(s.date)) + '</strong><span class="session-sum-badges">' + prBadge + '<span class="session-chev" aria-hidden="true">▾</span></span></span>' +
+          '<span class="session-sum-top"><strong><span class="routine-letter routine-' + esc(s.code) + '">' + esc(s.code) + '</span> ' + esc(itDate(s.date)) + '</strong><span class="session-sum-badges">' + prBadge + '<span class="session-chev" aria-hidden="true">▾</span></span></span>' +
           '<span class="session-sum-meta"><span>' + esc(seriesWord(s.sets)) + " · " + esc(itNum(s.tonnage)) + " kg" + esc(cardioText) + "</span></span>" +
-          cmpLine + prSummary +
+          cmpLine +
         "</summary>" +
         '<div class="detail">' +
-          cmpBox +
+          cmpBox + prSummary +
           paintHealthBits(s.date, s.code) +
           '<div class="session-ex-list">' + exRows + "</div>" +
           '<div class="session-actions">' +
@@ -3894,7 +3934,7 @@
       var activeCount = historyActiveFilterCount();
       var metaBar = activeCount
         ? '<div class="history-meta-bar"><span>' + (historyExactDate?esc(itDate(historyExactDate))+' · ':'')+filtered.length + (filtered.length === 1 ? " sessione trovata" : " sessioni trovate") + " su " + all.length + '</span><button class="ghost" type="button" data-action="history-reset">Azzera filtri</button></div>'
-        : "";
+        : '<div class="history-meta-bar"><span>' + all.length + ' sessioni registrate</span></div>';
       if (!filtered.length) return metaBar + emptyState("Nessuna sessione trovata", "Prova a cambiare filtro o testo di ricerca.");
 
       var groups = [];
@@ -3911,11 +3951,12 @@
         byWeek[wk].tonnage = Math.round((byWeek[wk].tonnage + (Number(entry.session.tonnage) || 0)) * 10) / 10;
       });
 
-      var body = groups.map(function (g) {
+      groups.sort(function(a,b){return String(b.weekStart).localeCompare(String(a.weekStart));});
+      var body = groups.map(function (g, index) {
         var sessLabel = g.entries.length === 1 ? "1 sessione" : (g.entries.length + " sessioni");
-        var head = '<div class="week-head"><strong>' + esc(weekLabelIt(g.weekStart, todayIso)) + "</strong><span>" +
-          esc(sessLabel + " · " + seriesWord(g.sets) + " · " + itNum(g.tonnage) + " kg") + "</span></div>";
-        return '<div class="week-group">' + head + g.entries.map(paintHistorySessionCard).join("") + "</div>";
+        var head = '<summary class="week-head"><strong>' + esc(weekLabelIt(g.weekStart, todayIso)) + "</strong><span>" +
+          esc(sessLabel + " · " + seriesWord(g.sets) + " · " + itNum(g.tonnage) + " kg") + "</span></summary>";
+        return '<details class="week-group" data-keep-open="week-' + esc(g.weekStart) + '"' + (index < 2 || activeCount ? " open" : "") + ">"+ head + g.entries.map(paintHistorySessionCard).join("") + "</details>";
       }).join("");
       return metaBar + body;
     }
@@ -3946,14 +3987,12 @@
       }
       var peH = window.PalestraEnhancements;
       var histIns = (peH && typeof peH.renderContextualInsightHtml === "function") ? peH.renderContextualInsightHtml("history", healthCache, data, {personal:personalCoachContext([],null)}) : "";
-      var searchHtml = '<input type="search" id="globalHistorySearch" class="global-search no-print" placeholder="🔍 Cerca esercizi, schede o note nello storico…">';
-      return '<section class="history"><div class="history-top"><h2>Storico</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + histIns + searchHtml +
-        '<div class="session-actions no-print" style="margin:0 0 8px"><button class="secondary" type="button" data-action="report">Esporta riepilogo</button></div>' +
-        exportActionsHtml() +
-        '<p class="muted no-print">Il CSV si apre in Excel in italiano: separatore punto e virgola, decimali con la virgola. Il PDF è lo storico delle serie, non solo il mese del riepilogo. Sono le sessioni presenti in app.</p>' +
+      return '<section class="history diary-view"><div class="history-top progress-heading"><div><h2>Diario</h2><p class="muted">Sessioni registrate</p></div></div>' +
+        exportMenuHtml() +
         (errorText ? '<p class="alert">' + esc(errorText) + "</p>" : "") +
         toolbar +
-        '<div id="historyList">' + paintHistoryList() + "</div></section>";
+        '<div id="historyList">' + paintHistoryList() + "</div>" +
+        (histIns ? '<details class="progress-insight"><summary>Analisi tra sessioni</summary>' + histIns + '</details>' : '') + "</section>";
     }
 
     function svgChart(points, key, color) {
@@ -4486,7 +4525,7 @@
     function showExportNote() {
       var nodes = document.querySelectorAll("[data-export-note]");
       if (!nodes.length) {
-        if (view === "history" || view === "report") {
+        if (view === "history" || view === "report" || view === "overview") {
           viewNeedsPaint[view] = true;
           render(true);
         }
@@ -4582,6 +4621,16 @@
       var mime = kind === "csv" ? "text/csv" : "application/pdf";
       var bytes = kind === "csv" ? encodeUtf8(api.buildTrainerReportCsv(report)) : buildTrainerPdf(report);
       deliverExport(filename, mime, bytes, mode);
+    }
+
+    function progressPct(n) {
+      return new Intl.NumberFormat("it-IT", {maximumFractionDigits:Math.abs(n)<0.1?2:1}).format(n);
+    }
+
+    function exportMenuHtml() {
+      return '<details class="progress-exports no-print" data-keep-open="progress-exports"><summary><span>Esporta e condividi</span><span aria-hidden="true">⌄</span></summary>' +
+        '<div class="progress-export-body">' + (view !== "report" ? '<button class="secondary" type="button" data-action="report">Riepilogo mensile</button>' : "") +
+        exportActionsHtml() + '<p class="muted">CSV: punto e virgola, decimali con virgola. CSV e PDF storico: tutte le sessioni presenti in app.</p></div></details>';
     }
 
     function exportActionsHtml() {
@@ -8685,8 +8734,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.51.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.51.0</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.52.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.52.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -8805,7 +8854,7 @@
         '<p class="limit-note">' + esc(printHelpText()) + " Il CSV e il PDF qui sotto sono tutto lo storico presente in app, non solo questo mese.</p>" +
         '<button class="primary" type="button" data-action="print-report">Stampa / Salva come PDF</button>' +
         tgRepBtn +
-        exportActionsHtml() +
+        exportMenuHtml() +
         "</div>" +
         "<h2>Riepilogo " + esc(label) + "</h2>" +
         '<div class="report-block"><h3>Sessioni</h3>' + sessionRows + "</div>" +
@@ -9198,6 +9247,7 @@
         historyQuery = input.value || "";
         var listEl = document.getElementById("historyList");
         if (listEl) listEl.innerHTML = paintHistoryList();
+        lastPaintedHtml.history = null; // DOM was updated outside render; force repaint when clearing.
         var clearEl = document.querySelector('[data-action="history-clear-search"]');
         if (historyQuery && !clearEl && input.parentNode) {
           var b = document.createElement("button");
@@ -9284,6 +9334,7 @@
         return;
       }
       if (action === "report") {
+        reportReturnView = view === "overview" ? "overview" : "history";
         if (!reportMonth) reportMonth = monthValueRome();
         view = "report"; errorText = ""; render(); return;
       }
@@ -9440,18 +9491,18 @@
       if (action === "dismiss-editor-notice") { editorNotice = ""; viewNeedsPaint.editor = true; render(true); return; }
       if (action === "history-code") {
         historyCode = button.getAttribute("data-code") || "all";
-        viewNeedsPaint.history = true; haptic(10); render(true); return;
+        viewNeedsPaint.history = true; haptic(10); render(true); if(historyActiveFilterCount()) document.querySelectorAll("#historyList .week-group").forEach(function(el){el.open=true;}); return;
       }
       if (action === "history-period") {
         historyPeriod = button.getAttribute("data-period") || "all";
-        viewNeedsPaint.history = true; haptic(10); render(true); return;
+        viewNeedsPaint.history = true; haptic(10); render(true); if(historyActiveFilterCount()) document.querySelectorAll("#historyList .week-group").forEach(function(el){el.open=true;}); return;
       }
       if (action === "history-clear-search") {
         historyQuery = ""; viewNeedsPaint.history = true; render(true); return;
       }
       if (action === "history-reset") {
         historyExactDate=""; historyQuery = ""; historyCode = "all"; historyPeriod = "all"; historyExercise = "all";
-        viewNeedsPaint.history = true; haptic(10); render(true); return;
+        viewNeedsPaint.history = true; haptic(10); render(true); if(historyActiveFilterCount()) document.querySelectorAll("#historyList .week-group").forEach(function(el){el.open=true;}); return;
       }
       if (action === "history-exercise") {
         recordDetailName = button.getAttribute("data-name") || "";
@@ -9461,6 +9512,7 @@
       }
       if (action === "today-calendar-day") { todayCalendarDate=button.dataset.date; render(true); return; }
       if (action === "today-calendar-history") { historyQuery=""; historyCode="all"; historyPeriod="all"; historyExercise="all"; historyExactDate=todayCalendarDate; view="history"; viewNeedsPaint.history=true; render(); return; }
+      if (action === "progress-overview") { if (!data) return; view = "overview"; viewNeedsPaint.overview = true; errorText = ""; render(); return; }
       if (action === "history") { historyExactDate=""; viewNeedsPaint.history=true; view = "history"; errorText = ""; render(); nativeHealthKick(); return; }
       if (action === "charts") { view = "charts"; errorText = ""; render(); nativeHealthKick(); return; }
       if (action === "annual-year") {
@@ -9779,7 +9831,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.51.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.52.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9856,7 +9908,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.51.0");
+          window.PalestraEnhancements.openChangelogModal("v3.52.0");
         }
         return;
       }
@@ -10151,7 +10203,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.51.0"
+          version: "v3.52.0"
         });
         return;
       }
@@ -10171,7 +10223,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.51.0"
+          version: "v3.52.0"
         });
         return;
       }
@@ -10739,6 +10791,7 @@
         historyExercise = event.target.value || "all";
         viewNeedsPaint.history = true;
         render(true);
+        if(historyActiveFilterCount()) document.querySelectorAll("#historyList .week-group").forEach(function(el){el.open=true;});
         return;
       }
       var target = event.target;
@@ -11104,17 +11157,9 @@
       if (window.PalestraEnhancements && typeof window.PalestraEnhancements.applyA11yPrefs === "function") {
         window.PalestraEnhancements.applyA11yPrefs();
       }
-      document.addEventListener("input", function (ev) {
-        if (!ev.target || ev.target.id !== "globalHistorySearch") return;
-        var q = String(ev.target.value || "").trim().toLowerCase();
-        var items = document.querySelectorAll("#historyList details.session, #historyList .card");
-        for (var i = 0; i < items.length; i++) {
-          items[i].style.display = (!q || items[i].textContent.toLowerCase().indexOf(q) !== -1) ? "" : "none";
-        }
-      });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.51.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.52.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

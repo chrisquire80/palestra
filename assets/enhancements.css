@@ -1562,3 +1562,10 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
 .editor-operational .bar p {font-size:.72rem;line-height:1.4;}
 .editor-operational .bar .primary {min-width:0;}
 .focus-rest-acts {flex-wrap:wrap;}
+
+/* Progress tab strip: explicit selected state across both themes. */
+.progress-switch button.secondary {border:0;border-bottom:2px solid transparent;border-radius:8px 8px 0 0;background:transparent;color:var(--muted);box-shadow:none;padding:9px 0;}
+.progress-switch button.secondary.is-on {background:transparent;color:var(--chalk-text);border-color:var(--chalk-text);}
+html .progress-switch button.progress-tab {appearance:none;border:0;border-bottom:2px solid transparent;border-radius:8px 8px 0 0;background:transparent;color:var(--muted);box-shadow:none;padding:9px 0;min-height:44px;font-weight:700;}
+html .progress-switch button.progress-tab.is-on {background:transparent;color:var(--chalk-text);border-color:var(--chalk-text);}
+html .progress-overview .progress-hero {background:linear-gradient(145deg,var(--done-bg),var(--card) 75%);}

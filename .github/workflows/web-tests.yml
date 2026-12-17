@@ -21,6 +21,7 @@ jobs:
           node --check assets/coach.js
           node --check assets/data.js
           node --check assets/dashboard.js
+          node --check assets/progress.js
           node --check assets/trainer-report.js
           node --check assets/calorie-balance.js
           node --check sw.js
@@ -28,6 +29,7 @@ jobs:
       - name: Run portable JS unit tests
         run: |
           node android/test/calc-test.js
+          node android/test/progress-overview-test.js
           node android/test/enhancements-test.js
           node android/test/recovery-calendar-test.js
           node android/test/session-snapshot-test.js
