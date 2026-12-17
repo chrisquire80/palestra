@@ -639,11 +639,13 @@
               }
             }
             if (item.payload && item.payload.complete) {
-              nativeWriteExercise(item.payload.workout, item.payload.date, null);
+              var qStart=Number(item.payload.startedAt), qEnd=Number(item.payload.endedAt);
+              var qWindow=qStart>0 && qEnd>qStart && qEnd-qStart<6*3600000 ? {start:qStart,end:qEnd,date:item.payload.date,code:item.payload.workout}:null;
+              if(qWindow) { rememberObservedWindow(qWindow); nativeWriteExercise(item.payload.workout,item.payload.date,null,qWindow); }
               var queuedEx = (item.payload.exercises || []).map(function (ex) {
                 return { name: ex && ex.name, skipped: false, sets: [{ done: true }] };
               });
-              queueCalendarSession(calendarEventFromSession(item.payload.workout, item.payload.date, queuedEx, null, 0, 0, false));
+              if(qWindow) queueCalendarSession(calendarEventFromSession(item.payload.workout,item.payload.date,queuedEx,null,qWindow.start,qWindow.end,false));
             }
           }
           if (res.state) mergeState(res.state);
@@ -2078,19 +2080,34 @@
     var sessionStartedAt = 0;
     var lastHealthWindow = null;
 
+    function sessionClockKey(code, date) { return "palestra-session-start-v2:" + date + "|" + code; }
     function markSessionStart() {
-      if (sessionStartedAt) return;
-      try {
-        var saved = Number(sessionStorage.getItem("palestra-session-start") || 0);
-        if (saved > 0 && Date.now() - saved < 6 * 3600 * 1000) { sessionStartedAt = saved; return; }
-      } catch (err) {}
-      sessionStartedAt = Date.now();
-      try { sessionStorage.setItem("palestra-session-start", String(sessionStartedAt)); } catch (err2) {}
+      var now = Date.now();
+      if (dateValue !== isoFromDate(new Date(now))) return;
+      var key = sessionClockKey(selected, dateValue), saved = 0;
+      try { saved = Number(localStorage.getItem(key) || 0); } catch (err) {}
+      sessionStartedAt = saved > 0 && saved <= now && now - saved < 6*3600000 ? saved : now;
+      try { localStorage.setItem(key, String(sessionStartedAt)); } catch (err2) {}
     }
-
-    function clearSessionStart() {
+    function clearSessionStart(code, date) {
       sessionStartedAt = 0;
-      try { sessionStorage.removeItem("palestra-session-start"); } catch (err) {}
+      try { localStorage.removeItem(sessionClockKey(code, date)); } catch (err) {}
+    }
+    function observedSessionWindow(code, date, list, end, includeUnmarked) {
+      var start = 0;
+      try { start=Number(localStorage.getItem(sessionClockKey(code,date))||0); } catch (err) {}
+      var api=window.PalestraCalorieBalance;
+      var logged=(list||[]).map(function(ex){return {name:ex.name,kind:ex.kind,skipped:ex.skipped,sets:(ex.sets||[]).filter(function(st){return st.saved||st.queued||st.done||includeUnmarked;}).map(function(st){return Object.assign({},st,{done:true});})};});
+      var parts=api&&api.sessionDuration({items:logged});
+      if(!parts || !start || isoFromDate(new Date(start))!==date || end<=start || (end-start)/60000<Math.max(1,parts.minimumMin) || end-start>=6*3600000) return null;
+      return {start:start,end:end,date:date,code:code};
+    }
+    function rememberObservedWindow(win) {
+      if (!win) return;
+      try {
+        var key="palestra-observed-clock-v1", map=JSON.parse(localStorage.getItem(key)||"{}");
+        map[win.date+"|"+win.code]=win; localStorage.setItem(key,JSON.stringify(map));
+      } catch(err) {}
     }
 
     function nativePushCoach() {
@@ -2368,13 +2385,10 @@
       return 0;
     }
 
-    function nativeWriteExercise(code, date, stats) {
+    function nativeWriteExercise(code, date, stats, win) {
       var n = nativeV3();
-      if (!n || typeof n.writeExercise !== "function" || !code || !date) return;
-      markSessionStart();
-      var end = Date.now();
-      var start = sessionStartedAt && sessionStartedAt < end ? sessionStartedAt : end - 45 * 60 * 1000;
-      if (end - start < 60 * 1000) start = end - 60 * 1000;
+      if (!n || typeof n.writeExercise !== "function" || !code || !date || !win) return;
+      var start=win.start,end=win.end;
       var notes = "";
       if (stats && stats.sets) notes = seriesWord(stats.sets);
       try {
@@ -10167,7 +10181,7 @@
         tgDirectBusy = true;
         tgDirectNote = "";
         render(true);
-        var dMin = lastHealthWindow && lastHealthWindow.start ? Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000)) : 45;
+        var dMin = lastHealthWindow && lastHealthWindow.start ? Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000)) : 0;
         try { nTgS.telegramDirectSend(buildTelegramSessionMsg(summary.code, summary.date, summary, prs, dMin, lastSavedExercises), "session"); } catch (err) { tgDirectBusy = false; }
         return;
       }
@@ -10401,6 +10415,8 @@
         confirmDuplicate: !!confirmDuplicate,
         exercises: exercisesPayload
       };
+      var observed = isComplete ? observedSessionWindow(savedCode, dateValue, list, Date.now(), !onlyDone) : null;
+      if (observed) { payload.startedAt=observed.start; payload.endedAt=observed.end; }
       if (gmCfg.goal) payload.weeklyGoal = gmCfg.goal;
       var res;
       try {
@@ -10413,6 +10429,7 @@
         persistDrafts();
         requestId = "";
         errorText = queueOrThrow("saveSession", payload, err);
+        if (isComplete) { lastHealthWindow=observed; rememberObservedWindow(observed); clearSessionStart(savedCode,payload.date); }
         view = "confirm";
         summary = withCumulativeSummary(null, sentStats, list, savedCode, dateValue, { partial: isPartial, complete: isComplete });
         prs = detectClientPRs(exercisesPayload, (data && data.records) || []);
@@ -10467,16 +10484,18 @@
         editorNotice = "";
       }
       if (isComplete) {
-        markSessionStart();
-        lastHealthWindow = { start: sessionStartedAt || (Date.now() - 45 * 60 * 1000), end: Date.now(), date: dateValue, code: savedCode };
-        queueCalendarSession(calendarEventFromSession(savedCode, dateValue, list, sentStats, lastHealthWindow.start, lastHealthWindow.end, false));
-        nativeWriteExercise(savedCode, dateValue, sentStats);
+        lastHealthWindow = observed;
+        rememberObservedWindow(observed);
+        if (observed) {
+          queueCalendarSession(calendarEventFromSession(savedCode, payload.date, list, sentStats, observed.start, observed.end, false));
+          nativeWriteExercise(savedCode, payload.date, sentStats, observed);
+        }
         lastSavedExercises = exercisesPayload;
-        var hrStart = lastHealthWindow.start;
-        clearSessionStart();
+        var hrStart = observed ? observed.start : 0;
+        clearSessionStart(savedCode,payload.date);
         var tgDs = tgDirectStatusObj();
         if (tgDs.configured && tgDs.autoPostSave) {
-          var durAuto = Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000));
+          var durAuto = observed ? Math.round((observed.end-observed.start)/60000) : 0;
           if (pendingAutoTelegram && pendingAutoTelegram.timer) clearTimeout(pendingAutoTelegram.timer);
           pendingAutoTelegram = {
             code: savedCode,

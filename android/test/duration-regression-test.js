@@ -32,3 +32,9 @@ test("cardio minutes are not doubled and skipped sets do not affect reconstructi
   const d=bal.sessionDuration({cardioMin:10,items:[{name:"Cardio",sets:[{reps:10}]},{name:"Strength",skipped:true,sets:[{reps:12}]},{name:"Strength",sets:[{reps:8,done:false}]}]});
   assert.equal(d.cardioMin,10);assert.equal(d.forceSets,0);assert.equal(d.estimatedMin,10);
 });
+test("observed server window wins over legacy duration without watch records",()=>{
+  const date="2020-01-01",start=dayMs(date,18,0),end=start+62*60000;
+  const session={date,code:"A",sets:20,durationMin:1,startedAt:start,endedAt:end,durationSource:"observed"};
+  const day=bal.dailyBalance({date,today:date,mode:"on",weights:[{date,kg:80}],sessions:[session],health:{}});
+  const gym=day.lines.find(l=>l.source==="palestra");assert.ok(gym.detail.includes("62")&&gym.detail.includes("registrata"),gym.detail);
+});
