@@ -1197,6 +1197,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.50.0",date:"17 dicembre 2026",title:"Oggi e Allenati più semplici",items:["Coach unico con dati salute espliciti, serie per giornata attiva e confronto grafico.","Più confronti tra esercizi, date italiane e motivazioni delle proposte.","Allenati senza dashboard duplicata: esercizi, timer, Focus e salvataggio subito accessibili."]},
     {version:"v3.49.0",date:"17 dicembre 2026",title:"Coach personale e dati verificabili",items:["Durata allenamenti ricostruita dalle serie e orari disponibili.","Volume per gruppo muscolare e confronti tra esercizi omogenei.","Progressione dei carichi basata su due sessioni comparabili.","Recupero con dati datati, senza punteggi inventati.","Bilancio energetico distinto dai pasti realmente registrati."]},
     {version:"v3.48.0",date:"16 dicembre 2026",title:"Bilancio calorico e calendario annuale",items:["Hotfix Android 1.0.38: durata ricostruita dalle serie, pesi/circuito/cardio separati; sessioni generiche senza calorie escluse.","Separazione piano e pasti confermati, calorie watch senza doppio conteggio.","Calendario annuale e mappa muscolare basata sulle serie registrate.","Sincronizzazione multifinestra."]},
     {
@@ -1665,6 +1666,7 @@
     buildCoachBriefing: coach.buildCoachBriefing,
     buildPersonalCoach: buildPersonalCoach,
     renderPersonalCoachHtml: coach.renderPersonalCoachHtml,
+    renderEditorCoachHtml: coach.renderEditorCoachHtml,
     renderFocusOverlayHtml: renderFocusOverlayHtml,
     exerciseHasPendingSet: exerciseHasPendingSet,
     nextIncompleteExerciseIndex: nextIncompleteExerciseIndex,

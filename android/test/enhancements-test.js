@@ -230,6 +230,27 @@ test("Contextual Coach only displays supported observations", () => {
   assert.ok(pe.renderContextualInsightHtml("weight",null,{today,weights:[{kg:80}]}).includes("Nessuna pesata datata"));
 });
 
+test("Coach compact compares exposure not intensity, dates and missing data", () => {
+  const c=require("../../assets/coach.js");
+  const w=c.weekSummary({activeDays:2,previousDays:3,primary:54,previous:80});
+  assert.equal(w.average,27); assert.equal(Math.round(w.previousAverage*10)/10,26.7);
+  assert.ok(w.text.includes("pressoché invariate") && w.text.includes("meno numerosi"));
+  assert.equal(c.weekSummary({activeDays:0,previousDays:3,primary:0,previous:80}).average,null);
+  const today="2026-12-17", health={steps:2579,sleep:{last:{date:today,minutes:357}}};
+  const session=(date,name,kg)=>({date,code:"B",items:[{name,sets:[{kg,reps:10}]}]});
+  const data={today,recent:["Panca","Squat","Lat machine","Circuito"].flatMap(n=>[session("2026-12-16",n,55),session("2026-12-09",n,50)])};
+  const p=pe.buildPersonalCoach({data,health});
+  const html=pe.renderPersonalCoachHtml(p,true,health);
+  assert.ok(html.includes("2.579") && html.includes("5 h 57 min") && html.includes("Non disponibile"));
+  assert.ok(html.includes("16/12/2026") && html.includes("09/12/2026") && !html.includes("2026-12-16"));
+  assert.ok(html.includes("Altro confronto") && html.indexOf("Panca")<html.indexOf("Circuito"));
+  assert.ok(html.includes("non misura da solo intensità o forza") && !html.includes("Coach Insight"));
+  const editor=pe.renderEditorCoachHtml(p.recovery,[{name:"Squat",sets:[{}],progression:{chip:"Prova 52 kg",suggests:[52],text:"Motivo verificato"}}],false,health);
+  assert.ok(editor.includes("1 proposta di carico") && editor.includes("Motivo verificato"));
+  assert.ok(editor.includes('data-action="focus-open"') && editor.includes('data-action="toggle-deload"'));
+  assert.ok(!editor.includes("Volume, carichi e bilancio") && !editor.includes("Coach personale"));
+});
+
 
 test("Legacy Smart RIR cannot bypass the history-aware progression policy", () => {
   assert.strictEqual(pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: 80, reps: 8, rir: 3 }] }), null);
@@ -287,7 +308,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.49.0");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.50.0");
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {

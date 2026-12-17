@@ -99,7 +99,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.49.0');
+      localStorage.setItem('palestra-seen-version', 'v3.50.0');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -129,8 +129,42 @@ async function run() {
     await page.click('.tab-btn[data-action="today"]');
     await page.waitForSelector('[data-coach="personal"]');
     assert.ok(await page.$eval('[data-coach="personal"]', el=>el.textContent.includes('Nessuna modifica automatica')));
-    await page.click('[data-coach="personal"] summary');
-    assert.ok(await page.$eval('[data-coach="personal"] details', el=>el.open));
+    assert.strictEqual(await page.$$('[data-coach="personal"]').then(x=>x.length),1);
+    assert.strictEqual(await page.$$('.m3-insight-card').then(x=>x.length),0);
+    await page.click('[data-coach="personal"] .pc-volume-details summary');
+    assert.ok(await page.$eval('[data-coach="personal"] .pc-volume-details', el=>el.open));
+    await page.click('[data-coach="personal"] .pc-health-details summary');
+    assert.ok(await page.$eval('[data-coach="personal"] .pc-health-details', el=>el.open));
+    await page.click('.tab-btn[data-action="view-editor"]');
+    await page.waitForSelector('.editor-operational [data-ex-card]');
+    const editorLayout = await page.evaluate(()=>{
+      const root=document.querySelector('.editor-operational');
+      return {first:root.querySelector('[data-ex-card]').getBoundingClientRect().top,
+        height:innerHeight,coaches:root.querySelectorAll('[data-coach="session"]').length,
+        duplicate:root.querySelectorAll('[data-coach="personal"],.m3-coach-wrap,.gm-card').length,
+        overflow:document.documentElement.scrollWidth>innerWidth};
+    });
+    assert.ok(editorLayout.first < editorLayout.height*.8, JSON.stringify(editorLayout));
+    assert.strictEqual(editorLayout.coaches,1);
+    assert.strictEqual(editorLayout.duplicate,0);
+    assert.strictEqual(editorLayout.overflow,false);
+    await page.click('.pc-editor-details summary');
+    assert.ok(await page.$eval('.pc-editor-details',el=>el.open));
+    assert.ok(await page.$eval('.pc-editor-details [data-action="toggle-deload"]',el=>!el.disabled));
+    await page.click('.pc-editor-details summary');
+    await page.click('.editor-options summary');
+    assert.ok(await page.$eval('.editor-options',el=>el.open));
+    assert.ok(await page.$eval('#sessionDate',el=>!!el.value));
+    const restBefore=await page.$eval('#restDefaultLabel',el=>el.textContent);
+    await page.click('.editor-options [data-action="rest-default-plus"]');
+    assert.ok(await page.$eval('.editor-options',el=>el.open));
+    assert.notStrictEqual(await page.$eval('#restDefaultLabel',el=>el.textContent),restBefore);
+    await page.click('.editor-options [data-action="rest-default-minus"]');
+    assert.ok(await page.$eval('.editor-options',el=>el.open));
+    assert.strictEqual(await page.$eval('#restDefaultLabel',el=>el.textContent),restBefore);
+    await page.click('.editor-options summary');
+    console.log("PASS operational editor, first exercise visible, single expandable coach and timer controls");
+    await page.click('.tab-btn[data-action="today"]');
     await page.waitForSelector('[data-chart="muscle-balance"]');
     const volumeText = await page.$eval('[data-chart="muscle-balance"]', el=>el.textContent);
     assert.ok(volumeText.includes('1 serie principali'), volumeText);

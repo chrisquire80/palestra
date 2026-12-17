@@ -7,13 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.49.0"></script>
-  <script src="./assets/enhancements.js?v=3.49.0"></script>
-  <script src="./assets/calc.js?v=3.49.0"></script>
-  <script src="./assets/data.js?v=3.49.0"></script>
-  <script src="./assets/dashboard.js?v=3.49.0"></script>
-  <script src="./assets/trainer-report.js?v=3.49.0"></script>
-  <script src="./assets/calorie-balance.js?v=3.49.0"></script>
+  <script src="./assets/coach.js?v=3.50.0"></script>
+  <script src="./assets/enhancements.js?v=3.50.0"></script>
+  <script src="./assets/calc.js?v=3.50.0"></script>
+  <script src="./assets/data.js?v=3.50.0"></script>
+  <script src="./assets/dashboard.js?v=3.50.0"></script>
+  <script src="./assets/trainer-report.js?v=3.50.0"></script>
+  <script src="./assets/calorie-balance.js?v=3.50.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -62,8 +62,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.49.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.49.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.50.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.50.0">
 </head>
 <body>
   <div class="shell">
@@ -72,7 +72,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.49.0</span></h1>
+          <h1>Palestra <span class="ver">v3.50.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -749,10 +749,10 @@
       return String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
     }
 
-    function historySessionsForExercise(name) {
+    function historySessionsForExercise(name, routineCode, beforeDate) {
       var out = [], seen = {};
-      var code = selected || "";
-      var cutoff = dateValue || (data && data.today) || todayIso();
+      var code = routineCode == null ? selected || "" : routineCode;
+      var cutoff = beforeDate || dateValue || (data && data.today) || todayIso();
       ((data && data.recent) || []).forEach(function (session) {
         if (!session || !session.date || session.date >= cutoff) return;
         if (code && session.code !== code) return;
@@ -2995,7 +2995,7 @@
       if (!m || !m.totals.sessions) return "";
       var lv = m.level;
       var w = m.week;
-      return '<button class="gm-card" type="button" data-action="progress" aria-label="Apri Progressi: livello ' + lv.n + " " + esc(lv.name) + '">' +
+      return '<button class="gm-card gm-compact" type="button" data-action="progress" aria-label="Apri Progressi: livello ' + lv.n + " " + esc(lv.name) + '">' +
         '<div class="gm-top"><span class="gm-lvl">Lv ' + lv.n + '</span><strong>' + esc(lv.name) + '</strong><span class="gm-xp">' + esc(itNum(lv.xp)) + ' XP</span></div>' +
         gmBarHtml(lv.pct, "Progresso verso il livello " + (lv.n + 1)) +
         '<div class="gm-meta"><span>' + esc(itNum(lv.toNext)) + ' XP al livello ' + (lv.n + 1) + '</span>' +
@@ -3265,7 +3265,10 @@
         // Niente ricostruzione se il contenuto non cambia: gli aggiornamenti
         // asincroni (calendario, Telegram, salute) non devono far sfarfallare la pagina.
         if (html !== lastPaintedHtml[view]) {
+          var openDetails = Object.create(null);
+          root.querySelectorAll("details[data-keep-open][open]").forEach(function(el){openDetails[el.getAttribute("data-keep-open")]=true;});
           root.innerHTML = html;
+          root.querySelectorAll("details[data-keep-open]").forEach(function(el){if(openDetails[el.getAttribute("data-keep-open")])el.open=true;});
           lastPaintedHtml[view] = html;
         }
         viewNeedsPaint[view] = false;
@@ -3356,10 +3359,20 @@
       return hc;
     }
 
+    function todayCoachDraft(code, workout) {
+      var list = dateValue === todayIso() && drafts[code] ? drafts[code] : (workout && workout.exercises) || [];
+      return list.map(function(ex){
+        var hist = historySessionsForExercise(ex.name,code,todayIso());
+        var p = progressionForExercise(ex.name,ex.kind,hist[0]&&hist[0].comparable!==false?hist[0].sets:[],
+          hist[1]&&hist[1].comparable!==false?hist[1].sets:[],ex.targetSets||[]);
+        return Object.assign({},ex,{progression:p});
+      });
+    }
+
     function paintToday() {
       if (!data) return '<section class="status">Carico la giornata…</section>';
       var code = selected || data.suggested || "A", w = workoutOf(code);
-      var list = drafts[code] || (w && w.exercises) || [];
+      var list = (dateValue === todayIso() && drafts[code]) || (w && w.exercises) || [];
       var count = 0, done = 0;
       list.forEach(function (e) { if (!e.skipped) (e.sets || []).forEach(function (st) { count++; if (st.done || st.saved || st.queued) done++; }); });
       var m = gmModel();
@@ -3372,12 +3385,12 @@
       var volumeCatalog = exerciseCatalog();
       var muscles = pe ? pe.renderMuscleVolumeHtml(pe.computeWeeklyMuscleVolume(data.recent || [], data.today, function(name) { return volumeCatalog[name]; }), true) : "";
       var recovery = pe && pe.computeReadiness ? pe.computeReadiness(healthCache, data.recent || [], data.today, function(name){return volumeCatalog[name];}) : null;
-      var personal = personalCoachContext([], recovery);
-      var health = pe && pe.renderHealthCoachHeroHtml ? pe.renderHealthCoachHeroHtml(coachHealthForToday(), data.recent || [], data.today, (m && m.goal) || 3, recovery, personal) + pe.renderPersonalCoachHtml(personal, true) : "";
+      var personal = personalCoachContext(todayCoachDraft(code,w), recovery);
+      var health = pe && pe.renderPersonalCoachHtml ? pe.renderPersonalCoachHtml(personal, true, coachHealthForToday()) : "";
       return '<section class="today-screen"><div class="today-intro"><p class="eyebrow">' + esc(itDate(data.today)) + '</p><h2>Ciao Christian.</h2></div>' +
         '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div><button type="button" class="today-start" data-action="view-editor">' + (done && done < count ? "Continua allenamento" : "Apri allenamento") + ' <span aria-hidden="true">→</span></button></article>' +
         (m ? paintGmToday() : "") + health +
-        '<article class="card today-card"><div class="today-card-title"><h3>Costanza</h3><button class="ghost" data-action="history" type="button">Diario ›</button></div><p class="muted">Ultimi 28 giorni · intensità per serie registrate</p><div class="today-heat" role="group" aria-label="Allenamenti degli ultimi 28 giorni">' + heat + '</div><div class="today-card-footer"><b>' + model.weekDays + ' giorni attivi</b><span class="muted">Ultimi 7 giorni</span></div></article>' +
+        '<article class="card today-card"><div class="today-card-title"><h3>Costanza</h3><button class="ghost" data-action="history" type="button">Diario ›</button></div><p class="muted">Ultimi 28 giorni · quantità di serie registrate</p><div class="today-heat" role="group" aria-label="Allenamenti degli ultimi 28 giorni">' + heat + '</div><div class="today-card-footer"><b>' + model.weekDays + ' giorni attivi</b><span class="muted">Ultimi 7 giorni</span></div></article>' +
         muscles +
         '<div class="today-links"><button class="secondary" type="button" data-action="charts">Analizza progressi ›</button><button class="secondary" type="button" data-action="weight">Peso e dieta ›</button><button class="secondary" type="button" data-action="report">Report trainer ›</button></div></section>';
     }
@@ -3400,7 +3413,7 @@
         var delta = Math.round((stats.tonnage - workout.previous.tonnage) * 10) / 10;
         var sign = delta > 0 ? "+" : "";
         var cls = delta > 0 ? "up" : delta < 0 ? "down" : "";
-        preview = '<span class="' + cls + '"> · ' + sign + itNum(delta) + " kg</span>";
+        preview = delta ? '<span class="' + cls + '"> · ' + sign + itNum(delta) + " kg</span>" : "";
       }
       var pe = window.PalestraEnhancements;
       var ssMeta = pe ? pe.supersetMeta(list) : [];
@@ -3408,27 +3421,11 @@
       var updateBannerHtml = (pe && !apkUpdateDismissed) ? pe.renderUpdateBannerHtml(apkUpdateInfo, apkUpdateProgress) : "";
       var readinessHtml = "";
       var standaloneRecoveryHtml = "";
-      if (pe) {
+      if (pe && pe.renderEditorCoachHtml) {
         var recoveryCatalog = exerciseCatalog();
-        var readiness = pe.computeReadiness(healthCache, (data && data.recent) || [], (data && data.today) || dateValue, function(name){return recoveryCatalog[name];});
-        var recNote = "";
-        try {
-          var n5r = nativeV5();
-          if (n5r && typeof n5r.healthStatus === "function") {
-            var stR = JSON.parse(n5r.healthStatus() || "{}");
-            if (stR && stR.available) {
-              var anyR = !!(stR.steps || stR.weight || stR.heart || stR.workouts || stR.exercise || stR.sleep || stR.resting || stR.hrv);
-              recNote = anyR ? recoveryBody(stR) : "";
-            }
-          }
-        } catch (errRec) {}
+        var readiness = pe.computeReadiness(healthCache, (data && data.recent) || [], todayIso(), function(name){return recoveryCatalog[name];});
         list.forEach(enrichExercise);
-        var coachLine = typeof pe.buildCoachBriefing === "function" ? pe.buildCoachBriefing(readiness, list) : "";
-        var personal = personalCoachContext(dateValue === todayIso() ? list : [], readiness);
-        var wg = (gmCfg && gmCfg.goal) || ((gmModel() && gmModel().goal) || 3);
-        readinessHtml = (typeof pe.renderHealthCoachHeroHtml === "function"
-          ? pe.renderHealthCoachHeroHtml(coachHealthForToday(), (data && data.recent) || [], (data && data.today) || dateValue, wg, readiness, personal) + pe.renderPersonalCoachHtml(personal, false)
-          : "") + pe.renderReadinessCardHtml(readiness, pe.isDraftInDeload(list), recNote, coachLine);
+        readinessHtml = pe.renderEditorCoachHtml(readiness, dateValue === todayIso() ? list : [], pe.isDraftInDeload(list), coachHealthForToday());
       } else {
         standaloneRecoveryHtml = paintRecoveryCard();
       }
@@ -3448,12 +3445,12 @@
       else if (allSaved) saveLabel = saveSt.queued ? "In coda…" : "Sessione salvata ✓";
       else if (saveSt.unsavedDone > 0 && saveSt.unsavedUndone > 0) saveLabel = "Salva fatti (" + saveSt.unsavedDone + ")";
       else if (saveSt.unsavedDone > 0 && saveSt.saved > 0) saveLabel = "Completa (" + saveSt.unsavedDone + ")";
-        return '<section class="editor">' + updateBannerHtml + paintGmToday() + standaloneRecoveryHtml + readinessHtml + '<div class="date-row"><label class="date">Data<input type="date" id="sessionDate" value="' + esc(dateValue) + '"></label></div>' +
-        restRow +
+      return '<section class="editor editor-operational">' + updateBannerHtml +
         '<div class="choices">' + choices + "</div>" +
-        '<p class="focus">' + esc(workout ? workout.focus : "") + "</p>" +
-        '<p class="last-line">' + last + "</p>" +
-        '<p class="prog-rule">Se per 2 volte fai tutte le ripetizioni nello stesso peso, ti suggerisco un aumento (+2,5 kg macchine e composti, +1 kg isolamenti). Se manchi le ripetizioni due volte, tienilo o scendi del 5%. Tocca il suggerimento o «ultima» per copiare i valori: non cambio i carichi da solo.</p>' +
+        '<div class="editor-session-head"><p class="focus">' + esc(workout ? workout.focus : "") + '</p><label class="date">Data<input type="date" id="sessionDate" value="' + esc(dateValue) + '"></label></div>' +
+        '<details class="editor-options" data-keep-open="session-options"><summary>Timer · ' + esc(formatRest(restDefault)) + ' · Opzioni</summary>' + restRow +
+        '<p class="last-line">' + last + '</p><p class="prog-rule">I suggerimenti usano due sessioni comparabili e RIR registrato. Tocca il suggerimento o «ultima» per copiare i valori: non cambio i carichi da solo.</p></details>' +
+        readinessHtml + standaloneRecoveryHtml +
         sessionProgress(list) +
         (editorNotice ? '<div class="editor-notice"><span>' + esc(editorNotice) + '</span><button class="ghost" type="button" data-action="dismiss-editor-notice" aria-label="Chiudi avviso">×</button></div>' : "") +
         (errorText ? '<p class="alert">' + esc(errorText) + "</p>" : "") +
@@ -8620,8 +8617,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.49.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.49.0</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.50.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.50.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9707,7 +9704,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.49.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.50.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9784,7 +9781,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.49.0");
+          window.PalestraEnhancements.openChangelogModal("v3.50.0");
         }
         return;
       }
@@ -10077,7 +10074,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.49.0"
+          version: "v3.50.0"
         });
         return;
       }
@@ -10097,7 +10094,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.49.0"
+          version: "v3.50.0"
         });
         return;
       }
@@ -11040,7 +11037,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.49.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.50.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
