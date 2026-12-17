@@ -3333,7 +3333,7 @@
       var pe = window.PalestraEnhancements;
       var volumeCatalog = exerciseCatalog();
       var muscles = pe ? pe.renderMuscleVolumeHtml(pe.computeWeeklyMuscleVolume(data.recent || [], data.today, function(name) { return volumeCatalog[name]; }), true) : "";
-      var recovery = pe && pe.computeReadiness ? pe.computeReadiness(healthCache, data.recent || [], data.today) : null;
+      var recovery = pe && pe.computeReadiness ? pe.computeReadiness(healthCache, data.recent || [], data.today, function(name){return volumeCatalog[name];}) : null;
       var health = pe && pe.renderHealthCoachHeroHtml ? pe.renderHealthCoachHeroHtml(healthCache, data.recent || [], data.today, (m && m.goal) || 3, recovery) : "";
       return '<section class="today-screen"><div class="today-intro"><p class="eyebrow">' + esc(itDate(data.today)) + '</p><h2>Ciao Christian.</h2></div>' +
         '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div><button type="button" class="today-start" data-action="view-editor">' + (done && done < count ? "Continua allenamento" : "Apri allenamento") + ' <span aria-hidden="true">→</span></button></article>' +
@@ -3370,7 +3370,8 @@
       var readinessHtml = "";
       var standaloneRecoveryHtml = "";
       if (pe) {
-        var readiness = pe.computeReadiness(healthCache, (data && data.recent) || [], (data && data.today) || dateValue);
+        var recoveryCatalog = exerciseCatalog();
+        var readiness = pe.computeReadiness(healthCache, (data && data.recent) || [], (data && data.today) || dateValue, function(name){return recoveryCatalog[name];});
         var recNote = "";
         try {
           var n5r = nativeV5();
@@ -3388,13 +3389,6 @@
         readinessHtml = (typeof pe.renderHealthCoachHeroHtml === "function"
           ? pe.renderHealthCoachHeroHtml(healthCache, (data && data.recent) || [], (data && data.today) || dateValue, wg, readiness)
           : "") + pe.renderReadinessCardHtml(readiness, pe.isDraftInDeload(list), recNote, coachLine);
-        if (typeof pe.detectStallForDeload === "function" && !pe.isDraftInDeload(list)) {
-          var stallInfo = pe.detectStallForDeload((data && data.recent) || []);
-          if (stallInfo && stallInfo.stalled) {
-            readinessHtml += '<div class="m3-stall-card"><p><strong>⚡ Deload automatico suggerito</strong><br>' + esc(stallInfo.message) + '</p>' +
-              '<button class="secondary" type="button" data-action="toggle-deload">Attiva settimana Deload (−15%)</button></div>';
-          }
-        }
       } else {
         standaloneRecoveryHtml = paintRecoveryCard();
       }
@@ -5207,20 +5201,22 @@
         map[key] = row;
       }
       (sessions || []).forEach(function (s) {
-        if (!s || !s.date || !map[isoWeekKey(s.date)]) return;
+        if (!s || !s.date || s.date > today || !map[isoWeekKey(s.date)]) return;
         var b = map[isoWeekKey(s.date)];
         b.sessions += 1;
         b.volume += Number(s.tonnage) || 0;
       });
       (nutrition || []).forEach(function (d) {
-        if (!d || !d.date || !d.kcal || !map[isoWeekKey(d.date)]) return;
+        if (!d || !d.date || d.date > today || !d.kcal || !map[isoWeekKey(d.date)]) return;
         var b = map[isoWeekKey(d.date)];
         b.kcal += Number(d.kcal) || 0;
         b.kcalDays += 1;
         if (d.planKcal) { b.planKcal += Number(d.planKcal) || 0; b.planDays += 1; }
       });
+      var seenNight = {};
       (nights || []).forEach(function (n) {
-        if (!n || !n.date || !n.minutes || !map[isoWeekKey(n.date)]) return;
+        if (!n || !n.date || n.date > today || seenNight[n.date] || !(Number(n.minutes)>0) || !map[isoWeekKey(n.date)]) return;
+        seenNight[n.date] = true;
         var b = map[isoWeekKey(n.date)];
         b.sleepMin += Number(n.minutes) || 0;
         b.sleepNights += 1;
@@ -5236,7 +5232,7 @@
 
     function recoverySentence(weeks) {
       var both = (weeks || []).filter(function (w) { return w && w.avgSleep != null && w.sessions > 0; });
-      var note = " Indicazione semplice, non un consiglio medico.";
+      var note = " Associazione descrittiva dello storico: non dimostra causalità né recupero fisiologico; non un consiglio medico.";
       if (both.length < 3) {
         return "Servono almeno tre settimane con sonno e allenamento per vedere se il recupero cambia il carico." + note;
       }
@@ -5328,7 +5324,7 @@
       } else {
         var lines = weeks.map(function (row) {
           var bits = esc(itDateShort(row.week));
-          bits += row.avgSleep != null ? " · sonno " + esc(sleepDurationIt(row.avgSleep)) : " · sonno assente";
+          bits += row.avgSleep != null ? " · sonno " + esc(sleepDurationIt(row.avgSleep)) + " (" + row.sleepNights + " notti)" : " · sonno assente";
           bits += row.avgKcal != null ? " · " + esc(itNum(row.avgKcal)) + " kcal" : "";
           bits += row.sessions ? " · " + esc(itNum(Math.round(row.volume))) + " kg" : " · nessun allenamento";
           return "<li>" + bits + "</li>";
@@ -5580,7 +5576,7 @@
 
       var peCharts = window.PalestraEnhancements;
       var m3IndicatorsHtml = (peCharts && typeof peCharts.renderRecoveryIndicatorsHtml === "function")
-        ? peCharts.renderRecoveryIndicatorsHtml(healthCache, (data && data.recent) || [], (data && data.today) || dateValue, (gmCfg && gmCfg.goal) || 3, null)
+        ? peCharts.renderRecoveryIndicatorsHtml(healthCache, (data && data.recent) || [], (data && data.today) || dateValue, (gmCfg && gmCfg.goal) || 3, peCharts.computeReadiness(healthCache,recent,model.today,model.volumeMuscleOf))
         : "";
       var bodyHeatmapCard = m3IndicatorsHtml + ((peCharts && typeof peCharts.renderBodyHeatmapHtml === "function")
         ? peCharts.renderBodyHeatmapHtml(peCharts.computeMuscleRecoveryMap(recent, model.today, model.volumeMuscleOf), heatmapSelectedMuscle)
@@ -8378,11 +8374,11 @@
       var html = "";
       var week = 7 * 24 * 3600 * 1000;
       var now = Date.now();
-      if (cache.restingHr != null && cache.restingHrAt && now - cache.restingHrAt < week) {
-        html += '<p class="remind-sum">Frequenza a riposo · <b>' + esc(itNum(cache.restingHr)) + " bpm</b></p>";
+      if (cache.restingHr != null && cache.restingHrAt && now - cache.restingHrAt < week && now >= cache.restingHrAt) {
+        html += '<p class="remind-sum">Frequenza a riposo · <b>' + esc(itNum(cache.restingHr)) + " bpm</b> · " + esc(itDateShort(isoFromDate(new Date(cache.restingHrAt)))) + "</p>";
       }
-      if (cache.hrv != null && cache.hrvAt && now - cache.hrvAt < week) {
-        html += '<p class="remind-sum">Variabilità cardiaca · <b>' + esc(itNum(cache.hrv)) + " ms</b></p>";
+      if (cache.hrv != null && cache.hrvAt && now - cache.hrvAt < week && now >= cache.hrvAt) {
+        html += '<p class="remind-sum">Variabilità cardiaca · <b>' + esc(itNum(cache.hrv)) + " ms</b> · " + esc(itDateShort(isoFromDate(new Date(cache.hrvAt)))) + "</p>";
       }
       return html;
     }
@@ -8397,7 +8393,7 @@
       var sleep = healthCache.sleep || null;
       if (st.sleep) {
         if (!sleep) html += '<p class="muted">Leggo il sonno…</p>';
-        else if (sleep.last && sleep.last.minutes != null) {
+        else if (sleep.last && sleep.last.minutes != null && sleep.last.date === todayIso()) {
           html += '<p class="remind-sum">Stanotte · <b>' + esc(sleepDurationIt(sleep.last.minutes)) + "</b></p>";
           if (sleep.last.stages) {
             var bits = [];
@@ -8409,10 +8405,8 @@
           }
           var fromLine = sleepFromLine(sleep.last.from);
           if (fromLine) html += '<p class="muted">' + esc(fromLine) + "</p>";
-          if (sleep.advice) {
-            html += '<p class="focus">' + esc(sleep.advice) + "</p>";
-            html += '<p class="muted">Indicazione semplice, non un consiglio medico.</p>';
-          }
+        } else if (sleep.last && sleep.last.minutes != null) {
+          html += '<p class="muted">Ultima notte registrata: ' + esc(sleep.last.date || "data non disponibile") + ' (' + esc(sleepDurationIt(sleep.last.minutes)) + '). Non è confermata per oggi.</p>';
         } else if (sleep.older && sleep.older.date) {
           html += '<p class="muted">Il sonno di stanotte non è ancora in Health Connect. L’ultima notte scritta è del ' +
             esc(itDateShort(sleep.older.date)) + " (" + esc(sleepDurationIt(sleep.older.minutes)) +

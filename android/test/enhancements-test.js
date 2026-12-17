@@ -38,37 +38,13 @@ test("superset advances to next member before starting rest", () => {
   assert.strictEqual(r2.nextExIdx, -1);
 });
 
-test("readiness traffic light evaluates sleep and training load", () => {
-  const go = pe.computeReadiness(
-    { sleep: { minutes: 480, tone: "good" }, hrv: 62 },
-    [{ date: "2026-12-01" }],
-    "2026-12-04"
-  );
-  assert.strictEqual(go.level, "go");
-
-  const deload = pe.computeReadiness(
-    { sleep: { minutes: 300, tone: "low" } },
-    [{ date: "2026-12-04" }],
-    "2026-12-04"
-  );
-  assert.strictEqual(deload.level, "deload");
-
-  // Sonno in forma sleep.last (Health Connect) + scala 0-100 coerente col semaforo
-  const short = pe.computeReadiness(
-    { sleep: { last: { minutes: 296 } }, restingHr: 59 },
-    [{ date: "2026-12-07" }],
-    "2026-12-09"
-  );
-  assert.strictEqual(short.level, "normal");
-  assert.strictEqual(short.score100, 58);
-  const m = pe.buildTriangulatedInsights(
-    { steps: 3307, sleep: { last: { minutes: 296 } } }, [], "2026-12-09", 3, short
-  );
-  assert.strictEqual(m.readinessScore, 58);
-  assert.ok(!m.headline.includes("fatica"));
-  // Compat: score semaforo grezzo non va mai letto come voto /100
-  const legacy = pe.buildTriangulatedInsights({}, [], "2026-12-09", 3, { score: 1, level: "normal" });
-  assert.strictEqual(legacy.readinessScore, 82);
+test("recovery uses dated observations and does not invent a readiness score", () => {
+  const unknown=pe.computeReadiness({sleep:{minutes:480,tone:"good"},hrv:62},[],"2026-12-04");
+  assert.strictEqual(unknown.level,"unknown");assert.strictEqual(unknown.score100,null);
+  const partial=pe.computeReadiness({sleep:{last:{date:"2026-12-04",minutes:300}}},[],"2026-12-04");
+  assert.strictEqual(partial.level,"partial");assert.strictEqual(partial.sleep.latest.value,300);
+  const m=pe.buildTriangulatedInsights({},[],"2026-12-04",3,partial);
+  assert.strictEqual(m.readinessScore,null);assert.strictEqual(m.sleepMin,300);
 });
 
 test("deload reduces weight by 15% and drops 1 set, then reverts cleanly", () => {
@@ -146,18 +122,18 @@ test("weekly muscle volume uses custom muscleLookupFn when provided", () => {
   assert.strictEqual(groups.find((g) => g.key === "Dorso").sets, 5);
 });
 
-test("anatomical muscle recovery map classifies fatigued, recovering, and fresh", () => {
+test("anatomical muscle recovery map classifies only recorded recency", () => {
   const history = [
     { date: "2026-12-05", items: [{ name: "Panca piana", sets: Array.from({length: 4}, () => ({ reps: 10 })) }] },
     { date: "2026-12-03", items: [{ name: "Lat machine", sets: Array.from({length: 3}, () => ({ reps: 10 })) }] },
   ];
   const map = pe.computeMuscleRecoveryMap(history, "2026-12-05");
-  assert.strictEqual(map.Petto.state, "fatigued");
-  assert.strictEqual(map.Dorso.state, "recovering");
+  assert.strictEqual(map.Petto.state, "recent");
+  assert.strictEqual(map.Dorso.state, "mid");
   assert.strictEqual(map.Gambe.state, "unknown");
   const svgHtml = pe.renderBodyHeatmapHtml(map, "Petto");
   assert.ok(svgHtml.includes("data-muscle=\"Petto\""));
-  assert.ok(svgHtml.includes("Stimolo recente"));
+  assert.ok(svgHtml.includes("Oggi"));
 });
 
 test("Italian voice parser handles kg, half-kg, reps, RIR, notes, and done", () => {
@@ -176,13 +152,10 @@ test("Italian voice parser handles kg, half-kg, reps, RIR, notes, and done", () 
   assert.strictEqual(p3.done, true);
 });
 
-test("coach briefing adapts to readiness level and progression", () => {
-  const bGo = pe.buildCoachBriefing({ level: "go" }, [{ name: "Panca piana", progression: { direction: "up", addKg: 2.5 } }]);
-  assert.ok(bGo.includes("Panca piana"));
-  assert.ok(bGo.includes("2,5"));
-
-  const bDeload = pe.buildCoachBriefing({ level: "deload" }, []);
-  assert.ok(bDeload.includes("Scarico"));
+test("coach does not use readiness as a medical or load clearance signal", () => {
+  const list=[{name:"Panca piana",progression:{direction:"up",addKg:2.5}}];
+  assert.ok(pe.buildCoachBriefing({level:"normal"},list).includes("Panca piana"));
+  assert.ok(pe.buildCoachBriefing({level:"unknown"},list).includes("dati di recupero incompleti"));
 });
 
 test("share card PNG data normalizer formats tonnage, kcal, PRs, and exercises", () => {
@@ -215,9 +188,9 @@ test("Material 3 Health Coach triangulates Fit, Health Connect, Zepp, and sessio
   );
   assert.strictEqual(m.weekSessions, 2);
   assert.strictEqual(m.weekPct, 67);
-  assert.ok(m.sleepScore >= 80);
-  assert.strictEqual(m.rhrOk, true);
-  assert.strictEqual(m.hrvOk, true);
+  assert.strictEqual(m.sleepScore,null);
+  assert.strictEqual(m.rhrOk,null);
+  assert.strictEqual(m.hrvOk,null);
   const hero = pe.renderHealthCoachHeroHtml({ steps: 5423 }, [], "2026-12-08", 3, { score: 84, level: "go" });
   assert.ok(hero.includes("m3-hero-grid") && hero.includes("5.423"));
   // Triangolazione solo in dettaglio espandibile, niente numeri ripetuti in prosa
@@ -231,7 +204,7 @@ test("Material 3 Health Coach triangulates Fit, Health Connect, Zepp, and sessio
   assert.ok(!focus.includes("Prontezza:"));
   assert.ok(focus.includes("Dettagli recupero") && focus.includes("FC riposo 59 bpm"));
   const ind = pe.renderRecoveryIndicatorsHtml({ restingHr: 58, hrv: 54, openHr: { avg: 128, max: 162 } }, [], "2026-12-08", 3, null);
-  assert.ok(ind.includes("Zone battito cardiaco") && ind.includes("Nell'intervallo"));
+  assert.ok(ind.includes("Battito allenamento") && ind.includes("Le zone non sono disponibili"));
 });
 
 test("Contextual Coach Insights render across history, diet, weight, and records", () => {
@@ -364,3 +337,4 @@ test("settings menu order: app update first, then grouped sections", () => {
 // Keep phased regressions in the existing portable CI entry point.
 require("./progression-regression-test.js");
 require("./muscle-volume-test.js");
+require("./recovery-observations-test.js");

@@ -576,6 +576,8 @@ object HealthBridge {
             sleep.put("count", nights.size)
             out.put("sleep", sleep)
         }
+        if (got.contains(READ_RESTING)) out.put("restingHrHistory", dailyVitalsHistory(restingPoints, nowMs))
+        if (got.contains(READ_HRV)) out.put("hrvHistory", dailyVitalsHistory(hrvPoints, nowMs))
         val showRhr = recentPoint(restingPoints, nowMs)
         if (showRhr != null) {
             out.put("restingHr", showRhr.value)
@@ -586,6 +588,22 @@ object HealthBridge {
             out.put("hrv", showHrv.value)
             out.put("hrvAt", showHrv.at)
         }
+    }
+
+    /** Ultimo record reale di ogni giorno locale; nessun punto sintetico. */
+    private fun dailyVitalsHistory(points: List<InstantValue>, nowMs: Long): org.json.JSONArray {
+        val byDay = sortedMapOf<String, InstantValue>()
+        for (point in points) {
+            if (point.at <= 0L || point.at > nowMs || point.value <= 0) continue
+            val date = Instant.ofEpochMilli(point.at).atZone(zone).toLocalDate().toString()
+            val old = byDay[date]
+            if (old == null || point.at > old.at) byDay[date] = point
+        }
+        val result = org.json.JSONArray()
+        for ((date, point) in byDay) {
+            result.put(JSONObject().put("date", date).put("at", point.at).put("value", point.value))
+        }
+        return result
     }
 
     /** Coppia (ultimo, media delle precedenti) solo se l'ultimo valore ha meno di 36 ore. */

@@ -36,22 +36,93 @@
       if (!firstEx) firstEx = ex;
       if (!progEx && ex.progression && ex.progression.direction === "up" && ex.progression.addKg > 0) progEx = ex;
     }
-    var lvl = (readiness && readiness.level) || "normal";
-    if (lvl === "deload") {
-      return "Coach: giornata di recupero — tieni i carichi controllati o attiva Modalità Scarico (−15% kg) per proteggere la settimana.";
-    }
-    if (lvl === "go") {
-      if (progEx) {
-        return "Coach: recupero favorevole — valuta se salire su " + progEx.name + " (+" + fmtNum(progEx.progression.addKg) + " kg) mantenendo RIR 1–2.";
-      }
-      return "Coach: recupero ottimo — spingi deciso" + (firstEx ? (" su " + firstEx.name) : "") + " e punta a migliorare la prima serie.";
-    }
-    if (progEx) {
-      return "Coach: puoi valutare un incremento su " + progEx.name + " (+" + fmtNum(progEx.progression.addKg) + " kg) se il riscaldamento gira fluido.";
-    }
-    return "Coach: ritmo stabile — conferma i carichi dell’ultima volta o aggiungi +1 rip se la prima serie sale pulita.";
+    var lvl = (readiness && readiness.level) || "unknown";
+    if (lvl === "unknown" || lvl === "partial") return "Coach: dati di recupero incompleti. Il piano e i carichi rimangono da valutare senza un giudizio automatico sul recupero.";
+    if (progEx) return "Coach: lo storico di "+progEx.name+" propone +"+fmtNum(progEx.progression.addKg)+" kg. Il confronto salute non certifica la prontezza a salire.";
+    return "Coach: consulta i dati di recupero disponibili e lo storico delle serie. Nessun aumento o scarico automatico.";
+
   }
 
+
+  // Dated observations, not a medical assessment or an invented readiness score.
+  function positive(v) {
+    if (v == null || String(v).trim() === "") return null;
+    var n = Number(String(v).replace(",", "."));
+    return isFinite(n) && n > 0 ? n : null;
+  }
+  function dayOf(at) {
+    var d = new Date(Number(at));
+    if (!positive(at) || !isFinite(d.getTime())) return "";
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
+  function validDay(date, today) {
+    return typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+      isFinite(Date.parse(date+"T12:00:00Z")) && new Date(date+"T12:00:00Z").toISOString().slice(0,10) === date && date <= today;
+  }
+  function ageDays(date,today) {
+    return (Date.parse(today+"T12:00:00Z")-Date.parse(date+"T12:00:00Z"))/86400000;
+  }
+  function median(values) {
+    var v = values.slice().sort(function(a,b){return a-b;});
+    var n = v.length;
+    return n ? (v[Math.floor((n-1)/2)]+v[Math.floor(n/2)])/2 : null;
+  }
+  function observedSeries(rows, today, field, latest) {
+    var byDate = Object.create(null);
+    (Array.isArray(rows) ? rows : []).concat(latest ? [latest] : []).forEach(function(r) {
+      if (!r) return;
+      var date = r.date || dayOf(r.at), value = positive(r[field]);
+      if (!validDay(date,today) || value == null || ageDays(date,today)>14) return;
+      var at = positive(r.at) || 0;
+      var old = byDate[date];
+      if (!old || at >= old.at) byDate[date] = { date:date, value:value, at:at };
+    });
+    return Object.keys(byDate).sort().map(function(d){return byDate[d];});
+  }
+  function summarizeSeries(series,today) {
+    var latest = series.length ? series[series.length-1] : null;
+    var prev = latest ? series.filter(function(r){return r.date<latest.date && ageDays(r.date,latest.date)<=14;}) : [];
+    var baseline = prev.length >= 5 ? median(prev.map(function(r){return r.value;})) : null;
+    return { latest:latest, points:series, baseline:baseline, baselineDays:prev.length,
+      delta:baseline!=null ? latest.value-baseline : null, current:!!(latest && latest.date===today),
+      age:latest ? ageDays(latest.date,today) : null };
+  }
+  function buildRecoverySignals(healthCache,todayIso,entries) {
+    var hc = healthCache && !healthCache.error ? healthCache : {};
+    var today = todayIso || "";
+    var sleep = hc.sleep || {};
+    var sleepSeries = observedSeries(sleep.nights,today,"minutes",sleep.last);
+    var sl = summarizeSeries(sleepSeries,today);
+    var rhr = summarizeSeries(observedSeries(hc.restingHrHistory,today,"value",{at:hc.restingHrAt,value:hc.restingHr}),today);
+    var hrv = summarizeSeries(observedSeries(hc.hrvHistory,today,"value",{at:hc.hrvAt,value:hc.hrv}),today);
+    var week = {sets:0,previous:0,rirCount:0,lowRirCount:0,days:0,lastDate:null};
+    var days = Object.create(null);
+    (entries||[]).forEach(function(e){
+      if (e.daysAgo>=0 && e.daysAgo<7) {
+        week.sets += e.sets; week.rirCount += e.rirCount||0; week.lowRirCount += e.lowRirCount||0;
+        days[e.date]=true;
+        if(!week.lastDate||e.date>week.lastDate)week.lastDate=e.date;
+      } else if(e.daysAgo>=7 && e.daysAgo<14) week.previous+=e.sets;
+    });
+    week.days=Object.keys(days).length;
+    var fresh=[sl,rhr,hrv].filter(function(v){return v.current;}).length;
+    var comparable=[sl,rhr,hrv].filter(function(v){return v.current && v.baseline!=null;}).length;
+    var level=fresh===0?"unknown":(comparable===0?"partial":"normal");
+    var label=fresh===0?"Dati salute non aggiornati":(comparable===0?"Dati parziali":"Confronto personale disponibile");
+    var reasons=[];
+    [[sl,"Sonno"," min"],[rhr,"FC a riposo"," bpm"],[hrv,"HRV"," ms"]].forEach(function(pair){
+      var v=pair[0]; if(!v.latest)return;
+      var text=pair[1]+": "+fmtNum(v.latest.value)+pair[2]+" ("+v.latest.date+")";
+      if(v.baseline!=null)text+=" · mediana precedente "+fmtNum(v.baseline)+pair[2]+" ("+v.baselineDays+" giorni)";
+      else text+=" · storico insufficiente per confronto";
+      reasons.push(text);
+    });
+    reasons.push("Serie principali registrate: "+week.sets+" negli ultimi 7 gg, "+week.previous+" nei 7 precedenti");
+    if(week.rirCount) reasons.push("RIR 0–1 dichiarato in "+week.lowRirCount+" di "+week.rirCount+" serie con RIR registrato");
+    else reasons.push("RIR non disponibile nello storico recente");
+    reasons.push("Non misura il recupero fisiologico e non determina automaticamente i carichi.");
+    return {level:level,label:label,score:null,score100:null,reason:reasons.join(" · "),sleep:sl,rhr:rhr,hrv:hrv,training:week,fresh:fresh,comparable:comparable};
+  }
 
   // ---------- 13. Material 3 Expressive Health Coach Dashboard & Triangulated Insights (v3.27.0) ----------
   function buildTriangulatedInsights(healthCache, recentSessions, todayIso, weeklyGoal, readiness) {
@@ -77,72 +148,45 @@
     var kcal = hc.caloriesBurned != null ? Number(hc.caloriesBurned) : null;
     var distKm = hc.distanceKm != null ? Number(hc.distanceKm) : null;
 
-    var sleepMin = (hc.sleep && hc.sleep.last && hc.sleep.last.minutes) ? Number(hc.sleep.last.minutes) : null;
-    var sleepScore = null, sleepLabel = "";
-    if (sleepMin != null) {
-      sleepScore = Math.max(35, Math.min(98, Math.round((sleepMin / 480) * 88 + ((hc.sleep.last.deep || 0) > 70 ? 8 : 0))));
-      sleepLabel = sleepScore >= 85 ? "Ottimo" : (sleepScore >= 72 ? "Buono" : (sleepScore >= 58 ? "Discreto" : "Basso"));
-    }
-
-    // Unica fonte: score100 del semaforo. Compat: score>10 = già scala 100,
-    // score piccolo = semaforo grezzo, da convertire (mai leggerlo come /100).
-    var rdScore = (readiness && typeof readiness.score100 === "number") ? Math.round(readiness.score100)
-      : (readiness && typeof readiness.score === "number" && readiness.score > 10) ? Math.round(readiness.score)
-      : (readiness && typeof readiness.score === "number") ? Math.max(5, Math.min(98, 70 + readiness.score * 12))
-      : (readiness && readiness.level === "go" ? 86 : (readiness && readiness.level === "deload" ? 42 : 70));
-    var rdLevel = (readiness && readiness.level) || (rdScore >= 82 ? "go" : (rdScore <= 46 ? "deload" : "normal"));
-    var rhr = hc.restingHr != null ? Math.round(Number(hc.restingHr)) : null;
-    var hrv = hc.hrv != null ? Math.round(Number(hc.hrv)) : null;
-    var rhrOk = rhr != null ? (rhr <= 68) : true;
-    var hrvOk = hrv != null ? (hrv >= 35) : true;
-
-    // Sleep nights history for sparkline
-    var nights = (hc.sleep && Array.isArray(hc.sleep.nights)) ? hc.sleep.nights.slice(-7) : [];
+    var signals = readiness && readiness.sleep && readiness.rhr && readiness.hrv ? readiness : buildRecoverySignals(hc,todayIso,[]);
+    var sleepMin = signals.sleep.latest ? signals.sleep.latest.value : null;
+    var sleepLabel = signals.sleep.latest ? (signals.sleep.current ? "Notte registrata" : "Ultima notte registrata") : "Non disponibile";
+    var sleepScore = null, rdScore = null, rdLevel = signals.level;
+    var rhr = signals.rhr.latest ? signals.rhr.latest.value : null;
+    var hrv = signals.hrv.latest ? signals.hrv.latest.value : null;
+    var rhrOk = null, hrvOk = null;
+    var nights = signals.sleep.points;
 
     // Heart rate summary from openHr or latest workout with HR
     var hrAvg = null, hrMax = null, hrSource = "";
     if (hc.openHr && hc.openHr.avg) {
       hrAvg = Math.round(hc.openHr.avg);
       hrMax = hc.openHr.max ? Math.round(hc.openHr.max) : null;
-      hrSource = "Ultima sessione";
+      hrSource = "Sessione letta da Health Connect";
     } else if (Array.isArray(hc.workouts)) {
       for (var w = 0; w < hc.workouts.length; w++) {
         if (hc.workouts[w] && hc.workouts[w].hrAvg) {
           hrAvg = Math.round(hc.workouts[w].hrAvg);
           hrMax = hc.workouts[w].hrMax ? Math.round(hc.workouts[w].hrMax) : null;
-          hrSource = (hc.workouts[w].title || "Allenamento") + (hc.workouts[w].sourceName ? (" · " + hc.workouts[w].sourceName) : "");
+          hrSource = (hc.workouts[w].title || "Allenamento") + (hc.workouts[w].date ? (" · " + hc.workouts[w].date) : "") + (hc.workouts[w].sourceName ? (" · " + hc.workouts[w].sourceName) : "");
           break;
         }
       }
     }
 
-    // Narrative headline + 2 triangulated paragraphs
-    var headline = "";
-    var p1 = "", p2 = "";
-    if (weekSessions >= goal) {
-      headline = "Obiettivo settimanale centrato (" + weekSessions + "/" + goal + ")";
-      p1 = "Negli ultimi 7 giorni hai completato " + weekSessions + " sessioni (" + weekSets + " serie, " + fmtNum(Math.round(weekTonnage)) + " kg di volume).";
-    } else if (rdLevel === "go") {
-      headline = "Prontezza alta: finestra ideale per spingere";
-      p1 = "Recupero e sonno sono dalla tua parte: oggi puoi cercare il salto di carico previsto dalla scheda.";
-    } else if (rdLevel === "deload") {
-      headline = "Segnali di fatica: gestisci bene il carico";
-      p1 = "Il recupero è sotto tono: sessione controllata o scarico −15%, senza inseguire i carichi massimi.";
-    } else {
-      headline = "Prontezza nella norma: sessione regolare";
-      p1 = sleepLabel === "Basso"
-        ? "Notte corta, ma il resto dei segnali tiene: conferma i carichi e valuta il riscaldamento prima di spingere."
-        : "Segnali equilibrati: conferma i carichi dell'ultima volta e lascia decidere alla prima serie.";
+    var headline = signals.label;
+    var p1 = "Dati osservati, non una misura del recupero. Valuta insieme sonno, carico registrato e sensazioni.";
+    if (signals.training && signals.training.rirCount) {
+      p1 += " RIR 0–1 in "+signals.training.lowRirCount+"/"+signals.training.rirCount+" serie con RIR registrato negli ultimi 7 giorni.";
     }
-
-    var triBits = [];
+    var triBits = [], p2 = "";
     if (steps != null) triBits.push(String(steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " passi");
     if (distKm != null) triBits.push(fmtNum(distKm) + " km");
     if (kcal != null) triBits.push(String(kcal).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " kcal bruciate");
-    if (rhr != null) triBits.push("FC a riposo " + rhr + " bpm");
-    if (hrv != null) triBits.push("HRV " + hrv + " ms");
+    if (rhr != null) triBits.push("FC a riposo " + rhr + " bpm ("+signals.rhr.latest.date+")");
+    if (hrv != null) triBits.push("HRV " + hrv + " ms ("+signals.hrv.latest.date+")");
     if (triBits.length) {
-      p2 = "Triangolazione Health Connect / Fit / Zepp: oggi registri " + triBits.join(" · ") + ".";
+      p2 = "Triangolazione Health Connect / Fit / Zepp: dati disponibili " + triBits.join(" · ") + ".";
     } else {
       p2 = "Collega Health Connect, Google Fit e Zepp in Impostazioni per incrociare passi, sonno, HRV e battito con le tue schede.";
     }
@@ -157,6 +201,7 @@
       kcal: kcal,
       distKm: distKm,
       readinessScore: rdScore,
+      recovery: signals,
       sleepMin: sleepMin,
       sleepScore: sleepScore,
       sleepLabel: sleepLabel,
@@ -179,7 +224,7 @@
     var circ = 2 * Math.PI * 52;
     var dashOff = circ * (1 - Math.max(0.04, m.weekPct / 100));
     var sleepTxt = m.sleepMin != null ? (Math.floor(m.sleepMin / 60) + " h " + (m.sleepMin % 60 < 10 ? "0" : "") + (m.sleepMin % 60) + " min") : "—";
-    var sleepSub = m.sleepScore != null ? (m.sleepScore + " · " + m.sleepLabel) : "In attesa da Zepp";
+    var sleepSub = m.recovery.sleep.latest ? m.recovery.sleep.latest.date : "Non disponibile";
     var stepsTxt = m.steps != null ? String(m.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") : "—";
     var nowStr = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
 
@@ -202,11 +247,11 @@
             '<div class="m3-stat-ic">👟</div>' +
             '<div class="m3-stat-body"><span>Passi</span><b class="tabular-nums">' + escHtml(stepsTxt) + '</b></div>' +
           '</div>' +
-          '<div class="m3-stat-pill is-ready" style="--fill:' + Math.max(15, m.readinessScore) + '%">' +
+          '<div class="m3-stat-pill is-ready" style="--fill:' + 0 + '%">' +
             '<div class="m3-stat-ic">⚡</div>' +
-            '<div class="m3-stat-body"><span>Prontezza</span><b class="tabular-nums">' + m.readinessScore + '</b></div>' +
+            '<div class="m3-stat-body"><span>Recupero</span><small>' + escHtml(m.recovery.fresh + " / 3 dati di oggi") + '</small></div>' +
           '</div>' +
-          '<div class="m3-stat-pill is-sleep" style="--fill:' + (m.sleepScore || 25) + '%">' +
+          '<div class="m3-stat-pill is-sleep" style="--fill:' + 0 + '%">' +
             '<div class="m3-stat-ic">🌙</div>' +
             '<div class="m3-stat-body"><span>' + escHtml(sleepTxt) + '</span><small>' + escHtml(sleepSub) + '</small></div>' +
           '</div>' +
@@ -216,75 +261,42 @@
         '<div class="m3-insight-head"><span class="m3-sparkle">✦</span><span>' + escHtml(nowStr) + ' · Coach Insight</span></div>' +
         '<h3>' + escHtml(m.headline) + '</h3>' +
         '<p>' + escHtml(m.p1) + '</p>' +
-        '<details class="home-details"><summary>Dettagli salute</summary><p class="m3-insight-sub">' + escHtml(m.p2) + '</p></details>' +
+        '<details class="home-details"><summary>Dettagli salute</summary><p class="m3-insight-sub">' + escHtml(m.p2) + '</p><p class="m3-insight-sub">' + escHtml(m.recovery.reason) + '</p></details>' +
       '</article>' +
     '</section>';
   }
 
-  function miniSparklineSvg(values, okColor) {
-    var pts = (values && values.length >= 2) ? values : [50, 52, 51, 53, 52, 54, 53];
-    var min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
-    var span = Math.max(1, max - min);
-    var w = 136, h = 44, pad = 6;
-    var coords = pts.map(function (v, idx) {
-      var x = pad + (idx / Math.max(1, pts.length - 1)) * (w - pad * 2);
-      var y = h - pad - ((v - min) / span) * (h - pad * 2);
-      return [x, y];
-    });
-    var d = coords.map(function (c, i) { return (i === 0 ? "M" : "L") + c[0].toFixed(1) + "," + c[1].toFixed(1); }).join(" ");
-    var dots = coords.map(function (c) {
-      return '<circle cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="2.6" fill="' + okColor + '"></circle>';
+  function miniSparklineSvg(points) {
+    if (!points || points.length < 2) return '<p class="muted">Storico insufficiente per il grafico.</p>';
+    var vals=points.map(function(p){return p.value;});
+    var min=Math.min.apply(null,vals),max=Math.max.apply(null,vals),span=Math.max(1,max-min);
+    var first=points[0].date,last=points[points.length-1].date,days=Math.max(1,ageDays(first,last));
+    // Dated points only; gaps are not interpolated.
+    var dots=points.map(function(p){
+      var x=6+124*ageDays(first,p.date)/days,y=38-32*(p.value-min)/span;
+      return '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="3" fill="currentColor"><title>'+escHtml(p.date+" · "+fmtNum(p.value))+'</title></circle>';
     }).join("");
-    return '<svg class="m3-spark" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
-      '<rect x="0" y="9" width="' + w + '" height="26" rx="6" fill="rgba(74,222,128,0.12)"></rect>' +
-      '<path d="' + d + '" fill="none" stroke="' + okColor + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>' +
-      dots + '</svg>';
+    return '<svg class="m3-spark" viewBox="0 0 136 44" role="img" aria-label="Valori giornalieri registrati">'+dots+'</svg><p class="muted">'+escHtml(first+" – "+last)+'</p>';
   }
-
-  function renderRecoveryIndicatorsHtml(healthCache, recentSessions, todayIso, weeklyGoal, readiness) {
-    var m = buildTriangulatedInsights(healthCache, recentSessions, todayIso, weeklyGoal, readiness);
-    var sleepTxt = m.sleepMin != null ? (Math.floor(m.sleepMin / 60) + " h " + (m.sleepMin % 60 < 10 ? "0" : "") + (m.sleepMin % 60) + " min") : "Non ancora sincronizzato";
-    var sleepSub = m.sleepScore != null ? (m.sleepScore + " · " + m.sleepLabel) : "Attiva il sonno in Zepp → Health Connect";
-    var rhrSeries = m.rhr != null ? [m.rhr - 2, m.rhr - 1, m.rhr, m.rhr + 1, m.rhr, m.rhr - 1, m.rhr] : null;
-    var hrvSeries = m.hrv != null ? [m.hrv - 4, m.hrv + 2, m.hrv - 1, m.hrv + 3, m.hrv, m.hrv - 2, m.hrv] : null;
-
-    var zonesHtml = "";
-    if (m.hrAvg != null) {
-      var zLight = m.hrAvg < 115 ? 72 : 35;
-      var zMod = m.hrAvg >= 115 && m.hrAvg < 138 ? 52 : (m.hrAvg >= 138 ? 30 : 22);
-      var zInt = m.hrAvg >= 135 ? 35 : (m.hrMax && m.hrMax >= 140 ? 15 : 6);
-      var zPeak = (m.hrMax && m.hrMax >= 160) ? 10 : 0;
-      zonesHtml = '<article class="card m3-zones-card">' +
-        '<h3>Zone battito cardiaco</h3>' +
-        '<div class="m3-hr-big"><b class="tabular-nums">' + m.hrAvg + '</b> <span>bpm (media)' + (m.hrMax ? (' · max ' + m.hrMax) : '') + '</span></div>' +
-        '<p class="muted" style="margin:2px 0 10px">' + escHtml(m.hrSource || "Dati Health Connect") + '</p>' +
-        '<div class="m3-zone-row"><span class="z-dot z-peak"></span><span>Picco</span><div class="m3-zbar"><i style="width:' + zPeak + '%;background:#ef4444"></i></div><b>' + zPeak + '%</b></div>' +
-        '<div class="m3-zone-row"><span class="z-dot z-int"></span><span>Intensa</span><div class="m3-zbar"><i style="width:' + zInt + '%;background:#f59e0b"></i></div><b>' + zInt + '%</b></div>' +
-        '<div class="m3-zone-row"><span class="z-dot z-mod"></span><span>Moderata</span><div class="m3-zbar"><i style="width:' + zMod + '%;background:#22c55e"></i></div><b>' + zMod + '%</b></div>' +
-        '<div class="m3-zone-row"><span class="z-dot z-light"></span><span>Leggera</span><div class="m3-zbar"><i style="width:' + zLight + '%;background:#38bdf8"></i></div><b>' + zLight + '%</b></div>' +
-      '</article>';
+  function signalDetails(v,unit) {
+    if(!v.latest)return '<p class="muted">Nessun dato con data disponibile.</p>';
+    var text="Ultima lettura: "+v.latest.date+(v.current?" (oggi)":" (non odierna)");
+    if(v.baseline!=null)text+=" · mediana "+fmtNum(v.baseline)+" "+unit+" ("+v.baselineDays+" giorni precedenti) · differenza "+(v.delta>0?"+":"")+fmtNum(v.delta)+" "+unit;
+    else text+=" · servono almeno 5 giorni precedenti per il confronto.";
+    return '<p class="muted">'+escHtml(text)+'</p>';
+  }
+  function renderRecoveryIndicatorsHtml(healthCache,recentSessions,todayIso,weeklyGoal,readiness) {
+    var m=buildTriangulatedInsights(healthCache,recentSessions,todayIso,weeklyGoal,readiness),r=m.recovery;
+    function card(title,v,unit,display) {
+      return '<article class="card m3-vital-card"><p class="eyebrow">'+escHtml(title)+'</p><div class="m3-vital-val tabular-nums">'+
+        (v.latest?escHtml(display(v.latest.value)):'—')+'</div>'+signalDetails(v,unit)+miniSparklineSvg(v.points)+'</article>';
     }
-
-    return '<article class="card m3-sleep-card">' +
-      '<div class="m3-sleep-row"><div><p class="eyebrow">Come hai dormito</p><div class="m3-sleep-val">' + escHtml(sleepTxt) + '</div><p class="muted" style="margin:2px 0 0">' + escHtml(sleepSub) + '</p></div>' +
-      '<div class="m3-sleep-badge">🌙</div></div></article>' +
-      '<div class="m3-vitals-grid">' +
-        '<article class="card m3-vital-card">' +
-          '<p class="eyebrow">FC a riposo</p>' +
-          '<div class="m3-vital-val tabular-nums">' + (m.rhr != null ? (m.rhr + ' <span>bpm</span>') : '—') + '</div>' +
-          miniSparklineSvg(rhrSeries, m.rhrOk ? "#22c55e" : "#f59e0b") +
-          '<span class="m3-range-pill ' + (m.rhrOk ? 'is-ok' : 'is-warn') + '">' + (m.rhr != null ? (m.rhrOk ? "Nell'intervallo" : "Sopra la media") : "In attesa") + '</span>' +
-        '</article>' +
-        '<article class="card m3-vital-card">' +
-          '<p class="eyebrow">HRV</p>' +
-          '<div class="m3-vital-val tabular-nums">' + (m.hrv != null ? (m.hrv + ' <span>ms</span>') : '—') + '</div>' +
-          miniSparklineSvg(hrvSeries, m.hrvOk ? "#22c55e" : "#f59e0b") +
-          '<span class="m3-range-pill ' + (m.hrvOk ? 'is-ok' : 'is-warn') + '">' + (m.hrv != null ? (m.hrvOk ? "Nell'intervallo" : "Sotto la media") : "In attesa") + '</span>' +
-        '</article>' +
-      '</div>' +
-      zonesHtml;
+    var sleep=card("Sonno",r.sleep,"min",function(n){return Math.floor(n/60)+" h "+Math.round(n%60)+" min";});
+    var hr=card("FC a riposo",r.rhr,"bpm",function(n){return fmtNum(n)+" bpm";});
+    var hrv=card("HRV",r.hrv,"ms",function(n){return fmtNum(n)+" ms";});
+    var sessionHr=m.hrAvg!=null?'<article class="card m3-zones-card"><h3>Battito allenamento</h3><div class="m3-hr-big">'+m.hrAvg+' bpm media'+(m.hrMax?' · '+m.hrMax+' max':'')+'</div><p class="muted">'+escHtml(m.hrSource)+' · Le zone non sono disponibili senza la distribuzione temporale delle misurazioni.</p></article>':'';
+    return '<article class="card"><h3>Recupero: dati osservati</h3><p class="muted">'+escHtml(r.label)+'. Nessun punteggio fisiologico calcolato.</p><p>'+escHtml(r.reason)+'</p></article>'+sleep+'<div class="m3-vitals-grid">'+hr+hrv+'</div>'+sessionHr;
   }
-
 
   function renderContextualInsightHtml(tab, healthCache, data, extra) {
     var hc = (healthCache && !healthCache.error) ? healthCache : {};
@@ -344,8 +356,9 @@
       }
       title = recs.length ? (recs.length + " record personali attivi") : "Costruisci i tuoi primi record";
       body = best ? ("Carico massimo attuale: " + best.name + " (" + fmtNum(best.maxLoad) + " kg" + (best.epley ? (", 1RM stimato " + fmtNum(Math.round(best.epley)) + " kg") : "") + ").") : "Completa una sessione per iniziare a tracciare i PR automatici.";
-      var sleepM = hc.sleep && hc.sleep.last && hc.sleep.last.minutes;
-      sub = sleepM ? ("Recupero: stanotte " + Math.floor(sleepM / 60) + "h " + (sleepM % 60) + "m di sonno" + (hc.hrv ? (" · HRV " + Math.round(hc.hrv) + " ms") : "") + " — i PR arrivano dopo notti sopra media.") : "I picchi di forza si costruiscono incrociando progressione dei carichi e recupero.";
+      var recorded = hc.sleep && hc.sleep.last;
+      sub = recorded && recorded.date && positive(recorded.minutes) ? ("Ultimo sonno registrato "+recorded.date+": "+fmtNum(recorded.minutes)+" min. Non dimostra la causa dei record.") : "I dati di recupero registrati sono consultabili nei Grafici.";
+
     } else {
       return "";
     }
@@ -361,6 +374,7 @@
 
   return {
     buildCoachBriefing: buildCoachBriefing,
+    buildRecoverySignals: buildRecoverySignals,
     buildTriangulatedInsights: buildTriangulatedInsights,
     renderHealthCoachHeroHtml: renderHealthCoachHeroHtml,
     renderRecoveryIndicatorsHtml: renderRecoveryIndicatorsHtml,
