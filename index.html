@@ -3330,18 +3330,16 @@
         var level = d.sets ? Math.min(4, Math.ceil(d.sets / 5)) : 0;
         return '<span class="today-heat-cell heat-' + level + '" title="' + esc(itDate(d.date) + ": " + d.sets + " serie") + '" aria-label="' + esc(itDate(d.date) + ": " + d.sets + " serie") + '"></span>';
       }).join("");
-      var muscles = model.muscles.length ? model.muscles.map(function (x) {
-        var pct = Math.round(x.sets / model.muscles[0].sets * 100);
-        return '<div class="today-muscle"><div><span>' + esc(x.name) + '</span><b>' + x.sets + ' serie</b></div><div class="today-muscle-track"><i style="width:' + pct + '%"></i></div></div>';
-      }).join("") : '<p class="muted">Nessuna serie registrata negli ultimi 7 giorni.</p>';
       var pe = window.PalestraEnhancements;
+      var volumeCatalog = exerciseCatalog();
+      var muscles = pe ? pe.renderMuscleVolumeHtml(pe.computeWeeklyMuscleVolume(data.recent || [], data.today, function(name) { return volumeCatalog[name]; }), true) : "";
       var recovery = pe && pe.computeReadiness ? pe.computeReadiness(healthCache, data.recent || [], data.today) : null;
       var health = pe && pe.renderHealthCoachHeroHtml ? pe.renderHealthCoachHeroHtml(healthCache, data.recent || [], data.today, (m && m.goal) || 3, recovery) : "";
       return '<section class="today-screen"><div class="today-intro"><p class="eyebrow">' + esc(itDate(data.today)) + '</p><h2>Ciao Christian.</h2></div>' +
         '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div><button type="button" class="today-start" data-action="view-editor">' + (done && done < count ? "Continua allenamento" : "Apri allenamento") + ' <span aria-hidden="true">→</span></button></article>' +
         (m ? paintGmToday() : "") + health +
         '<article class="card today-card"><div class="today-card-title"><h3>Costanza</h3><button class="ghost" data-action="history" type="button">Diario ›</button></div><p class="muted">Ultimi 28 giorni · intensità per serie registrate</p><div class="today-heat" role="group" aria-label="Allenamenti degli ultimi 28 giorni">' + heat + '</div><div class="today-card-footer"><b>' + model.weekDays + ' giorni attivi</b><span class="muted">Ultimi 7 giorni</span></div></article>' +
-        '<article class="card today-card"><h3>Volume per gruppo muscolare</h3><p class="muted">Serie registrate negli ultimi 7 giorni</p>' + muscles + '</article>' +
+        muscles +
         '<div class="today-links"><button class="secondary" type="button" data-action="charts">Analizza progressi ›</button><button class="secondary" type="button" data-action="weight">Peso e dieta ›</button><button class="secondary" type="button" data-action="report">Report trainer ›</button></div></section>';
     }
 
@@ -4637,21 +4635,15 @@
         weekMap[wk] = obj;
       }
       var muscleTotals = {};
-      sessions.forEach(function (s) {
-        if (!s || !s.date) return;
-        var w = weekMap[isoWeekKey(s.date)];
-        ((s && s.items) || []).forEach(function (it) {
-          if (!it || !it.name) return;
-          var m = muscleOf(it.name);
-          if (m === "Cardio") return;
-          var cnt = (it.sets || []).length;
-          if (!cnt) return;
-          if (w) {
-            w.byMuscle[m] = (w.byMuscle[m] || 0) + cnt;
-            w.total += cnt;
-          }
-          muscleTotals[m] = (muscleTotals[m] || 0) + cnt;
-        });
+      var volumeEngine = window.PalestraEnhancements;
+      function volumeMuscleOf(name) { return catalog[name]; }
+      if (volumeEngine) volumeEngine.muscleVolumeEntries(sessions, today, volumeMuscleOf).forEach(function(e) {
+        var w = weekMap[isoWeekKey(e.date)];
+        if (!w) return;
+        var m = e.primary, cnt = e.sets;
+        w.byMuscle[m] = (w.byMuscle[m] || 0) + cnt;
+        w.total += cnt;
+        muscleTotals[m] = (muscleTotals[m] || 0) + cnt;
       });
       var muscles = Object.keys(muscleTotals).sort(function (a, b) {
         var ia = MUSCLE_ORDER.indexOf(a);
@@ -4889,6 +4881,7 @@
       return {
         today: today,
         muscleOf: muscleOf,
+        volumeMuscleOf: volumeMuscleOf,
         weeks: weeks,
         muscles: muscles,
         muscleTotals: muscleTotals,
@@ -5452,8 +5445,8 @@
           '<span class="muscle-track"><span class="muscle-fill" style="width:' + pct + '%;background:' + col + '"></span></span>' +
           '<span class="muscle-val">' + wkSets + " / " + tot + "</span></div>";
       }).join("");
-      var muscleCard = '<article class="card chart-card"><h3>Serie a settimana per muscolo</h3>' +
-        '<p class="chart-sub">Ultime 8 settimane (escluso cardio). Valori: ultima sett. attiva / totale.</p>' +
+      var muscleCard = '<article class="card chart-card"><h3>Serie principali a settimana per muscolo</h3>' +
+        '<p class="chart-sub">Ultime 8 settimane di storico disponibile. Solo serie principali valide; valori: ultima sett. attiva / totale.</p>' +
         (model.muscles.length ? muscleChips + svgStackedWeeklyMuscle(model, selMuscle) + '<div class="muscle-rows">' + muscleRows + "</div>"
           : '<div class="chart-empty"><p>Ancora nessuna serie registrata per gruppo muscolare.</p></div>') +
         "</article>";
@@ -5590,10 +5583,10 @@
         ? peCharts.renderRecoveryIndicatorsHtml(healthCache, (data && data.recent) || [], (data && data.today) || dateValue, (gmCfg && gmCfg.goal) || 3, null)
         : "";
       var bodyHeatmapCard = m3IndicatorsHtml + ((peCharts && typeof peCharts.renderBodyHeatmapHtml === "function")
-        ? peCharts.renderBodyHeatmapHtml(peCharts.computeMuscleRecoveryMap(recent, model.today, model.muscleOf), heatmapSelectedMuscle)
+        ? peCharts.renderBodyHeatmapHtml(peCharts.computeMuscleRecoveryMap(recent, model.today, model.volumeMuscleOf), heatmapSelectedMuscle)
         : "");
       var muscleBalanceCard = peCharts
-        ? peCharts.renderMuscleVolumeHtml(peCharts.computeWeeklyMuscleVolume(recent, model.today, model.muscleOf))
+        ? peCharts.renderMuscleVolumeHtml(peCharts.computeWeeklyMuscleVolume(recent, model.today, model.volumeMuscleOf))
         : "";
 
       return '<section class="history charts-view"><div class="history-top"><h2>Grafici</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +

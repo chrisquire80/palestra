@@ -251,50 +251,111 @@
 
   // ---------- 3. Bilancio Volume Settimanale per Gruppo Muscolare ----------
   var MUSCLE_GROUPS = [
-    { key: "Petto", min: 10, max: 20, re: /pett|chest|panca|bench|croci|fly|dip|push[\s-]?up|piegament/i },
-    { key: "Dorso", min: 10, max: 20, re: /dors|schien|back|lat|remat|row|trazion|pull[\s-]?up|pulley|stacco|deadlift|face[\s-]?pull|pullover/i },
-    { key: "Gambe", min: 10, max: 20, re: /gamb|quad|femor|glute|polpacc|leg|squat|affond|lunge|pressa|hip[\s-]?thrust|calf|rdl|bulgar/i },
-    { key: "Spalle", min: 10, max: 20, re: /spall|delt|shoulder|military|lento|alzate|lateral|arnold|ohp|press\s+in\s+alto/i },
-    { key: "Braccia", min: 8, max: 18, re: /bracc|bicip|tricip|curl|french|push[\s-]?down|hammer|scott|estension|arm/i },
-    { key: "Core", min: 6, max: 14, re: /core|addom|abs|plank|crunch|hollow|pallof|obliqu|leg[\s-]?raise/i }
+    { key: "Petto", re: /pett|chest|pectoral/i },
+    { key: "Dorso", re: /dors|schien|back/i },
+    { key: "Gambe", re: /gamb|quad|femor|glute|polpacc|leg|calf/i },
+    { key: "Spalle", re: /spall|delt|shoulder/i },
+    { key: "Braccia", re: /bracc|bicip|tricip|arms?/i },
+    { key: "Core", re: /core|addom|abs|obliqu/i }
   ];
 
-  function classifyMuscleGroup(muscle, exerciseName) {
-    var hay = (String(muscle || "") + " " + String(exerciseName || "")).trim();
-    for (var i = 0; i < MUSCLE_GROUPS.length; i++) {
-      if (MUSCLE_GROUPS[i].re.test(hay)) return MUSCLE_GROUPS[i].key;
-    }
-    return null;
+  // Ordered, deliberately conservative exercise families. Secondary involvement
+  // is a separate estimate, never a fraction added to the primary series count.
+  var MUSCLE_RULES = [
+    [/leg[ -]?raise|crunch|plank|hollow|pallof|addom|sit[ -]?up/i, "Core", []],
+    [/leg[ -]?(curl|extension)|calf|polpacc|hip[ -]?(thrust|abduct|adduct)|glute|leg press|pressa|squat|affond|lunge|bulgar|rdl|stacco|deadlift/i, "Gambe", []],
+    [/face[ -]?pull|reverse[ -]?fly|alzate|lateral[ -]?raise|shoulder[ -]?press|military|lento|arnold|overhead[ -]?press|ohp/i, "Spalle", []],
+    [/remat|row|pulley|lat[ -]?(machine|pull)|trazion|pull[ -]?up|chin[ -]?up/i, "Dorso", ["Braccia"]],
+    [/pullover/i, "Dorso", []],
+    [/croci|flye?|pec[ -]?deck|butterfly/i, "Petto", []],
+    [/panca|bench[ -]?press|chest[ -]?press|push[ -]?up|piegament/i, "Petto", ["Braccia", "Spalle"]],
+    [/curl|french|push[ -]?down|kickback|hammer|scott|tricip|bicip/i, "Braccia", []]
+  ];
+  var CARDIO_NAME = /cardio|tapis|cyclette|ellittica|corsa|bici|walking|camminata|treadmill/i;
+
+  function muscleAttribution(ex, lookup) {
+    ex = ex || {};
+    var meta = typeof lookup === "function" ? lookup(ex.name) : null;
+    if (typeof meta === "string") meta = { muscle: meta };
+    meta = meta || {};
+    var name = String(ex.name || ""), label = String(ex.muscle || meta.muscle || "");
+    if (String(ex.kind || meta.kind || "").toLowerCase() === "cardio" || /cardio/i.test(label) || CARDIO_NAME.test(name))
+      return { primary: null, secondary: [] };
+    var labels = MUSCLE_GROUPS.filter(function(g) { return g.re.test(label); });
+    var rule = MUSCLE_RULES.find(function(r) { return r[0].test(name); });
+    var primary = labels.length === 1 ? labels[0].key : (rule ? rule[1] : "Non classificato");
+    var secondary = rule && rule[1] === primary ? rule[2].slice() : [];
+    // Only assign another group when the family is identifiable.
+    if (primary === "Spalle" && /shoulder[ -]?press|military|lento|arnold|overhead[ -]?press|ohp/i.test(name)) secondary = ["Braccia"];
+    return { primary: primary, secondary: secondary };
   }
 
-  function computeWeeklyMuscleVolume(historyList, todayIso, muscleLookupFn) {
-    var counts = {};
-    var i;
-    for (i = 0; i < MUSCLE_GROUPS.length; i++) counts[MUSCLE_GROUPS[i].key] = 0;
+  function classifyMuscleGroup(muscle, exerciseName) {
+    var a = muscleAttribution({ muscle: exerciseName ? muscle : "", name: exerciseName || muscle }, null);
+    if (!exerciseName && a.primary === "Non classificato") a = muscleAttribution({ muscle: muscle }, null);
+    return a.primary === "Non classificato" ? null : a.primary;
+  }
 
-    var sessions = Array.isArray(historyList) ? historyList : [];
-    for (i = 0; i < sessions.length; i++) {
-      var sess = sessions[i];
-      if (!sess || !sess.date) continue;
+  function isVolumeSet(st) {
+    if (!st || typeof st !== "object" || st.done === false || st.done === 0 || st.saved === false || st.queued || st.skipped) return false;
+    if (st.warmup || /riscaldamento|warm[ -]?up/i.test(String(st.note || ""))) return false;
+    var reps = toNum(st.reps);
+    return reps != null && reps > 0;
+  }
+
+  function muscleVolumeEntries(historyList, todayIso, lookup) {
+    var entries = [], seen = Object.create(null);
+    (Array.isArray(historyList) ? historyList : []).forEach(function(sess) {
+      if (!sess || sess.skipped) return;
       var diff = daysBetweenIso(sess.date, todayIso);
-      if (diff == null || diff < 0 || diff >= 7) continue;
-      var exList = sess.exercises || sess.items || [];
-      for (var j = 0; j < exList.length; j++) {
-        var ex = exList[j];
-        if (!ex || ex.kind === "cardio") continue;
-        var looked = (typeof muscleLookupFn === "function" && ex.name) ? muscleLookupFn(ex.name) : "";
-        if (String(looked || "").toLowerCase() === "cardio") continue;
-        var grp = classifyMuscleGroup(looked || ex.muscle, ex.name);
-        if (!grp) continue;
-        var setsCount = Array.isArray(ex.sets) ? ex.sets.length : (Number(ex.sets) || 0);
-        counts[grp] += setsCount;
-      }
-    }
+      if (diff == null || diff < 0) return;
+      (sess.items || sess.exercises || []).forEach(function(ex) {
+        if (!ex || ex.skipped || !Array.isArray(ex.sets)) return;
+        var a = muscleAttribution(ex, lookup);
+        if (!a.primary) return;
+        var count = 0;
+        ex.sets.forEach(function(st) {
+          if (!isVolumeSet(st)) return;
+          var id = st.id || st.savedId || st.clientId;
+          if (id != null && id !== "") {
+            var key = sess.date + "|" + String(id);
+            if (seen[key]) return;
+            seen[key] = true;
+          }
+          count++;
+        });
+        if (count) entries.push({ date: sess.date, daysAgo: diff, name: ex.name || "Esercizio senza nome", primary: a.primary, secondary: a.secondary, sets: count });
+      });
+    });
+    return entries;
+  }
 
-    return MUSCLE_GROUPS.map(function (g) {
-      var sets = counts[g.key] || 0;
-      var status = sets < g.min ? "low" : (sets <= g.max ? "ok" : "high");
-      return { key: g.key, sets: sets, min: g.min, max: g.max, status: status };
+  function computeWeeklyMuscleVolume(historyList, todayIso, lookup) {
+    var groups = Object.create(null);
+    MUSCLE_GROUPS.map(function(g) { return g.key; }).concat(["Non classificato"]).forEach(function(key) {
+      groups[key] = { key: key, sets: 0, secondary: 0, previous: 0, previousSecondary: 0, daysSince: null, exercises: Object.create(null) };
+    });
+    muscleVolumeEntries(historyList, todayIso, lookup).forEach(function(e) {
+      if (e.daysAgo >= 14) return;
+      var current = e.daysAgo < 7;
+      var add = function(key, indirect) {
+        var g = groups[key];
+        if (!g) return;
+        var field = current ? (indirect ? "secondary" : "sets") : (indirect ? "previousSecondary" : "previous");
+        g[field] += e.sets;
+        if (current) {
+          if (g.daysSince == null || e.daysAgo < g.daysSince) g.daysSince = e.daysAgo;
+          var row = g.exercises[e.name] || (g.exercises[e.name] = { name: e.name, sets: 0, secondary: 0 });
+          row[indirect ? "secondary" : "sets"] += e.sets;
+        }
+      };
+      add(e.primary, false);
+      e.secondary.forEach(function(key) { add(key, true); });
+    });
+    return Object.keys(groups).map(function(key) {
+      var g = groups[key];
+      g.exercises = Object.keys(g.exercises).sort().map(function(name) { return g.exercises[name]; });
+      return g;
     });
   }
 
@@ -348,28 +409,12 @@
       var k = MUSCLE_GROUPS[i].key;
       map[k] = { key: k, sets7d: 0, daysSince: null, state: "unknown", stateLabel: "Nessuna serie registrata", lastLabel: "non disponibile" };
     }
-    var sessions = Array.isArray(historyList) ? historyList : [];
-    for (i = 0; i < sessions.length; i++) {
-      var sess = sessions[i];
-      if (!sess || !sess.date) continue;
-      var diff = daysBetweenIso(sess.date, todayIso);
-      if (diff == null || diff < 0 || diff >= 7) continue;
-      var exList = sess.exercises || sess.items || [];
-      for (var j = 0; j < exList.length; j++) {
-        var ex = exList[j];
-        if (!ex || ex.skipped || ex.kind === "cardio") continue;
-        var looked = (typeof muscleLookupFn === "function" && ex.name) ? muscleLookupFn(ex.name) : "";
-        if (String(looked || "").toLowerCase() === "cardio") continue;
-        var grp = classifyMuscleGroup(looked || ex.muscle, ex.name);
-        if (!grp || !map[grp]) continue;
-        var cnt = Array.isArray(ex.sets) ? ex.sets.filter(function(st){return st && st.done !== false;}).length : (Number(ex.sets) || 0);
-        if (cnt <= 0) continue;
-        map[grp].sets7d += cnt;
-        if (map[grp].daysSince == null || diff < map[grp].daysSince) {
-          map[grp].daysSince = diff;
-        }
-      }
-    }
+    muscleVolumeEntries(historyList, todayIso, muscleLookupFn).forEach(function(e) {
+      if (e.daysAgo >= 7 || !map[e.primary]) return;
+      var entry = map[e.primary];
+      entry.sets7d += e.sets;
+      if (entry.daysSince == null || e.daysAgo < entry.daysSince) entry.daysSince = e.daysAgo;
+    });
     for (i = 0; i < MUSCLE_GROUPS.length; i++) {
       var entry = map[MUSCLE_GROUPS[i].key];
       if (entry.daysSince == null) {
@@ -504,7 +549,7 @@
     if (selectedKey && recoveryMap[selectedKey]) {
       var d = recoveryMap[selectedKey];
       detail = '<div class="hm-detail is-' + d.state + '"><b>' + escHtml(d.key) + '</b> · ' +
-        d.sets7d + ' serie (7 gg) · ultimo stimolo: ' + escHtml(d.lastLabel) + ' · <b>' + escHtml(d.stateLabel) + '</b></div>';
+        d.sets7d + ' serie principali (7 gg) · ultimo stimolo: ' + escHtml(d.lastLabel) + ' · <b>' + escHtml(d.stateLabel) + '</b></div>';
     }
 
     return '<article class="card chart-card hm-card" data-chart="body-heatmap">' +
@@ -911,23 +956,31 @@
       escHtml(btnLabel) + '</button></article>';
   }
 
-  function renderMuscleVolumeHtml(groups) {
+  function renderMuscleVolumeHtml(groups, compact) {
     if (!Array.isArray(groups) || !groups.length) return "";
-    var rows = groups.map(function (g) {
-      var cap = Math.max(g.max + 4, g.sets, 24);
-      var pct = Math.min(100, Math.round((g.sets / cap) * 100));
-      var minPct = Math.round((g.min / cap) * 100);
-      var bandWidth = Math.round(((g.max - g.min) / cap) * 100);
-      var tag = g.status === "ok" ? "in target" : (g.status === "low" ? "sotto target" : "alto");
-      return '<div class="vol-row">' +
-        '<div class="vol-row-head"><b>' + escHtml(g.key) + '</b><span>' + g.sets + ' serie (target ' + g.min + '–' + g.max + ' · ' + tag + ')</span></div>' +
-        '<div class="vol-track"><div class="vol-target-band" style="left:' + minPct + '%;width:' + bandWidth + '%"></div>' +
-        '<div class="vol-fill is-' + g.status + '" style="width:' + pct + '%"></div></div></div>';
+    var total = groups.reduce(function(n,g) { return n + g.sets; }, 0);
+    var previous = groups.reduce(function(n,g) { return n + g.previous; }, 0);
+    var cap = Math.max.apply(null, [1].concat(groups.map(function(g){return Math.max(g.sets,g.secondary,g.previous); })));
+    var rows = groups.filter(function(g){ return g.sets || g.secondary || g.previous || g.previousSecondary; }).map(function(g) {
+      var delta = g.sets - g.previous;
+      var detail = g.exercises.map(function(e) {
+        return '<div class="vol-ex-row"><span>' + escHtml(e.name) + '</span><b>' +
+          (e.sets ? e.sets + ' princ.' : '') + (e.sets && e.secondary ? ' · ' : '') +
+          (e.secondary ? e.secondary + ' sec. stim.' : '') + '</b></div>';
+      }).join("");
+      return '<div class="vol-row"><div class="vol-row-head"><b>' + escHtml(g.key) + '</b><span>' +
+        g.sets + ' principali · ' + g.secondary + ' secondarie st.</span></div>' +
+        '<div class="vol-track" aria-hidden="true"><div class="vol-fill" style="width:' + Math.round(100*g.sets/cap) + '%"></div></div>' +
+        '<p class="vol-comparison">7 gg precedenti: ' + g.previous + ' princ. · ' + g.previousSecondary + ' sec. st. · variazione princ. ' +
+        (delta > 0 ? "+" : "") + delta + '</p>' +
+        (!compact && detail ? '<details class="vol-ex-details"><summary>Esercizi registrati</summary>' + detail + '</details>' : '') + '</div>';
     }).join("");
     return '<article class="card chart-card vol-balance-card" data-chart="muscle-balance">' +
-      '<h3>Bilancio volume settimanale (7 gg)</h3>' +
-      '<p class="muted" style="margin:0;font-size:0.84rem">Serie allenanti per gruppo muscolare rispetto alla fascia ottimale.</p>' +
-      '<div class="vol-balance-list">' + rows + '</div></article>';
+      '<h3>Volume per gruppo muscolare</h3><p class="muted">Ultimi 7 giorni vs 7 precedenti · storico disponibile</p>' +
+      '<div class="vol-summary"><b>' + total + ' serie principali</b><span>Precedenti: ' + previous + '</span></div>' +
+      '<p class="muted vol-note">Una serie conta una volta nel totale. Il coinvolgimento secondario è stimato dal tipo di esercizio e non si somma al totale; esclusi cardio e riscaldamento indicato.</p>' +
+      (rows ? '<div class="vol-balance-list">' + rows + '</div>' : '<p class="muted">Nessuna serie valida nello storico degli ultimi 14 giorni.</p>') +
+      (compact ? '<button class="ghost" type="button" data-action="charts">Dettaglio nei progressi ›</button>' : '') + '</article>';
   }
 
   function renderSessionSummaryGridHtml(summary, prs, durationMin, syncFlags) {
@@ -1732,6 +1785,8 @@
     revertDeloadFromDraft: revertDeloadFromDraft,
     isDraftInDeload: isDraftInDeload,
     classifyMuscleGroup: classifyMuscleGroup,
+    muscleAttribution: muscleAttribution,
+    muscleVolumeEntries: muscleVolumeEntries,
     computeWeeklyMuscleVolume: computeWeeklyMuscleVolume,
     hasWarmupSets: hasWarmupSets,
     generateWarmupSets: generateWarmupSets,

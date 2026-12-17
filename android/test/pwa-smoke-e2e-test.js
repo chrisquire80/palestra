@@ -52,7 +52,7 @@ function mockState() {
       }
     ],
     recent: [
-      { date: '2026-12-06', code: 'A', sets: 12, tonnage: 4800, items: [{ name: 'Panca piana', sets: [{ kg: 80, reps: 8 }] }] },
+      { date: '2026-12-06', code: 'A', sets: 12, tonnage: 4800, items: [{ name: 'Panca piana', sets: [{ kg: 80, reps: 8 }, { kg: 40, reps: 8, note: 'Riscaldamento' }, { kg: 80, reps: 8, done: false }] }] },
       { date: '2026-12-01', code: 'A', sets: 12, tonnage: 4500, items: [{ name: 'Panca piana', sets: [{ kg: 77.5, reps: 8 }] }] }
     ],
     weights: [
@@ -125,6 +125,20 @@ async function run() {
       const modal = document.getElementById('palChangelogModal');
       if (modal) modal.remove();
     });
+
+    await page.click('.tab-btn[data-action="today"]');
+    await page.waitForSelector('[data-chart="muscle-balance"]');
+    const volumeText = await page.$eval('[data-chart="muscle-balance"]', el=>el.textContent);
+    assert.ok(volumeText.includes('1 serie principali'), volumeText);
+    assert.ok(volumeText.includes('Precedenti: 1'), volumeText);
+    await page.click('[data-chart="muscle-balance"] [data-action="charts"]');
+    await page.waitForSelector('[data-chart="muscle-balance"] details summary');
+    const chartText = await page.$eval('[data-chart="muscle-balance"]', el=>el.textContent);
+    assert.ok(chartText.includes('1 serie principali') && chartText.includes('Precedenti: 1'), chartText);
+    await page.click('[data-chart="muscle-balance"] details summary');
+    assert.ok(await page.$eval('[data-chart="muscle-balance"] details', el=>el.open));
+    assert.ok(await page.$eval('[data-chart="muscle-balance"] details', el=>el.textContent.includes('Panca piana')));
+    console.log('PASS matching Today and Progress charts volume, previous week and expandable exercise detail');
 
     // Navigate across main tabs and verify zero uncaught errors
     const tabs = await page.$$('.tab-btn');
