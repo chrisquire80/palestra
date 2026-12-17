@@ -7,13 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.48.0"></script>
-  <script src="./assets/enhancements.js?v=3.48.0"></script>
-  <script src="./assets/calc.js?v=3.48.0"></script>
-  <script src="./assets/data.js?v=3.48.0"></script>
-  <script src="./assets/dashboard.js?v=3.48.0"></script>
-  <script src="./assets/trainer-report.js?v=3.48.0"></script>
-  <script src="./assets/calorie-balance.js?v=3.48.0"></script>
+  <script src="./assets/coach.js?v=3.49.0"></script>
+  <script src="./assets/enhancements.js?v=3.49.0"></script>
+  <script src="./assets/calc.js?v=3.49.0"></script>
+  <script src="./assets/data.js?v=3.49.0"></script>
+  <script src="./assets/dashboard.js?v=3.49.0"></script>
+  <script src="./assets/trainer-report.js?v=3.49.0"></script>
+  <script src="./assets/calorie-balance.js?v=3.49.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -62,8 +62,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.48.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.48.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.49.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.49.0">
 </head>
 <body>
   <div class="shell">
@@ -72,7 +72,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.48.0</span></h1>
+          <h1>Palestra <span class="ver">v3.49.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -754,14 +754,28 @@
       var code = selected || "";
       var cutoff = dateValue || (data && data.today) || todayIso();
       ((data && data.recent) || []).forEach(function (session) {
-        if (!session || !session.date || session.date >= cutoff || seen[session.date]) return;
+        if (!session || !session.date || session.date >= cutoff) return;
         if (code && session.code !== code) return;
         var matches = (session.items || []).filter(function (item) {
           return sameExerciseName(item.name, name) && item.sets && item.sets.length;
         });
-        if (matches.length === 1) {
-          seen[session.date] = true;
-          out.push({ date: session.date, sets: matches[0].sets });
+        if (matches.length) {
+          var sets = matches[0].sets.filter(function(st){return !st || !(st.warmup || /riscaldamento|warm[ -]?up/i.test(String(st.note || "")));});
+          var ids = Object.create(null);
+          var comparable = matches.length === 1 && !session.skipped && !session.partial && session.complete !== false && !matches[0].skipped && sets.every(function(st){
+            if (!st || st.done === false || st.done === 0 || st.saved === false || st.queued || st.skipped) return false;
+            var id = st.id || st.savedId || st.clientId;
+            if (id && ids[id]) return false;
+            if (id) ids[id] = true;
+            return true;
+          });
+          var row = {date:session.date, sets:sets, comparable:comparable};
+          if (seen[session.date]) {
+            if (!comparable || JSON.stringify(seen[session.date].sets) !== JSON.stringify(sets)) seen[session.date].comparable = false;
+          } else {
+            seen[session.date] = row;
+            out.push(row);
+          }
         }
       });
       return out.sort(function (a,b) { return b.date.localeCompare(a.date); });
@@ -878,8 +892,8 @@
         ex.prevDate = hist[1].date;
       }
       // Never use an opaque server/draft recommendation or today's partial sets.
-      ex.progression = progressionForExercise(ex.name, ex.kind, hist[0] ? hist[0].sets : [],
-        hist[1] ? hist[1].sets : [], ex.targetSets || []);
+      ex.progression = progressionForExercise(ex.name, ex.kind, hist[0] && hist[0].comparable !== false ? hist[0].sets : [],
+        hist[1] && hist[1].comparable !== false ? hist[1].sets : [], ex.targetSets || []);
       return ex;
     }
 
@@ -2076,7 +2090,7 @@
       var sub = "Apri l’app per vedere scheda, streak e livello";
       if (data) {
         if (trainedToday) {
-          headline = "In recupero";
+          headline = "Allenamento registrato";
           sub = "Prossima scheda " + code;
           if (workout && workout.previous && workout.previous.date) {
             sub += " · dopo " + (workout.previous.code || "") + " del " + itDateShort(workout.previous.date);
@@ -2085,7 +2099,7 @@
           headline = "Oggi · scheda " + code;
           sub = focus || "Tocca per aprire la scheda";
         } else if (days != null && days >= 1) {
-          headline = "Recupero · " + days + (days === 1 ? " giorno" : " giorni");
+          headline = "Ultima sessione · " + days + (days === 1 ? " giorno fa" : " giorni fa");
           sub = "Prossima scheda " + code + (focus ? " · " + focus : "");
         } else {
           headline = "Prossima scheda " + code;
@@ -3318,6 +3332,30 @@
         }).join("") + '</div>';
     }
 
+    function coachDayBalance(date) {
+      var api = window.PalestraCalorieBalance;
+      if (!api || !api.dailyBalance) return null;
+      try { return api.dailyBalance(Object.assign({}, balanceContext(todayIso()), {date: date || todayIso()})); }
+      catch (err) { return null; }
+    }
+
+    function personalCoachContext(list, recovery) {
+      var pe = window.PalestraEnhancements;
+      if (!pe || !pe.buildPersonalCoach) return null;
+      var catalog = exerciseCatalog();
+      return pe.buildPersonalCoach({data:data || {}, today:todayIso(), lookup:function(name){return catalog[name];},
+        health:healthCache, recovery:recovery, list:list || [], balance:coachDayBalance(todayIso())});
+    }
+
+    function coachHealthForToday() {
+      if (!healthCache || healthCache.error) return healthCache;
+      var hc = Object.assign({},healthCache);
+      if (!healthReadAt || nowPartsRome(new Date(healthReadAt)).date !== todayIso()) {
+        delete hc.steps; delete hc.caloriesBurned; delete hc.distanceKm;
+      }
+      return hc;
+    }
+
     function paintToday() {
       if (!data) return '<section class="status">Carico la giornata…</section>';
       var code = selected || data.suggested || "A", w = workoutOf(code);
@@ -3334,7 +3372,8 @@
       var volumeCatalog = exerciseCatalog();
       var muscles = pe ? pe.renderMuscleVolumeHtml(pe.computeWeeklyMuscleVolume(data.recent || [], data.today, function(name) { return volumeCatalog[name]; }), true) : "";
       var recovery = pe && pe.computeReadiness ? pe.computeReadiness(healthCache, data.recent || [], data.today, function(name){return volumeCatalog[name];}) : null;
-      var health = pe && pe.renderHealthCoachHeroHtml ? pe.renderHealthCoachHeroHtml(healthCache, data.recent || [], data.today, (m && m.goal) || 3, recovery) : "";
+      var personal = personalCoachContext([], recovery);
+      var health = pe && pe.renderHealthCoachHeroHtml ? pe.renderHealthCoachHeroHtml(coachHealthForToday(), data.recent || [], data.today, (m && m.goal) || 3, recovery, personal) + pe.renderPersonalCoachHtml(personal, true) : "";
       return '<section class="today-screen"><div class="today-intro"><p class="eyebrow">' + esc(itDate(data.today)) + '</p><h2>Ciao Christian.</h2></div>' +
         '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div><button type="button" class="today-start" data-action="view-editor">' + (done && done < count ? "Continua allenamento" : "Apri allenamento") + ' <span aria-hidden="true">→</span></button></article>' +
         (m ? paintGmToday() : "") + health +
@@ -3385,9 +3424,10 @@
         } catch (errRec) {}
         list.forEach(enrichExercise);
         var coachLine = typeof pe.buildCoachBriefing === "function" ? pe.buildCoachBriefing(readiness, list) : "";
+        var personal = personalCoachContext(dateValue === todayIso() ? list : [], readiness);
         var wg = (gmCfg && gmCfg.goal) || ((gmModel() && gmModel().goal) || 3);
         readinessHtml = (typeof pe.renderHealthCoachHeroHtml === "function"
-          ? pe.renderHealthCoachHeroHtml(healthCache, (data && data.recent) || [], (data && data.today) || dateValue, wg, readiness)
+          ? pe.renderHealthCoachHeroHtml(coachHealthForToday(), (data && data.recent) || [], (data && data.today) || dateValue, wg, readiness, personal) + pe.renderPersonalCoachHtml(personal, false)
           : "") + pe.renderReadinessCardHtml(readiness, pe.isDraftInDeload(list), recNote, coachLine);
       } else {
         standaloneRecoveryHtml = paintRecoveryCard();
@@ -3840,11 +3880,9 @@
           "</div>";
       }
       var peH = window.PalestraEnhancements;
-      var histIns = (peH && typeof peH.renderContextualInsightHtml === "function") ? peH.renderContextualInsightHtml("history", healthCache, data, null) : "";
-      var monthCmpHtml = (peH && typeof peH.renderLastMonthCardHtml === "function") ? peH.renderLastMonthCardHtml((data && data.recent) || [], (data && data.today) || "") : "";
-      var corrHtml = (peH && typeof peH.renderRecoveryCorrelationCardHtml === "function") ? peH.renderRecoveryCorrelationCardHtml((data && data.recent) || [], healthCache) : "";
+      var histIns = (peH && typeof peH.renderContextualInsightHtml === "function") ? peH.renderContextualInsightHtml("history", healthCache, data, {personal:personalCoachContext([],null)}) : "";
       var searchHtml = '<input type="search" id="globalHistorySearch" class="global-search no-print" placeholder="🔍 Cerca esercizi, schede o note nello storico…">';
-      return '<section class="history"><div class="history-top"><h2>Storico</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + histIns + monthCmpHtml + corrHtml + searchHtml +
+      return '<section class="history"><div class="history-top"><h2>Storico</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + histIns + searchHtml +
         '<div class="session-actions no-print" style="margin:0 0 8px"><button class="secondary" type="button" data-action="report">Esporta riepilogo</button></div>' +
         exportActionsHtml() +
         '<p class="muted no-print">Il CSV si apre in Excel in italiano: separatore punto e virgola, decimali con la virgola. Il PDF è lo storico delle serie, non solo il mese del riepilogo. Sono le sessioni presenti in app.</p>' +
@@ -6012,7 +6050,7 @@
         return '<button class="ghost' + on + '" type="button" data-action="meal-day" data-day="' + esc(item.name) + '" aria-pressed="' + (selected ? "true" : "false") + '" aria-selected="' + (selected ? "true" : "false") + '" aria-label="' + esc(item.name + tag + (item.totals && item.totals.kcal != null ? ", " + itNum(item.totals.kcal) + " kcal" : "")) + '">' + esc(short) + kcal + "</button>";
       }).join("");
       var peD = window.PalestraEnhancements;
-      var dietIns = (peD && typeof peD.renderContextualInsightHtml === "function") ? peD.renderContextualInsightHtml("diet", healthCache, data, { targetKcal: day && day.totals && day.totals.kcal, targetProt: day && day.totals && day.totals.prot }) : "";
+      var dietIns = (peD && typeof peD.renderContextualInsightHtml === "function") ? peD.renderContextualInsightHtml("diet", healthCache, data, {balance:coachDayBalance(window.PalestraCalorieBalance.dateForWeekday(todayIso(),day && day.name))}) : "";
       var freeMeal = ((day && day.meals) || []).filter(function (meal) { return meal.free; })[0];
       var totalCard = "";
       if (day && day.totals) {
@@ -6541,9 +6579,8 @@
         }).join("");
       }
       var peR = window.PalestraEnhancements;
-      var rIns = (peR && typeof peR.renderContextualInsightHtml === "function") ? peR.renderContextualInsightHtml("records", healthCache, data, null) : "";
-      var projHtml = (peR && typeof peR.render1RMProjectionCardHtml === "function") ? peR.render1RMProjectionCardHtml((data && data.records) || (gmModel() && gmModel().records) || []) : "";
-      return '<section class="history records-view"><div class="history-top"><h2>Record personali</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + rIns + projHtml +
+      var rIns = (peR && typeof peR.renderContextualInsightHtml === "function") ? peR.renderContextualInsightHtml("records", healthCache, data, {personal:personalCoachContext([],null)}) : "";
+      return '<section class="history records-view"><div class="history-top"><h2>Record personali</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + rIns +
         recentBlock + miles + '<div class="record-section"><h3>Record per esercizio</h3>' + filterBar + "</div>" + body + "</section>";
     }
 
@@ -8583,8 +8620,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.48.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.48.0</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.49.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.49.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9670,7 +9707,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.48.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.49.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9747,7 +9784,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.48.0");
+          window.PalestraEnhancements.openChangelogModal("v3.49.0");
         }
         return;
       }
@@ -10040,7 +10077,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.48.0"
+          version: "v3.49.0"
         });
         return;
       }
@@ -10060,7 +10097,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.48.0"
+          version: "v3.49.0"
         });
         return;
       }
@@ -11003,7 +11040,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.48.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.49.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

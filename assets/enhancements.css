@@ -1450,3 +1450,10 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
 .hm-detail.is-recent { border-left-color:#22d3ee; }
 .m3-vital-card { min-width:0; overflow-wrap:anywhere; }
 .m3-vital-card .muted { font-size:.8rem; line-height:1.45; }
+
+.pc-card { margin-block: 12px; min-width: 0; overflow-wrap: anywhere; }
+.pc-card h3 { margin: 0 0 12px; }
+.pc-line { padding-block: 9px; border-bottom: 1px solid var(--border, #384353); }
+.pc-line p { margin: 4px 0 0; line-height: 1.45; }
+.pc-card summary { cursor: pointer; font-weight: 650; padding-block: 12px; }
+.pc-note { font-size: .85rem; margin-bottom: 0; }

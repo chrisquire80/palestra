@@ -207,17 +207,27 @@ test("Material 3 Health Coach triangulates Fit, Health Connect, Zepp, and sessio
   assert.ok(ind.includes("Battito allenamento") && ind.includes("Le zone non sono disponibili"));
 });
 
-test("Contextual Coach Insights render across history, diet, weight, and records", () => {
-  const hc = { steps: 6400, caloriesBurned: 2300, sleep: { last: { minutes: 440 } }, hrv: 58, workouts: [{ source: "zepp" }] };
-  const data = {
-    recent: [{ code: "A", tonnage: 8500 }, { code: "B", tonnage: 8200 }, { code: "A", tonnage: 8100 }, { code: "B", tonnage: 7500 }],
-    weights: [{ kg: 80.6 }, { kg: 81.2 }],
-    records: [{ name: "Squat", maxLoad: 115, epley: 134 }]
-  };
-  assert.ok(pe.renderContextualInsightHtml("history", hc, data).includes("Volume in crescita"));
-  assert.ok(pe.renderContextualInsightHtml("diet", hc, data, { targetKcal: 2104, targetProt: 118 }).includes("Piano del giorno: 2104 kcal"));
-  assert.ok(pe.renderContextualInsightHtml("weight", hc, data).includes("-0,6 kg"));
-  assert.ok(pe.renderContextualInsightHtml("records", hc, data).includes("Squat"));
+test("Contextual Coach only displays supported observations", () => {
+  const today="2026-12-17";
+  const session=(date,kg,code="B",extra={})=>({date,code,items:[{name:"Squat",sets:[{kg,reps:10},{kg,reps:10}]}],...extra});
+  const data={today,recent:[session("2026-12-16",55),session("2026-12-12",50),session("2026-12-18",99),session("2026-12-15",90,"A")],
+    weights:[{date:"2026-12-16",kg:80.6},{date:"2026-12-12",kg:81.2},{kg:70}]};
+  const day={date:today,intake:2104,burned:2200,balance:-96,margin:450,confirmed:{count:0,planned:6}};
+  const personal=pe.buildPersonalCoach({data,balance:day});
+  assert.equal(personal.activeDays,3);
+  assert.equal(personal.comparisons.length,1);
+  assert.equal(personal.comparisons[0].percent,10);
+  assert.ok(pe.renderPersonalCoachHtml(personal,true).includes('data-coach="personal"'));
+  assert.ok(pe.renderContextualInsightHtml("history",null,data,{personal}).includes("Scheda B"));
+  assert.ok(pe.renderContextualInsightHtml("diet",null,data,{balance:day}).includes("Pasti confermati: 0/6"));
+  assert.ok(pe.renderContextualInsightHtml("weight",null,data).includes("-0,6 kg"));
+  assert.ok(pe.renderContextualInsightHtml("records",null,data,{personal}).includes("Squat"));
+  for (const bad of [session("2026-12-16",55,"B",{partial:true}),session("2026-12-16",55,"A")]) {
+    assert.equal(pe.buildPersonalCoach({data:{today,recent:[bad,session("2026-12-12",50)]}}).comparisons.length,0);
+  }
+  assert.equal(pe.buildPersonalCoach({data:{today,recent:[session("2026-12-16",55),session("2026-12-16",55),session("2026-12-12",50)]}}).comparisons.length,0);
+  assert.ok(pe.renderContextualInsightHtml("diet",null,data,{balance:{future:true}}).includes("Giorno futuro"));
+  assert.ok(pe.renderContextualInsightHtml("weight",null,{today,weights:[{kg:80}]}).includes("Nessuna pesata datata"));
 });
 
 
@@ -262,11 +272,10 @@ test("Exercise substitutes, 12-week 1RM projection, last-month diff, and recover
   assert.strictEqual(cmp.deltaPct, 10);
 
   const proj = pe.project1RM12Weeks([{ name: "Squat", e1rm: 120, sessions: 8 }]);
-  assert.strictEqual(proj.length, 1);
-  assert.ok(proj[0].projected12w > 120 && proj[0].projected12w <= 130);
+  assert.strictEqual(proj.length, 0);
 
   const corr = pe.computeRecoveryPerformanceCorrelation([{ tonnage: 5200 }], { sleep: { last: { minutes: 480 } }, hrv: 48, restingHr: 60 });
-  assert.ok(corr.score >= 2 && corr.verdict.includes("ottimale"));
+  assert.strictEqual(corr.score, null);
 });
 
 test("rest countdown label is exercise and compact set", () => {
@@ -278,7 +287,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.48.0");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.49.0");
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {

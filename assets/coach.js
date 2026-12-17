@@ -124,6 +124,103 @@
     return {level:level,label:label,score:null,score100:null,reason:reasons.join(" · "),sleep:sl,rhr:rhr,hrv:hrv,training:week,fresh:fresh,comparable:comparable};
   }
 
+  // Coaching facts are deliberately separable from the recommendations in the
+  // exercise editor. No guessed loads, recovery scores or dietary prescriptions.
+  function finite(v) {
+    if(v==null || String(v).trim()==="")return null;
+    var n=Number(String(v).replace(",","."));
+    return isFinite(n)?n:null;
+  }
+  function signed(n) { return (n>0?"+":"")+fmtNum(n); }
+  function compareExerciseEntries(entries) {
+    var byExercise=Object.create(null), result=[];
+    (entries||[]).forEach(function(e){
+      if(!e.code || !e.name)return;
+      var key=JSON.stringify([e.code,String(e.name).trim().toLowerCase()]);
+      (byExercise[key]||(byExercise[key]=[])).push(e);
+    });
+    Object.keys(byExercise).forEach(function(key){
+      var rows=byExercise[key].slice().sort(function(a,b){return b.date.localeCompare(a.date);});
+      if(rows.length<2)return;
+      var latest=rows[0],prev=rows[1];
+      if(latest.date===prev.date || rows.filter(function(r){return r.date===prev.date;}).length!==1)return;
+      if(!latest.comparable||!prev.comparable||!latest.performed.length||latest.performed.length!==prev.performed.length)return;
+      if(!latest.performed.every(function(st,i){return st.reps===prev.performed[i].reps;}))return;
+      var vol=function(r){return r.performed.reduce(function(sum,st){return sum+st.kg*st.reps;},0);};
+      var a=vol(latest),b=vol(prev);
+      if(!(b>0))return;
+      result.push({name:latest.name,code:latest.code,date:latest.date,previousDate:prev.date,
+        sets:latest.performed.length,reps:latest.performed.map(function(st){return st.reps;}),
+        current:a,previous:b,delta:a-b,percent:(a-b)*100/b});
+    });
+    return result.sort(function(a,b){return b.date.localeCompare(a.date)||a.name.localeCompare(b.name);});
+  }
+  function observedRecords(entries) {
+    var map=Object.create(null);
+    (entries||[]).forEach(function(e){
+      if(!e.name)return;
+      var key=String(e.name).trim().toLowerCase();
+      (e.performed||[]).forEach(function(st){
+        if(!positive(st.kg))return;
+        if(!map[key]||st.kg>map[key].kg||(st.kg===map[key].kg&&e.date>map[key].date))
+          map[key]={name:e.name,kg:st.kg,reps:st.reps,date:e.date,code:e.code};
+      });
+    });
+    return Object.keys(map).map(function(k){return map[k];}).sort(function(a,b){return b.date.localeCompare(a.date)||a.name.localeCompare(b.name);});
+  }
+  function summarizeEnergy(day) {
+    if(!day||day.future)return {available:false,future:!!(day&&day.future),text:day&&day.future?"Giorno futuro: solo il piano può essere disponibile.":"Bilancio non disponibile."};
+    var plan=finite(day.intake), burned=finite(day.burned), confirmed=day.confirmed||{}, count=finite(confirmed.count), planned=finite(confirmed.planned), kcal=finite(confirmed.kcal);
+    if(day.intakeMissing)plan=null;
+    var text="Piano stimato"+(plan!=null?": "+fmtNum(plan)+" kcal":" non disponibile")+
+      " · consumo giornaliero stimato"+(burned!=null?": "+fmtNum(burned)+" kcal":" non disponibile")+".";
+    if(plan!=null&&burned!=null&&finite(day.balance)!=null)text+=" Saldo dello scenario: "+signed(day.balance)+" kcal"+(finite(day.margin)!=null?" (±"+fmtNum(day.margin)+")":"")+".";
+    if(planned>0&&count!=null)text+=" Pasti confermati: "+count+"/"+planned+(kcal!=null?" ("+fmtNum(kcal)+" kcal del piano)":"")+".";
+    else text+=" Pasti effettivi non verificati.";
+    text+=" Non è un consuntivo del cibo realmente assunto.";
+    if(day.healthMissing)text+=" Dati attività incompleti.";
+    return {available:plan!=null||burned!=null,date:day.date,text:text};
+  }
+  function buildPersonalCoach(o) {
+    o=o||{};
+    var today=o.today||"", entries=(o.entries||[]).filter(function(e){return e&&validDay(e.date,today);});
+    var days=Object.create(null), priorDays=Object.create(null), sessions=Object.create(null), primary=0,previous=0;
+    entries.forEach(function(e){
+      var age=ageDays(e.date,today);
+      if(age<7){days[e.date]=true;primary+=e.sets;if(e.code)sessions[e.date+"|"+e.code]=true;}
+      else if(age<14){priorDays[e.date]=true;previous+=e.sets;}
+    });
+    var groupRows=(o.groups||[]).filter(function(g){return g.sets>0||g.previous>0;}).map(function(g){
+      return {key:g.key,sets:g.sets||0,previous:g.previous||0,secondary:g.secondary||0};
+    }).sort(function(a,b){return b.sets-a.sets||a.key.localeCompare(b.key);});
+    var suggestions=(o.list||[]).filter(function(e){
+      return e&&!e.skipped&&!e._deloadOrig&&e.progression&&e.progression.chip&&Array.isArray(e.sets)&&
+        Array.isArray(e.progression.suggests)&&e.sets.length===e.progression.suggests.length&&e.sets.some(function(st){return !st.done&&!st.saved&&!st.queued;});
+    }).map(function(e){return {name:e.name,direction:e.progression.direction,text:e.progression.text,chip:e.progression.chip};});
+    var compared=compareExerciseEntries(entries), records=observedRecords(entries);
+    return {today:today,activeDays:Object.keys(days).length,previousDays:Object.keys(priorDays).length,
+      sessionCount:Object.keys(sessions).length,primary:primary,previous:previous,groups:groupRows,
+      comparisons:compared,records:records,suggestions:suggestions,recovery:o.recovery||null,energy:summarizeEnergy(o.balance)};
+  }
+  function comparisonText(c) {
+    return "Scheda "+c.code+" · "+c.date+" vs "+c.previousDate+" · "+c.sets+" serie ("+c.reps.join("/")+" rip): "+
+      fmtNum(c.previous)+" → "+fmtNum(c.current)+" kg di volume ("+signed(c.percent)+"%).";
+  }
+  function renderPersonalCoachHtml(m, compact) {
+    if(!m)return "";
+    function line(title,body){return '<div class="pc-line"><b>'+escHtml(title)+'</b><p>'+escHtml(body)+'</p></div>';}
+    var recap=line("Costanza e volume",m.activeDays+" giorni con serie registrate negli ultimi 7 gg ("+m.previousDays+" nei 7 precedenti). "+m.primary+" serie principali vs "+m.previous+".");
+    var performance=m.comparisons.length?m.comparisons.slice(0,compact?1:3).map(function(c){return line(c.name,comparisonText(c));}).join(""):line("Prestazioni","Nessuna coppia di sessioni con stessa scheda, serie e ripetizioni comparabili nello storico disponibile.");
+    var group=m.groups.slice(0,compact?2:6).map(function(g){return line(g.key,g.sets+" serie principali vs "+g.previous+" · "+g.secondary+" secondarie stimate.");}).join("");
+    var proposals=m.suggestions.length?m.suggestions.slice(0,compact?1:4).map(function(s){return line(s.name,s.text||s.chip);}).join(""):line("Carichi","Nessuna variazione da mostrare qui. Le proposte verificate sono disponibili nella scheda allenamento.");
+    var recovery=m.recovery?line("Recupero",m.recovery.fresh+"/3 valori aggiornati a oggi; "+m.recovery.comparable+" confrontabili con lo storico personale. Non certifica la prontezza fisica."):"";
+    var energy=line("Bilancio energetico",m.energy.text);
+    var record=m.records.length?line("Miglior carico nello storico disponibile",m.records[0].name+" · "+fmtNum(m.records[0].kg)+" kg × "+m.records[0].reps+" · "+m.records[0].date+"."):"";
+    return '<article class="card pc-card" data-coach="personal"><h3>Coach personale</h3>'+recap+performance+recovery+
+      '<details><summary>Volume, carichi e bilancio</summary>'+group+record+proposals+energy+'</details>'+
+      '<p class="muted pc-note">Confronti descrittivi dello storico disponibile. Nessuna modifica automatica del piano.</p></article>';
+  }
+
   // ---------- 13. Material 3 Expressive Health Coach Dashboard & Triangulated Insights (v3.27.0) ----------
   function buildTriangulatedInsights(healthCache, recentSessions, todayIso, weeklyGoal, readiness) {
     var hc = (healthCache && !healthCache.error) ? healthCache : {};
@@ -219,10 +316,10 @@
     };
   }
 
-  function renderHealthCoachHeroHtml(healthCache, recentSessions, todayIso, weeklyGoal, readiness) {
+  function renderHealthCoachHeroHtml(healthCache, recentSessions, todayIso, weeklyGoal, readiness, personal) {
     var m = buildTriangulatedInsights(healthCache, recentSessions, todayIso, weeklyGoal, readiness);
     var circ = 2 * Math.PI * 52;
-    var dashOff = circ * (1 - Math.max(0.04, m.weekPct / 100));
+    var dashOff = circ * (1 - (personal ? Math.min(7,personal.activeDays)/7 : 0));
     var sleepTxt = m.sleepMin != null ? (Math.floor(m.sleepMin / 60) + " h " + (m.sleepMin % 60 < 10 ? "0" : "") + (m.sleepMin % 60) + " min") : "—";
     var sleepSub = m.recovery.sleep.latest ? m.recovery.sleep.latest.date : "Non disponibile";
     var stepsTxt = m.steps != null ? String(m.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") : "—";
@@ -236,14 +333,13 @@
             '<circle class="m3-ring-fg" cx="64" cy="64" r="52" stroke-dasharray="' + circ.toFixed(1) + '" stroke-dashoffset="' + dashOff.toFixed(1) + '"></circle>' +
           '</svg>' +
           '<div class="m3-ring-center">' +
-            '<span class="m3-ring-lbl">Settimana</span>' +
-            '<b class="tabular-nums">' + m.weekPct + '%</b>' +
-            '<small>' + m.weekSessions + ' di ' + m.weekGoal + '</small>' +
-            (m.weekTonnage > 0 ? '<span class="m3-ring-pill">+' + Math.round(m.weekTonnage / 1000) + 't</span>' : '') +
+            '<span class="m3-ring-lbl">Ultimi 7 gg</span>' +
+            '<b class="tabular-nums">' + (personal ? personal.activeDays : "—") + '</b>' +
+            '<small>giorni registrati</small>' +
           '</div>' +
         '</div>' +
         '<div class="m3-pills-col">' +
-          '<div class="m3-stat-pill is-steps" style="--fill:' + Math.max(12, m.stepsPct) + '%">' +
+          '<div class="m3-stat-pill is-steps" style="--fill:' + (m.steps == null ? 0 : m.stepsPct) + '%">' +
             '<div class="m3-stat-ic">👟</div>' +
             '<div class="m3-stat-body"><span>Passi</span><b class="tabular-nums">' + escHtml(stepsTxt) + '</b></div>' +
           '</div>' +
@@ -299,82 +395,40 @@
   }
 
   function renderContextualInsightHtml(tab, healthCache, data, extra) {
-    var hc = (healthCache && !healthCache.error) ? healthCache : {};
-    var d = data || {};
-    var ex = extra || {};
-    var title = "", body = "", sub = "";
-
-    if (tab === "history") {
-      var rec = Array.isArray(d.recent) ? d.recent : [];
-      var last3 = rec.slice(0, 3), prev3 = rec.slice(3, 6);
-      var avg = function (arr) {
-        if (!arr.length) return 0;
-        var sum = 0; for (var i = 0; i < arr.length; i++) sum += Number(arr[i].tonnage) || 0;
-        return Math.round(sum / arr.length);
-      };
-      var a1 = avg(last3), a2 = avg(prev3);
-      var watchW = (hc.workouts || []).filter(function (w) { return w && w.source !== "palestra"; });
-      if (a1 > 0 && a2 > 0) {
-        var pct = Math.round(((a1 - a2) / a2) * 100);
-        title = pct >= 0 ? ("Volume in crescita (+" + pct + "%)") : ("Volume più leggero (" + pct + "%)");
-        body = "Media ultime " + last3.length + " sessioni: " + fmtNum(a1) + " kg (vs " + fmtNum(a2) + " kg precedenti).";
-      } else {
-        title = rec.length + " sessioni registrate nello storico";
-        body = rec.length ? ("Ultima sessione: Scheda " + rec[0].code + " · " + fmtNum(Math.round(rec[0].tonnage || 0)) + " kg.") : "Registra la prima sessione per attivare il trend di carico.";
-      }
-      sub = "Incrocio Zepp / Fit: " + (watchW.length ? (watchW.length + " attività cardio/esterne negli ultimi 21 gg") : "nessuna attività cardio esterna recente") +
-        (hc.steps != null ? (" · " + String(hc.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " passi oggi.") : ".");
-    } else if (tab === "diet") {
-      var targetKcal = Number(ex.targetKcal) || 0;
-      var targetProt = Number(ex.targetProt) || 0;
-      if (targetKcal > 0) {
-        title = "Piano del giorno: " + targetKcal + " kcal" + (targetProt > 0 ? " · " + targetProt + "g prot" : "");
-        body = "Il bilancio sotto confronta queste calorie con il consumo: allenamenti Palestra, attività del watch e saldo del periodo.";
-      } else {
-        title = "Piano alimentare da consultare";
-        body = "Totale del giorno e bilancio calorico qui sotto; puoi confermare i pasti consumati.";
-      }
-      sub = (hc.steps != null ? ("Passi oggi: " + String(hc.steps).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " · ") : "") + "La conferma dei pasti è facoltativa.";
-    } else if (tab === "weight") {
-      var ws = Array.isArray(d.weights) ? d.weights : [];
-      var latest = ws[0] ? Number(String(ws[0].kg).replace(",", ".")) : (hc.weightKg != null ? Number(hc.weightKg) : null);
-      var older = ws.length >= 2 ? Number(String(ws[Math.min(ws.length - 1, 6)].kg).replace(",", ".")) : null;
-      if (latest != null && older != null && isFinite(latest) && isFinite(older)) {
-        var dw = Math.round((latest - older) * 10) / 10;
-        title = Math.abs(dw) < 0.2 ? "Peso stabile (" + fmtNum(latest) + " kg)" : ("Trend peso: " + (dw > 0 ? "+" : "") + fmtNum(dw) + " kg");
-        body = "Ultimo peso " + fmtNum(latest) + " kg rispetto a " + fmtNum(older) + " kg nelle ultime pesate.";
-      } else {
-        title = latest != null ? ("Peso attuale: " + fmtNum(latest) + " kg") : "Inizia a registrare il peso";
-        body = "Aggiungi almeno 2 pesate per calcolare il trend reale e incrociarlo con dieta e volume.";
-      }
-      sub = "Ogni pesata salvata viene scritta automaticamente in Health Connect → Google Fit.";
-    } else if (tab === "records") {
-      var recs = Array.isArray(d.records) ? d.records : [];
-      var best = null;
-      for (var r = 0; r < recs.length; r++) {
-        if (!best || (Number(recs[r].maxLoad) || 0) > (Number(best.maxLoad) || 0)) best = recs[r];
-      }
-      title = recs.length ? (recs.length + " record personali attivi") : "Costruisci i tuoi primi record";
-      body = best ? ("Carico massimo attuale: " + best.name + " (" + fmtNum(best.maxLoad) + " kg" + (best.epley ? (", 1RM stimato " + fmtNum(Math.round(best.epley)) + " kg") : "") + ").") : "Completa una sessione per iniziare a tracciare i PR automatici.";
-      var recorded = hc.sleep && hc.sleep.last;
-      sub = recorded && recorded.date && positive(recorded.minutes) ? ("Ultimo sonno registrato "+recorded.date+": "+fmtNum(recorded.minutes)+" min. Non dimostra la causa dei record.") : "I dati di recupero registrati sono consultabili nei Grafici.";
-
-    } else {
-      return "";
-    }
-
-    return '<article class="m3-insight-card" style="margin-bottom:12px">' +
-      '<div class="m3-insight-head"><span class="m3-sparkle">✦</span><span>Coach Insight</span></div>' +
-      '<h3>' + escHtml(title) + '</h3>' +
-      '<p>' + escHtml(body) + '</p>' +
-      '<p class="m3-insight-sub">' + escHtml(sub) + '</p>' +
-    '</article>';
+    var d=data||{}, ex=extra||{}, model=ex.personal, title="",body="",sub="";
+    if(tab==="history"){
+      title="Confronti tra sessioni";
+      body=model&&model.comparisons.length?model.comparisons[0].name+" · "+comparisonText(model.comparisons[0]):"Non ci sono ancora sessioni comparabili per stesso esercizio, scheda e ripetizioni.";
+      sub="Il volume è carico × ripetizioni, non una misura diretta della forza.";
+    }else if(tab==="diet"){
+      title="Piano alimentare e dati registrati";
+      body=summarizeEnergy(ex.balance).text;
+      sub="Il coach non modifica le calorie del piano né propone compensazioni.";
+    }else if(tab==="weight"){
+      var byDay=Object.create(null),today=d.today||"";
+      (d.weights||[]).forEach(function(w){
+        if(w&&validDay(w.date,today)&&positive(w.kg)!=null&&!byDay[w.date])byDay[w.date]=positive(w.kg);
+      });
+      var dates=Object.keys(byDay).sort().reverse();
+      title="Pesate registrate";
+      body=dates.length?fmtNum(byDay[dates[0]])+" kg · "+dates[0]:"Nessuna pesata datata disponibile.";
+      if(dates.length>=2)body+=" · precedente "+fmtNum(byDay[dates[1]])+" kg del "+dates[1]+" (differenza "+signed(byDay[dates[0]]-byDay[dates[1]])+" kg).";
+      sub="Due pesate non definiscono da sole un trend o una modifica del piano.";
+    }else if(tab==="records"){
+      title="Carichi registrati per esercizio";
+      var record=model&&model.records[0];
+      body=record?record.name+" · "+fmtNum(record.kg)+" kg × "+record.reps+" · "+record.date+".":"Consulta i record per esercizio nello storico.";
+      sub="Nessuna previsione di massimale futuro: i record valgono per il singolo esercizio e lo storico disponibile.";
+    }else return "";
+    return '<article class="m3-insight-card" style="margin-bottom:12px"><h3>'+escHtml(title)+'</h3><p>'+escHtml(body)+'</p><p class="m3-insight-sub">'+escHtml(sub)+'</p></article>';
   }
 
 
   return {
     buildCoachBriefing: buildCoachBriefing,
     buildRecoverySignals: buildRecoverySignals,
+    buildPersonalCoach: buildPersonalCoach,
+    renderPersonalCoachHtml: renderPersonalCoachHtml,
     buildTriangulatedInsights: buildTriangulatedInsights,
     renderHealthCoachHeroHtml: renderHealthCoachHeroHtml,
     renderRecoveryIndicatorsHtml: renderRecoveryIndicatorsHtml,

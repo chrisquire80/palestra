@@ -99,7 +99,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.48.0');
+      localStorage.setItem('palestra-seen-version', 'v3.49.0');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -127,6 +127,10 @@ async function run() {
     });
 
     await page.click('.tab-btn[data-action="today"]');
+    await page.waitForSelector('[data-coach="personal"]');
+    assert.ok(await page.$eval('[data-coach="personal"]', el=>el.textContent.includes('Nessuna modifica automatica')));
+    await page.click('[data-coach="personal"] summary');
+    assert.ok(await page.$eval('[data-coach="personal"] details', el=>el.open));
     await page.waitForSelector('[data-chart="muscle-balance"]');
     const volumeText = await page.$eval('[data-chart="muscle-balance"]', el=>el.textContent);
     assert.ok(volumeText.includes('1 serie principali'), volumeText);

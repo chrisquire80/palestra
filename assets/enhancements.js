@@ -174,14 +174,14 @@
   var MUSCLE_RULES = [
     [/leg[ -]?raise|crunch|plank|hollow|pallof|addom|sit[ -]?up/i, "Core", []],
     [/leg[ -]?(curl|extension)|calf|polpacc|hip[ -]?(thrust|abduct|adduct)|glute|leg press|pressa|squat|affond|lunge|bulgar|rdl|stacco|deadlift/i, "Gambe", []],
-    [/face[ -]?pull|reverse[ -]?fly|alzate|lateral[ -]?raise|shoulder[ -]?press|military|lento|arnold|overhead[ -]?press|ohp/i, "Spalle", []],
-    [/remat|row|pulley|lat[ -]?(machine|pull)|trazion|pull[ -]?up|chin[ -]?up/i, "Dorso", ["Braccia"]],
+    [/face[ -]?pull|reverse[ -]?fly|alzate|lateral[ -]?raise|shoulder[ -]?press|military|lento|arnold|overhead[ -]?press|\bohp\b/i, "Spalle", []],
+    [/remat|\brow\b|pulley|lat[ -]?(machine|pull)|trazion|pull[ -]?up|chin[ -]?up/i, "Dorso", ["Braccia"]],
     [/pullover/i, "Dorso", []],
     [/croci|flye?|pec[ -]?deck|butterfly/i, "Petto", []],
     [/panca|bench[ -]?press|chest[ -]?press|push[ -]?up|piegament/i, "Petto", ["Braccia", "Spalle"]],
     [/curl|french|push[ -]?down|kickback|hammer|scott|tricip|bicip/i, "Braccia", []]
   ];
-  var CARDIO_NAME = /cardio|tapis|cyclette|ellittica|corsa|bici|walking|camminata|treadmill/i;
+  var CARDIO_NAME = /cardio|tapis|cyclette|ellittica|corsa|\bbici\b|walking|camminata|treadmill/i;
 
   function muscleAttribution(ex, lookup) {
     ex = ex || {};
@@ -196,7 +196,7 @@
     var primary = labels.length === 1 ? labels[0].key : (rule ? rule[1] : "Non classificato");
     var secondary = rule && rule[1] === primary ? rule[2].slice() : [];
     // Only assign another group when the family is identifiable.
-    if (primary === "Spalle" && /shoulder[ -]?press|military|lento|arnold|overhead[ -]?press|ohp/i.test(name)) secondary = ["Braccia"];
+    if (primary === "Spalle" && /shoulder[ -]?press|military|lento|arnold|overhead[ -]?press|\bohp\b/i.test(name)) secondary = ["Braccia"];
     return { primary: primary, secondary: secondary };
   }
 
@@ -223,20 +223,28 @@
         if (!ex || ex.skipped || !Array.isArray(ex.sets)) return;
         var a = muscleAttribution(ex, lookup);
         if (!a.primary) return;
-        var count = 0, rirCount = 0, lowRirCount = 0;
+        var count = 0, rirCount = 0, lowRirCount = 0, performed = [];
+        var comparable = !sess.partial && sess.complete !== false;
         ex.sets.forEach(function(st) {
-          if (!isVolumeSet(st)) return;
+          if (!isVolumeSet(st)) {
+            if (!(st && (st.warmup || /riscaldamento|warm[ -]?up/i.test(String(st.note || ""))))) comparable = false;
+            return;
+          }
           var id = st.id || st.savedId || st.clientId;
           if (id != null && id !== "") {
             var key = sess.date + "|" + String(id);
-            if (seen[key]) return;
+            if (seen[key]) { comparable = false; return; }
             seen[key] = true;
           }
           count++;
+          var kg = toNum(st.kg), reps = toNum(st.reps);
+          if (!(kg > 0) || !(reps > 0) || reps % 1 !== 0) comparable = false;
+          else performed.push({kg:kg,reps:reps});
           var rir = st.rir == null || String(st.rir).trim() === "" ? null : toNum(st.rir);
           if (rir != null && rir >= 0 && rir <= 6) { rirCount++; if (rir <= 1) lowRirCount++; }
         });
-        if (count) entries.push({ date: sess.date, daysAgo: diff, name: ex.name || "Esercizio senza nome", primary: a.primary, secondary: a.secondary, sets: count, rirCount:rirCount, lowRirCount:lowRirCount });
+        if (count) entries.push({ date: sess.date, daysAgo: diff, name: ex.name || "Esercizio senza nome", primary: a.primary, secondary: a.secondary, sets: count, rirCount:rirCount, lowRirCount:lowRirCount, code: String(sess.code || ""),
+          sessionId: String(sess.id || ""), comparable: comparable && performed.length === count, performed:performed });
       });
     });
     return entries;
@@ -1189,6 +1197,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.49.0",date:"17 dicembre 2026",title:"Coach personale e dati verificabili",items:["Durata allenamenti ricostruita dalle serie e orari disponibili.","Volume per gruppo muscolare e confronti tra esercizi omogenei.","Progressione dei carichi basata su due sessioni comparabili.","Recupero con dati datati, senza punteggi inventati.","Bilancio energetico distinto dai pasti realmente registrati."]},
     {version:"v3.48.0",date:"16 dicembre 2026",title:"Bilancio calorico e calendario annuale",items:["Hotfix Android 1.0.38: durata ricostruita dalle serie, pesi/circuito/cardio separati; sessioni generiche senza calorie escluse.","Separazione piano e pasti confermati, calorie watch senza doppio conteggio.","Calendario annuale e mappa muscolare basata sulle serie registrate.","Sincronizzazione multifinestra."]},
     {
       version: "v3.47.1",
@@ -1576,65 +1585,12 @@
       '</div></article>';
   }
 
-  function computeRecoveryPerformanceCorrelation(recentSessions, healthCache) {
-    var rec = Array.isArray(recentSessions) ? recentSessions : [];
-    var hc = (healthCache && !healthCache.error) ? healthCache : {};
-    var sleepMin = hc.sleep && hc.sleep.last && hc.sleep.last.minutes ? Number(hc.sleep.last.minutes) : null;
-    var hrv = hc.hrv != null ? Number(hc.hrv) : null;
-    var rhr = hc.restingHr != null ? Number(hc.restingHr) : null;
-    var avgTon = 0;
-    var slice = rec.slice(0, 6);
-    for (var i = 0; i < slice.length; i++) avgTon += Number(slice[i].tonnage) || 0;
-    avgTon = slice.length ? Math.round(avgTon / slice.length) : 0;
-    var score = 0;
-    if (sleepMin != null) score += sleepMin >= 420 ? 1 : -1;
-    if (hrv != null) score += hrv >= 35 ? 1 : -1;
-    if (rhr != null) score += rhr <= 68 ? 1 : -1;
-    var verdict = score >= 2 ? "Recupero ottimale: finestra ideale per spingere sui carichi."
-      : (score <= -1 ? "Recupero sotto media: aspettati RPE più alto del solito, valuta carichi conservativi."
-      : "Recupero nella norma: segui la progressione standard.");
-    return { sleepMin: sleepMin, hrv: hrv, rhr: rhr, avgTonnage: avgTon, score: score, verdict: verdict };
-  }
-
-  function renderRecoveryCorrelationCardHtml(recentSessions, healthCache) {
-    var r = computeRecoveryPerformanceCorrelation(recentSessions, healthCache);
-    if (r.sleepMin == null && r.hrv == null && r.rhr == null) return "";
-    var sStr = r.sleepMin != null ? (Math.floor(r.sleepMin / 60) + "h " + (r.sleepMin % 60) + "m") : "—";
-    return '<article class="card"><h3>🧬 Correlazione Recupero ↔ Prestazione</h3>' +
-      '<p class="muted" style="margin:0 0 8px">' + escHtml(r.verdict) + '</p>' +
-      '<div class="m3-mini-grid">' +
-        '<div><span>Sonno</span><b>' + escHtml(sStr) + '</b></div>' +
-        '<div><span>HRV / RHR</span><b>' + (r.hrv != null ? Math.round(r.hrv) + 'ms' : '—') + '</b><small>' + (r.rhr != null ? r.rhr + ' bpm' : '') + '</small></div>' +
-        '<div><span>Media 6 sess.</span><b>' + fmtNum(r.avgTonnage) + ' kg</b></div>' +
-      '</div></article>';
-  }
-
-  function project1RM12Weeks(records) {
-    var recs = Array.isArray(records) ? records : [];
-    var out = [];
-    for (var i = 0; i < recs.length; i++) {
-      var r = recs[i];
-      var base = Number(r && (r.e1rm || r.epley || r.maxLoad)) || 0;
-      if (base <= 0) continue;
-      // Conservative 12-week progression: ~6% for beginners/few sessions, ~3.5% for seasoned lifts
-      var sess = Number(r.sessions) || 1;
-      var rate = sess >= 12 ? 0.035 : (sess >= 5 ? 0.05 : 0.065);
-      var proj = Math.round((base * (1 + rate)) * 2) / 2;
-      out.push({ name: r.name, current: Math.round(base * 10) / 10, projected12w: proj, gainKg: Math.round((proj - base) * 10) / 10 });
-    }
-    out.sort(function (a, b) { return b.current - a.current; });
-    return out.slice(0, 5);
-  }
-
-  function render1RMProjectionCardHtml(records) {
-    var list = project1RM12Weeks(records);
-    if (!list.length) return "";
-    var rows = list.map(function (it) {
-      return '<div class="m3-proj-row"><span>' + escHtml(it.name) + '</span><span>' + fmtNum(it.current) + ' → <b>' + fmtNum(it.projected12w) + ' kg</b> <small>(+' + fmtNum(it.gainKg) + ')</small></span></div>';
-    }).join("");
-    return '<article class="card"><h3>📈 Previsione 1RM a 12 settimane</h3>' +
-      '<p class="muted" style="margin:0 0 8px">Stima conservativa basata sui tuoi massimali attuali e continuità.</p>' + rows + '</article>';
-  }
+  // Legacy compatibility: a physiological inference or 12-week forecast cannot
+  // be inferred from aggregate logs. The new coach shows dated evidence instead.
+  function computeRecoveryPerformanceCorrelation() { return { score:null, verdict:"Correlazione non calcolabile da questi dati." }; }
+  function renderRecoveryCorrelationCardHtml() { return ""; }
+  function project1RM12Weeks() { return []; }
+  function render1RMProjectionCardHtml() { return ""; }
 
   function loadWeeklyCheckins() {
     if (typeof localStorage === "undefined") return [];
@@ -1681,6 +1637,14 @@
     } catch (e) {}
   }
 
+  function buildPersonalCoach(options) {
+    var o = options || {}, data = o.data || {}, today = o.today || data.today || "";
+    var entries = muscleVolumeEntries(data.recent || [],today,o.lookup);
+    return coach.buildPersonalCoach(Object.assign({},o,{today:today,entries:entries,
+      groups:computeWeeklyMuscleVolume(data.recent || [],today,o.lookup),
+      recovery:o.recovery || coach.buildRecoverySignals(o.health,today,entries)}));
+  }
+
   return {
     cycleSupersetGroup: cycleSupersetGroup,
     supersetMeta: supersetMeta,
@@ -1699,6 +1663,8 @@
     renderBodyHeatmapHtml: renderBodyHeatmapHtml,
     parseVoiceSet: parseVoiceSet,
     buildCoachBriefing: coach.buildCoachBriefing,
+    buildPersonalCoach: buildPersonalCoach,
+    renderPersonalCoachHtml: coach.renderPersonalCoachHtml,
     renderFocusOverlayHtml: renderFocusOverlayHtml,
     exerciseHasPendingSet: exerciseHasPendingSet,
     nextIncompleteExerciseIndex: nextIncompleteExerciseIndex,
