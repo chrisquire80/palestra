@@ -37,5 +37,19 @@
     });
     return {weeks:weeks,current:weeks[weeks.length-1],complete:complete,previous:previous,weekDelta:weekDelta,routines:routines,sessionCount:rows.length};
   }
-  return {build:build,comparison:comparison,week:week};
+  // Reuse strict personal coach exercise comparisons, requiring the last two routine dates.
+  function coachSummary(model,personal){
+    var routines=(model&&model.routines)||[], comparisons=(personal&&personal.comparisons)||[];
+    return routines.map(function(r){
+      var last=r.latest,prev=r.previous;
+      var rows=last&&prev&&last.date!==prev.date?comparisons.filter(function(c){
+        return c.code===r.code&&c.date===last.date&&c.previousDate===prev.date&&Number.isFinite(c.percent)&&c.previous>0&&c.sets>0;
+      }):[];
+      rows=rows.slice().sort(function(a,b){return Math.abs(b.percent)-Math.abs(a.percent)||a.name.localeCompare(b.name);});
+      var up=rows.filter(function(c){return c.percent>=0.1;}).length;
+      var down=rows.filter(function(c){return c.percent<=-0.1;}).length;
+      return {code:r.code,date:last&&last.date,previousDate:prev&&prev.date,rows:rows,up:up,down:down,stable:rows.length-up-down,hasPrevious:!!prev};
+    });
+  }
+  return {build:build,comparison:comparison,week:week,coachSummary:coachSummary};
 });

@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.52.0"></script>
-  <script src="./assets/enhancements.js?v=3.52.0"></script>
-  <script src="./assets/calc.js?v=3.52.0"></script>
-  <script src="./assets/data.js?v=3.52.0"></script>
-  <script src="./assets/dashboard.js?v=3.52.0"></script>
-  <script src="./assets/progress.js?v=3.52.0"></script>
-  <script src="./assets/trainer-report.js?v=3.52.0"></script>
-  <script src="./assets/calorie-balance.js?v=3.52.0"></script>
+  <script src="./assets/coach.js?v=3.52.1"></script>
+  <script src="./assets/enhancements.js?v=3.52.1"></script>
+  <script src="./assets/calc.js?v=3.52.1"></script>
+  <script src="./assets/data.js?v=3.52.1"></script>
+  <script src="./assets/dashboard.js?v=3.52.1"></script>
+  <script src="./assets/progress.js?v=3.52.1"></script>
+  <script src="./assets/trainer-report.js?v=3.52.1"></script>
+  <script src="./assets/calorie-balance.js?v=3.52.1"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.52.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.52.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.52.1">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.52.1">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.52.0</span></h1>
+          <h1>Palestra <span class="ver">v3.52.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -3373,6 +3373,34 @@
         }).join("") + '</div>';
     }
 
+    var progressCoachCode = "all";
+    function paintProgressCoach(model) {
+      var api=window.PalestraProgress;
+      if(!api||!api.coachSummary||!model||!model.sessionCount)return "";
+      var routines=api.coachSummary(model,personalCoachContext([],null));
+      if(!routines.length)return "";
+      var selectedCode=routines.some(function(r){return r.code===progressCoachCode;})?progressCoachCode:"all";
+      var shown=routines.filter(function(r){return selectedCode==="all"||r.code===selectedCode;});
+      var total=shown.reduce(function(a,r){a.count+=r.rows.length;a.up+=r.up;a.stable+=r.stable;a.down+=r.down;return a;},{count:0,up:0,stable:0,down:0});
+      var chips=[{code:"all",label:"Tutte"}].concat(routines.map(function(r){return {code:r.code,label:r.code};})).map(function(c){
+        return '<button type="button" class="progress-coach-chip'+(selectedCode===c.code?' is-on':'')+'" data-action="progress-coach-filter" data-code="'+esc(c.code)+'" aria-pressed="'+(selectedCode===c.code)+'">'+esc(c.label)+'</button>';
+      }).join("");
+      function item(c){
+        var sign=c.percent>=0.1?"+":"",cls=c.percent>=0.1?"up":c.percent<=-0.1?"down":"";
+        var desc=Math.abs(c.percent)<0.1?"Stabile":sign+progressPct(c.percent)+"%";
+        return '<button type="button" class="progress-coach-ex" data-action="progress-coach-exercise" data-name="'+esc(c.name)+'"><span><strong>'+esc(c.name)+'</strong><small>'+esc(c.sets+' serie · '+c.reps.join("/")+' rip · '+itNum(c.previous)+' → '+itNum(c.current)+' kg')+'</small></span><b class="'+cls+'">'+esc(desc)+' ›</b></button>';
+      }
+      var groups=shown.map(function(r){
+        var heading='<div class="progress-label"><strong>Scheda '+esc(r.code)+'</strong><span>'+esc(r.previousDate?itDateShort(r.previousDate)+' → '+itDateShort(r.date):itDateShort(r.date))+'</span></div>';
+        if(!r.rows.length)return '<div class="progress-coach-group">'+heading+'<p class="muted progress-footnote">'+(r.hasPrevious?"Nessun esercizio confrontabile nelle ultime due sessioni.":"Serve una seconda sessione.")+'</p></div>';
+        var more=r.rows.length>3?'<details data-keep-open="progress-coach-'+esc(r.code)+'"><summary>Altri '+(r.rows.length-3)+' esercizi</summary>'+r.rows.slice(3).map(item).join("")+'</details>':"";
+        return '<div class="progress-coach-group">'+heading+r.rows.slice(0,3).map(item).join("")+more+'</div>';
+      }).join("");
+      var recap=total.count?'<div class="progress-coach-metrics"><div><b class="up">'+total.up+'</b><span>Volume ↑</span></div><div><b>'+total.stable+'</b><span>Stabile</span></div><div><b class="down">'+total.down+'</b><span>Volume ↓</span></div></div>':'<p class="muted">Confronti omogenei ancora insufficienti.</p>';
+      return '<article class="card progress-coach-card" data-coach="progress"><div class="progress-label"><h3>Smart Coach</h3><span>Prestazioni</span></div><p class="muted progress-footnote">Confronto tra le ultime due sessioni per scheda, a parità di serie e ripetizioni.</p><div class="progress-coach-filters" role="group" aria-label="Scheda Smart Coach">'+chips+'</div>'+recap+groups+
+        '<p class="muted progress-footnote">'+total.count+' esercizi confrontabili. Le variazioni indicano volume, non forza o necessità di cambiare carico.</p><div class="progress-coach-actions"><button type="button" class="secondary" data-action="progress-coach-diary" data-code="'+esc(selectedCode)+'">Vedi diario</button><button type="button" class="secondary" data-action="view-editor">Apri Allenati</button></div><p class="muted progress-footnote">Nessun carico viene modificato automaticamente.</p></article>';
+    }
+
     function paintProgressOverview() {
       var api=window.PalestraProgress, entries=getHistoryModel().entries || [];
       var model=api && api.build(entries,todayIso(),5);
@@ -3406,7 +3434,7 @@
       }).join("");
       var overview='<article class="card progress-chart-card"><h3>Andamento per scheda</h3><p class="muted">Ultima sessione vs precedente della stessa scheda</p>'+routines+'</article>';
       var insight=model.weekDelta!=null?'<article class="card progress-insight-card"><h3>Analisi del periodo</h3><p>Il volume registrato nell’ultima settimana conclusa '+(Math.abs(model.weekDelta)<0.1?'è rimasto sostanzialmente stabile.':(model.weekDelta>0?'è aumentato ':'è diminuito ')+esc(progressPct(Math.abs(model.weekDelta)))+'%.')+' '+esc(seriesWord(prev.sets))+' → '+esc(seriesWord(w.sets))+'.'+(w.sessions!==prev.sessions?' Frequenza diversa: non confrontare come prestazione equivalente.':'')+'</p></article>':'';
-      return head+hero+weekly+currentBlock+overview+insight+'<p class="muted progress-footnote">PR calcolati sullo storico disponibile, non sullo storico completo a vita.</p></section>';
+      return head+hero+weekly+paintProgressCoach(model)+currentBlock+overview+insight+'<p class="muted progress-footnote">PR calcolati sullo storico disponibile, non sullo storico completo a vita.</p></section>';
     }
 
     function coachDayBalance(date) {
@@ -3992,7 +4020,7 @@
         (errorText ? '<p class="alert">' + esc(errorText) + "</p>" : "") +
         toolbar +
         '<div id="historyList">' + paintHistoryList() + "</div>" +
-        (histIns ? '<details class="progress-insight"><summary>Analisi tra sessioni</summary>' + histIns + '</details>' : '') + "</section>";
+        (histIns ? '<details class="progress-insight"><summary>Analisi tra sessioni</summary>' + histIns + '<button class="secondary progress-coach-shortcut" type="button" data-action="progress-coach-open">Apri Smart Coach</button></details>' : '') + "</section>";
     }
 
     function svgChart(points, key, color) {
@@ -5738,7 +5766,7 @@
         : "";
 
       return '<section class="history charts-view"><div class="history-top"><h2>Grafici</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
-        bodyHeatmapCard + muscleBalanceCard + cmpCard + paintAnnualCalendar() + heatCard + muscleCard + exCard + ratioCard + loadCard + bodyNutritionCard + recoveryCard + "</section>";
+        '<button class="secondary progress-coach-shortcut" type="button" data-action="progress-coach-open">Analisi Smart Coach ›</button>' + bodyHeatmapCard + muscleBalanceCard + cmpCard + paintAnnualCalendar() + heatCard + muscleCard + exCard + ratioCard + loadCard + bodyNutritionCard + recoveryCard + "</section>";
     }
 
     function weekdayNameIt(iso) {
@@ -6694,7 +6722,7 @@
       }
       var peR = window.PalestraEnhancements;
       var rIns = (peR && typeof peR.renderContextualInsightHtml === "function") ? peR.renderContextualInsightHtml("records", healthCache, data, {personal:personalCoachContext([],null)}) : "";
-      return '<section class="history records-view"><div class="history-top"><h2>Record personali</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + rIns +
+      return '<section class="history records-view"><div class="history-top"><h2>Record personali</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' + '<button class="secondary progress-coach-shortcut" type="button" data-action="progress-coach-open">Analisi Smart Coach ›</button>' + rIns +
         recentBlock + miles + '<div class="record-section"><h3>Record per esercizio</h3>' + filterBar + "</div>" + body + "</section>";
     }
 
@@ -8734,8 +8762,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.52.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.52.0</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.52.1. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.52.1</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9512,6 +9540,10 @@
       }
       if (action === "today-calendar-day") { todayCalendarDate=button.dataset.date; render(true); return; }
       if (action === "today-calendar-history") { historyQuery=""; historyCode="all"; historyPeriod="all"; historyExercise="all"; historyExactDate=todayCalendarDate; view="history"; viewNeedsPaint.history=true; render(); return; }
+      if (action === "progress-coach-open") { if(!data)return; view="overview"; viewNeedsPaint.overview=true; errorText=""; render(); var pc=document.querySelector('[data-view-root="overview"] [data-coach="progress"]'); if(pc)pc.scrollIntoView({block:"start"}); return; }
+      if (action === "progress-coach-filter") { progressCoachCode=button.getAttribute("data-code")||"all"; viewNeedsPaint.overview=true; render(true); return; }
+      if (action === "progress-coach-exercise") { recordDetailName=button.getAttribute("data-name")||""; if(!recordDetailName)return; detailReturnView="overview"; view="record-detail"; viewNeedsPaint["record-detail"]=true; errorText=""; render(); return; }
+      if (action === "progress-coach-diary") { historyCode=button.getAttribute("data-code")||"all"; if(["all","A","B","C"].indexOf(historyCode)<0)historyCode="all"; historyQuery=""; historyPeriod="all"; historyExercise="all"; historyExactDate=""; view="history"; viewNeedsPaint.history=true; render(); return; }
       if (action === "progress-overview") { if (!data) return; view = "overview"; viewNeedsPaint.overview = true; errorText = ""; render(); return; }
       if (action === "history") { historyExactDate=""; viewNeedsPaint.history=true; view = "history"; errorText = ""; render(); nativeHealthKick(); return; }
       if (action === "charts") { view = "charts"; errorText = ""; render(); nativeHealthKick(); return; }
@@ -9831,7 +9863,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.52.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.52.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9908,7 +9940,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.52.0");
+          window.PalestraEnhancements.openChangelogModal("v3.52.1");
         }
         return;
       }
@@ -10203,7 +10235,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.52.0"
+          version: "v3.52.1"
         });
         return;
       }
@@ -10223,7 +10255,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.52.0"
+          version: "v3.52.1"
         });
         return;
       }
@@ -11159,7 +11191,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.52.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.52.1");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

@@ -24,3 +24,18 @@ assert.equal(comparison({sets:10,tonnage:100},{sets:11,tonnage:90}).comparable,f
 assert.equal(comparison({sets:10,tonnage:100,items:[{name:'a'}]},{sets:10,tonnage:90,items:[{name:'b'}]}).comparable,false);
 assert.equal(comparison({sets:1,tonnage:10},{sets:1,tonnage:0}).deltaPct,null);
 console.log('PASS progress overview aggregation and comparisons');
+const {coachSummary}=require('../../assets/progress');
+const coachRows=[
+ {code:'A',date:'2009-12-14',previousDate:'2009-12-07',name:'Exercise 1',sets:2,previous:100,current:110,percent:10,reps:[5,5]},
+ {code:'A',date:'2009-12-14',previousDate:'2009-12-07',name:'Exercise 2',sets:2,previous:100,current:100,percent:0,reps:[5,5]},
+ {code:'A',date:'2009-12-14',previousDate:'2009-12-07',name:'Exercise 3',sets:2,previous:100,current:90,percent:-10,reps:[5,5]},
+ {code:'A',date:'2009-12-07',previousDate:'2009-11-30',name:'Old',sets:2,previous:100,current:150,percent:50,reps:[5,5]},
+ {code:'B',date:'2009-12-16',previousDate:'2009-12-02',name:'Skipped previous',sets:2,previous:100,current:130,percent:30,reps:[5,5]}
+];
+const results=coachSummary(m,{comparisons:coachRows});
+const a=results.find(x=>x.code==='A'),b=results.find(x=>x.code==='B');
+assert.equal(a.rows.length,3); assert.equal(a.up,1); assert.equal(a.down,1); assert.equal(a.stable,1);
+assert.equal(b.rows.length,0);
+assert.equal(coachSummary(m,null).every(x=>x.rows.length===0),true);
+assert.equal(coachSummary(null,null).length,0);
+console.log('PASS Smart Coach ignores stale and nonmatching routine comparisons');

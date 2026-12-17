@@ -35,10 +35,11 @@ function startServer() {
   });
 }
 
+// Synthetic fixture only: invented test records in a historical calendar.
 function mockState() {
   return {
     ok: true,
-    today: '2026-12-08',
+    today: '2009-12-08',
     suggested: 'A',
     workouts: [
       {
@@ -46,21 +47,21 @@ function mockState() {
         name: 'Spinta',
         focus: 'Petto e Spalle',
         exercises: [
-          { name: 'Panca piana', muscle: 'Petto', kind: 'strength', sets: [{ kg: '80', reps: '8', rir: '2', note: '' }] },
-          { name: 'Shoulder Press', muscle: 'Spalle', kind: 'strength', sets: [{ kg: '40', reps: '10', rir: '2', note: '' }] }
+          { name: 'Panca piana', muscle: 'Petto', kind: 'strength', sets: [{ kg: '20', reps: '8', rir: '2', note: '' }] },
+          { name: 'Shoulder Press', muscle: 'Spalle', kind: 'strength', sets: [{ kg: '10', reps: '10', rir: '2', note: '' }] }
         ]
       }
     ],
     recent: [
-      { date: '2026-12-06', code: 'A', sets: 12, tonnage: 4800, items: [{ name: 'Panca piana', sets: [{ kg: 80, reps: 8 }, { kg: 40, reps: 8, note: 'Riscaldamento' }, { kg: 80, reps: 8, done: false }] }] },
-      { date: '2026-12-01', code: 'A', sets: 12, tonnage: 4500, items: [{ name: 'Panca piana', sets: [{ kg: 77.5, reps: 8 }] }] }
+      { date: '2009-12-06', code: 'A', sets: 12, tonnage: 1200, items: [{ name: 'Panca piana', sets: [{ kg: 20, reps: 8 }, { kg: 10, reps: 8, note: 'Riscaldamento' }, { kg: 20, reps: 8, done: false }] }] },
+      { date: '2009-12-01', code: 'A', sets: 12, tonnage: 1000, items: [{ name: 'Panca piana', sets: [{ kg: 17.5, reps: 8 }] }] }
     ],
     weights: [
-      { date: '2026-12-08', kg: 78.2, note: '' },
-      { date: '2026-12-01', kg: 78.6, note: '' }
+      { date: '2009-12-08', kg: 120.2, note: '' },
+      { date: '2009-12-01', kg: 120.6, note: '' }
     ],
     records: [
-      { name: 'Panca piana', maxLoad: 80, epley: 101.3, e1rm: 101.3, sessions: 6 }
+      { name: 'Panca piana', maxLoad: 20, epley: 25.3, e1rm: 25.3, sessions: 6 }
     ],
     meals: {},
     reminders: {}
@@ -99,7 +100,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.52.0');
+      localStorage.setItem('palestra-seen-version', 'v3.52.1');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -135,7 +136,7 @@ async function run() {
     assert.ok(await page.$eval('[data-coach="personal"] .pc-volume-details', el=>el.open));
     await page.click('[data-coach="personal"] .pc-health-details summary');
     assert.ok(await page.$eval('[data-coach="personal"] .pc-health-details', el=>el.open));
-    await page.click('.today-heat-cell[data-date="2026-12-06"]');
+    await page.click('.today-heat-cell[data-date="2009-12-06"]');
     assert.ok(await page.$eval('.today-calendar-detail',el=>el.textContent.includes('Scheda A')));
     await page.click('[data-action="today-calendar-history"]');
     await page.waitForSelector('.history-meta-bar');
@@ -306,8 +307,8 @@ async function run() {
     assert.strictEqual(look.distinct, true, 'Massa selection must be visible');
     assert.strictEqual(await page.$eval('#goalTarget', (el) => el.value), '300');
     await tapText('Definizione');
-    await page.$eval('#bodyAge', (el) => { el.value = '35'; el.dispatchEvent(new Event('change', { bubbles: true })); });
-    await page.$eval('#bodyHeight', (el) => { el.value = '180'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.$eval('#bodyAge', (el) => { el.value = '42'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.$eval('#bodyHeight', (el) => { el.value = '160'; el.dispatchEvent(new Event('change', { bubbles: true })); });
     await page.$eval('#goalTarget', (el) => { el.value = '-350'; el.dispatchEvent(new Event('change', { bubbles: true })); });
 
     await page.evaluate(() => {
@@ -324,7 +325,7 @@ async function run() {
       height: document.getElementById('bodyHeight').value,
       target: document.getElementById('goalTarget').value
     }));
-    assert.deepStrictEqual(reopened, { sex: 'Donna', bmr: 'Watch', goal: 'Definizione', age: '35', height: '180', target: '-350' });
+    assert.deepStrictEqual(reopened, { sex: 'Donna', bmr: 'Watch', goal: 'Definizione', age: '42', height: '160', target: '-350' });
 
     await page.reload({ waitUntil: 'networkidle0', timeout: 25000 });
     await page.evaluate(() => { const m = document.getElementById('palChangelogModal'); if (m) m.remove(); });
@@ -343,8 +344,8 @@ async function run() {
     assert.strictEqual(reloaded.sex, 'Donna');
     assert.strictEqual(reloaded.bmr, 'Watch');
     assert.strictEqual(reloaded.goal, 'Definizione');
-    assert.strictEqual(reloaded.age, '35');
-    assert.strictEqual(reloaded.height, '180');
+    assert.strictEqual(reloaded.age, '42');
+    assert.strictEqual(reloaded.height, '160');
     assert.strictEqual(reloaded.target, '-350');
     assert.strictEqual(reloaded.profile.sex, 'f');
     assert.strictEqual(reloaded.profile.bmrSource, 'watch');

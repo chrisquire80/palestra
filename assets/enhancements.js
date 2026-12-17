@@ -1205,6 +1205,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.52.1",date:"17 dicembre 2026",title:"Smart Coach nei Progressi",items:["Confronti omogenei delle ultime due sessioni per scheda.","Riepilogo degli esercizi in salita, stabili e in calo; dettaglio a un tocco.","Collegamenti a diario, record, grafici e Allenati."]},
     {version:"v3.52.0",date:"17 dicembre 2026",title:"Progressi ridisegnati",items:["Panoramica dei volumi e confronto per scheda.","Diario compatto, settimane comprimibili e ricerca unica.","Esportazioni raccolte in un menu; record con tipologia visibile."]},
     {version:"v3.51.0",date:"17 dicembre 2026",title:"Allenamento e analisi più pratici",items:["Confronti visuali e calendario con giorni e schede.","Serie compatte, RIR espandibile, volume confermato distinto da quello previsto.","Cronometro sessione, recuperi per esercizio e navigazione rapida."]},
     {version:"v3.50.0",date:"17 dicembre 2026",title:"Oggi e Allenati più semplici",items:["Coach unico con dati salute espliciti, serie per giornata attiva e confronto grafico.","Più confronti tra esercizi, date italiane e motivazioni delle proposte.","Allenati senza dashboard duplicata: esercizi, timer, Focus e salvataggio subito accessibili."]},

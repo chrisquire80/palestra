@@ -12,15 +12,16 @@ function check(name, ok, info) {
   if (!ok) process.exitCode = 1;
 }
 
+// Entire fixture is generated test data, not a real person or imported workout.
 function fixture() {
   const sessions = [];
   const weights = [];
-  const start = new Date(2026, 8, 7);
+  const start = new Date(2009, 8, 7);
   for (let i = 0; i < 12; i++) {
     const d = new Date(start.getTime());
     d.setDate(start.getDate() + i * 7);
     const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    const kg = Math.round((70 + i * 2.5) * 10) / 10;
+    const kg = Math.round((10 + i * 2.5) * 10) / 10;
     sessions.push({
       date: iso, code: 'A', name: 'A', sets: 6, tonnage: Math.round(kg * 8 * 6),
       items: [{
@@ -30,10 +31,10 @@ function fixture() {
         })
       }]
     });
-    if (i % 2 === 0) weights.push({ date: iso, kg: Math.round((84 - i * 0.3) * 10) / 10, note: '' });
+    if (i % 2 === 0) weights.push({ date: iso, kg: Math.round((120 - i * 0.3) * 10) / 10, note: '' });
   }
   return {
-    today: '2026-12-03', suggested: 'A',
+    today: '2009-12-03', suggested: 'A',
     workouts: [{ code: 'A', name: 'Scheda A', focus: 'Petto', exercises: [] }],
     weights: weights, recent: sessions, history: [], records: [], mealChecks: []
   };
@@ -81,11 +82,11 @@ const server = http.createServer((req, res) => {
       playSound() {}, setTheme() {},
       healthStatus: () => JSON.stringify({ available: true, reason: 'ok', steps: true, weight: true, heart: true, workouts: true, exercise: true }),
       healthRead() { setTimeout(() => window.palestraHealthResult && window.palestraHealthResult(JSON.stringify({
-        steps: 8432, weightKg: 81.4, hr: 62,
-        stepsByDay: [{ date: '2026-11-23', steps: 8432 }],
+        steps: 1234, weightKg: 123.4, hr: 55,
+        stepsByDay: [{ date: '2009-11-23', steps: 1234 }],
         workouts: [{
-          id: 'zepp-1', title: 'Corsa', type: 'Corsa', date: '2026-11-23', min: 32,
-          source: 'zepp', sourceName: 'Zepp', hrAvg: 141, hrMax: 168, hrN: 30, start: 1, end: 2
+          id: 'zepp-1', title: 'Corsa', type: 'Corsa', date: '2009-11-23', min: 32,
+          source: 'zepp', sourceName: 'Zepp', hrAvg: 111, hrMax: 133, hrN: 3, start: 1, end: 2
         }]
       })), 30); },
       healthReadWindow(start) { this.healthRead(); },
@@ -149,6 +150,25 @@ const server = http.createServer((req, res) => {
   await page.waitForSelector('[data-view-root="overview"]:not([hidden])');
   check('new overview is the primary progress view', (await page.evaluate(() => document.body.innerText)).includes('Ultima settimana conclusa'));
   check('overview has no horizontal overflow on mobile', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const coachSelector='[data-view-root="overview"] [data-coach="progress"]';
+  await page.waitForSelector(coachSelector);
+  check('Smart Coach uses comparison from synthetic fixture', (await page.$eval(coachSelector,el=>el.innerText)).includes('Panca piana'));
+  await page.click(coachSelector+' [data-action="progress-coach-filter"][data-code="A"]');
+  check('Coach filter is active', await page.$eval(coachSelector+' [data-code="A"]',el=>el.getAttribute('aria-pressed')==='true'));
+  await page.click(coachSelector+' [data-action="progress-coach-exercise"]');
+  await page.waitForSelector('[data-view-root="record-detail"]:not([hidden])');
+  check('Coach opens exercise detail', (await page.$eval('[data-view-root="record-detail"]',el=>el.innerText)).includes('Panca piana'));
+  await page.click('[data-view-root="record-detail"] [data-action="back"]');
+  await page.waitForSelector('[data-view-root="overview"]:not([hidden])');
+  check('Coach returns to overview', await page.$eval(coachSelector,el=>!!el));
+  await page.click(coachSelector+' [data-action="progress-coach-diary"]');
+  await page.waitForSelector('[data-view-root="history"]:not([hidden])');
+  check('Coach links to filtered diary', await page.$eval('[data-view-root="history"] [data-action="history-code"][data-code="A"]',el=>el.getAttribute('aria-pressed')==='true'));
+  await page.click('[data-view-root="history"] [data-action="history-code"][data-code="all"]');
+  await page.click('.tab-btn[data-action="progress-overview"]');
+  await page.waitForSelector('[data-view-root="overview"]:not([hidden])');
+  if(process.env.PROGRESS_SCREENSHOTS){await page.$eval(coachSelector,el=>el.scrollIntoView({block:'start'}));await page.screenshot({path:process.env.PROGRESS_SCREENSHOTS+'/coach.png'});}
+
   if(process.env.PROGRESS_SCREENSHOTS) await page.screenshot({path:process.env.PROGRESS_SCREENSHOTS+'/overview.png'});
 
   await page.evaluate(() => document.querySelector('[data-view-root="overview"] .progress-switch [data-action="history"]').click());
@@ -208,13 +228,13 @@ const server = http.createServer((req, res) => {
       pages: (s.match(/\/Type \/Page\b/g) || []).length
     };
   });
-  check('trainer summary trends the last six weeks', trainerPdf.empty === false && trainerPdf.code === 'A' && trainerPdf.name === 'Panca piana' && trainerPdf.trend === '87,5 → 90 → 92,5 → 95 → 97,5', trainerPdf);
+  check('trainer summary trends the last six weeks', trainerPdf.empty === false && trainerPdf.code === 'A' && trainerPdf.name === 'Panca piana' && trainerPdf.trend === '27,5 → 30 → 32,5 → 35 → 37,5', trainerPdf);
   check('trainer pdf is a readable document', trainerPdf.head === '%PDF-1.4' && trainerPdf.eof && trainerPdf.pages >= 1 && trainerPdf.hasTitle && trainerPdf.hasPanca && trainerPdf.hasTimes && trainerPdf.hasArrow, trainerPdf);
 
   await page.evaluate(() => document.querySelector('[data-view-root="history"] [data-action="share-trainer"]').click());
   await new Promise((r) => setTimeout(r, 200));
   const trainerShare = await page.evaluate(() => window.__exports[window.__exports.length - 1]);
-  check('android bridge shares the trainer pdf', trainerShare && trainerShare.name === 'palestra-trainer-2026-12-03.pdf' && trainerShare.mime === 'application/pdf' && trainerShare.mode === 'share' && String(trainerShare.b64).indexOf('JVBER') === 0, trainerShare);
+  check('android bridge shares the trainer pdf', trainerShare && trainerShare.name === 'palestra-trainer-2009-12-03.pdf' && trainerShare.mime === 'application/pdf' && trainerShare.mode === 'share' && String(trainerShare.b64).indexOf('JVBER') === 0, trainerShare);
 
   await page.evaluate(() => document.querySelector('[data-view-root="history"] [data-action="report"]').click());
   await page.waitForFunction(() => document.body.innerText.indexOf('Stampa / Salva come PDF') !== -1);
@@ -225,7 +245,7 @@ const server = http.createServer((req, res) => {
   await page.evaluate(() => document.querySelector('[data-view-root="report"] [data-action="save-trainer"]').click());
   await new Promise((r) => setTimeout(r, 200));
   const trainerSave = await page.evaluate(() => window.__exports[window.__exports.length - 1]);
-  check('riepilogo saves the trainer pdf', trainerSave && trainerSave.name === 'palestra-trainer-2026-12-03.pdf' && trainerSave.mime === 'application/pdf' && trainerSave.mode === 'save', trainerSave);
+  check('riepilogo saves the trainer pdf', trainerSave && trainerSave.name === 'palestra-trainer-2009-12-03.pdf' && trainerSave.mime === 'application/pdf' && trainerSave.mode === 'save', trainerSave);
   await page.evaluate(() => document.querySelector('[data-action="print-report"]').click());
   const printed = await page.evaluate(() => ({ native: !!window.__printedNative, web: window.__prints }));
   check('print uses the native dialog, not window.print', printed.native === true && printed.web === 0, printed);
@@ -234,7 +254,7 @@ const server = http.createServer((req, res) => {
   await page.waitForFunction(() => document.body.textContent.indexOf('Health Connect') !== -1 && document.body.textContent.indexOf('Corsa') !== -1, { timeout: 4000 });
   const settings = await page.evaluate(() => document.body.textContent);
   check('settings explain the Zepp path', settings.indexOf('Collegamento account di terze parti') !== -1 && settings.indexOf('Health Connect') !== -1);
-  check('settings show the watch workout', settings.indexOf('Corsa') !== -1 && settings.indexOf('Zepp') !== -1 && /8[.\u00a0\u202f]?432/.test(settings), settings.slice(settings.indexOf('Health Connect'), settings.indexOf('Health Connect') + 700));
+  check('settings show the watch workout', settings.indexOf('Corsa') !== -1 && settings.indexOf('Zepp') !== -1 && /1[.\u00a0\u202f]?234/.test(settings), settings.slice(settings.indexOf('Health Connect'), settings.indexOf('Health Connect') + 700));
 
   await page.evaluate(() => document.querySelector('.tab-btn[data-action="progress-overview"]').click());
   await page.waitForSelector('[data-view-root="overview"]:not([hidden])');
