@@ -1461,50 +1461,8 @@
     return openChangelogModal(ver);
   }
 
-  function suggestNextLoad(ex) {
-    if (!ex || ex.kind === "cardio") return null;
-    var sets = Array.isArray(ex.lastSets) ? ex.lastSets : [];
-    var kgs = [], rirs = [];
-    for (var i = 0; i < sets.length; i++) {
-      var s = sets[i] || {};
-      var k = Number(String(s.kg == null ? "" : s.kg).replace(",", "."));
-      if (isFinite(k) && k > 0) kgs.push(k);
-      var rRaw = String(s.rir == null ? "" : s.rir).trim().replace(",", ".");
-      if (rRaw !== "") {
-        var rVal = Number(rRaw);
-        if (isFinite(rVal) && rVal >= 0 && rVal <= 6) rirs.push(rVal);
-      }
-    }
-    if (!kgs.length || !rirs.length) return null;
-    var topKg = Math.max.apply(null, kgs);
-    var avgRir = rirs.reduce(function (a, b) { return a + b; }, 0) / rirs.length;
-    var step = topKg >= 30 ? 2.5 : (topKg >= 12 ? 1.25 : 1);
-    var roundKg = function (v) { return Math.round(v * 4) / 4; };
-    if (avgRir >= 2) {
-      var nextUp = roundKg(topKg + step);
-      return {
-        kg: nextUp,
-        delta: step,
-        kind: "up",
-        label: "✦ Smart RIR " + Math.round(avgRir * 10) / 10 + ": prova " + String(nextUp).replace(".", ",") + " kg (+" + String(step).replace(".", ",") + ")"
-      };
-    }
-    if (avgRir >= 0.8) {
-      return {
-        kg: topKg,
-        delta: 0,
-        kind: "keep",
-        label: "✦ Smart RIR " + Math.round(avgRir * 10) / 10 + ": mantieni " + String(topKg).replace(".", ",") + " kg (+1 rip)"
-      };
-    }
-    var nextDown = Math.max(0, roundKg(topKg - step));
-    return {
-      kg: nextDown,
-      delta: -step,
-      kind: "down",
-      label: "✦ Smart RIR 0: consolida o scendi a " + String(nextDown).replace(".", ",") + " kg"
-    };
-  }
+  // Compatibility: the exercise UI now uses the single, history-aware progression policy.
+  function suggestNextLoad() { return null; }
 
   function detectStallForDeload(recentSessions) {
     var rec = Array.isArray(recentSessions) ? recentSessions : [];

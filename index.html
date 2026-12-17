@@ -741,7 +741,7 @@
 
     function cloneSets(sets) {
       return (sets || []).map(function (set) {
-        return { reps: set.reps, kg: set.kg, rir: set.rir || "", note: set.note || "" };
+        return { reps: set.reps, kg: set.kg, rir: set.rir == null ? "" : set.rir, note: set.note || "" };
       });
     }
 
@@ -750,17 +750,21 @@
     }
 
     function historySessionsForExercise(name) {
-      var out = [];
+      var out = [], seen = {};
       var code = selected || "";
+      var cutoff = dateValue || (data && data.today) || todayIso();
       ((data && data.recent) || []).forEach(function (session) {
-        if (code && session.code && session.code !== code) return;
-        ((session && session.items) || []).forEach(function (item) {
-          if (sameExerciseName(item.name, name) && item.sets && item.sets.length) {
-            out.push({ date: session.date, sets: item.sets });
-          }
+        if (!session || !session.date || session.date >= cutoff || seen[session.date]) return;
+        if (code && session.code !== code) return;
+        var matches = (session.items || []).filter(function (item) {
+          return sameExerciseName(item.name, name) && item.sets && item.sets.length;
         });
+        if (matches.length === 1) {
+          seen[session.date] = true;
+          out.push({ date: session.date, sets: matches[0].sets });
+        }
       });
-      return out;
+      return out.sort(function (a,b) { return b.date.localeCompare(a.date); });
     }
 
     function isSmallIsolation(name, kind) {
@@ -791,176 +795,91 @@
       return { addKg: 0, suggestKg: null, suggests: [], uniform: true, direction: "", text: "", chip: "" };
     }
 
+    function progressionNumber(value) {
+      if (value == null || String(value).trim() === "") return null;
+      var n = Number(String(value).replace(",", "."));
+      return isFinite(n) ? n : null;
+    }
+
     function setKgOf(set) {
-      if (!set || set.kg == null || set.kg === "") return null;
-      var kg = Number(set.kg);
-      return isFinite(kg) && kg > 0 ? kg : null;
+      var n = progressionNumber(set && set.kg);
+      return n != null && n > 0 ? n : null;
     }
 
     function setRepsOf(set) {
-      if (!set || set.reps == null || set.reps === "") return null;
-      var reps = Number(set.reps);
-      return isFinite(reps) && reps > 0 ? reps : null;
+      var n = progressionNumber(set && set.reps);
+      return n != null && n > 0 && n % 1 === 0 ? n : null;
     }
 
-    function prescribedCount(targetSets, lastSets, prevSets) {
-      if (targetSets && targetSets.length) return targetSets.length;
-      var a = lastSets && lastSets.length ? lastSets.length : 0;
-      var b = prevSets && prevSets.length ? prevSets.length : 0;
-      if (!a || !b) return a || b;
-      return Math.min(a, b);
-    }
-
-    function sessionHitsTargets(sets, targetSets, count) {
-      if (!sets || !sets.length || !count) return false;
-      if (sets.length < count) return false;
-      var i;
-      for (i = 0; i < count; i++) {
-        var want = targetSets && targetSets[i] ? setRepsOf(targetSets[i]) : null;
-        var got = setRepsOf(sets[i]);
-        if (want == null) {
-          if (got == null) return false;
-          continue;
-        }
-        if (got == null || got < want) return false;
-      }
-      return true;
-    }
-
-    function sessionMissSeverity(sets, targetSets, count) {
-      var worst = 0;
-      var missed = 0;
-      var i;
-      for (i = 0; i < count; i++) {
-        var want = targetSets && targetSets[i] ? setRepsOf(targetSets[i]) : null;
-        var got = sets && sets[i] ? setRepsOf(sets[i]) : null;
-        if (want == null) {
-          if (got == null) { missed += 1; worst = Math.max(worst, 2); }
-          continue;
-        }
-        if (got == null || got < want) {
-          missed += 1;
-          worst = Math.max(worst, got == null ? want : want - got);
-        }
-      }
-      return { missed: missed, worst: worst };
-    }
-
-    function weightsMatchAcrossSessions(lastSets, prevSets, count) {
-      var i;
-      for (i = 0; i < count; i++) {
-        var a = setKgOf(lastSets[i]);
-        var b = setKgOf(prevSets[i]);
-        if (a == null || b == null) return false;
-        if (Math.abs(a - b) > 0.051) return false;
-      }
-      return true;
-    }
-
-    function workingWeights(sets, count) {
-      var out = [];
-      var i;
-      for (i = 0; i < count; i++) out.push(setKgOf(sets[i]));
-      return out;
-    }
-
-    function isUniformKg(weights) {
-      var first = null;
-      var i;
-      for (i = 0; i < weights.length; i++) {
-        if (weights[i] == null) return false;
-        if (first == null) first = weights[i];
-        else if (Math.abs(weights[i] - first) > 0.051) return false;
-      }
-      return first != null;
+    function progressionRir(set) {
+      var n = progressionNumber(set && set.rir);
+      return n != null && n >= 0 && n <= 6 ? n : null;
     }
 
     function progressionForExercise(name, kind, lastSets, prevSets, targetSets) {
       var empty = emptyProgression();
       if (kind !== "weights" && kind !== "circuit") return empty;
-      if (!lastSets || !lastSets.length || !prevSets || !prevSets.length) return empty;
-      var count = prescribedCount(targetSets, lastSets, prevSets);
-      if (!count) return empty;
-      var step = progressionStepKg(name, kind);
-      if (!step) return empty;
-      var lastHit = sessionHitsTargets(lastSets, targetSets, count);
-      var prevHit = sessionHitsTargets(prevSets, targetSets, count);
-      var sameWeight = weightsMatchAcrossSessions(lastSets, prevSets, count);
-      var lastWeights = workingWeights(lastSets, count);
-      var uniform = isUniformKg(lastWeights);
-      if (lastHit && prevHit && sameWeight) {
-        var suggests = [];
-        var i;
-        for (i = 0; i < lastWeights.length; i++) suggests.push(roundToHalf(lastWeights[i] + step));
-        if (uniform) {
-          return {
-            addKg: step, suggestKg: suggests[0], suggests: suggests, uniform: true, direction: "up",
-            text: "Nelle ultime 2 volte hai chiuso tutte le serie al target con " + formatKgIt(lastWeights[0]) + " kg: prova +" + formatKgIt(step) + " kg.",
-            chip: "Prova " + formatKgIt(suggests[0]) + " kg ↑"
-          };
-        }
-        var top = lastWeights[0];
-        var j;
-        for (j = 1; j < lastWeights.length; j++) { if (lastWeights[j] > top) top = lastWeights[j]; }
-        return {
-          addKg: step, suggestKg: null, suggests: suggests, uniform: false, direction: "up",
-          text: "Nelle ultime 2 volte hai chiuso tutte le serie al target con gli stessi carichi: prova +" + formatKgIt(step) + " kg (cima " + formatKgIt(roundToHalf(top + step)) + " kg).",
-          chip: "Prova +" + formatKgIt(step) + " kg ↑"
-        };
+      function info(message) {
+        return Object.assign(emptyProgression(), { direction: "keep", text: message });
       }
-      if (!lastHit && !prevHit) {
-        var lastSev = sessionMissSeverity(lastSets, targetSets, count);
-        var prevSev = sessionMissSeverity(prevSets, targetSets, count);
-        var small = lastSev.worst <= 1 && prevSev.worst <= 1 && lastSev.missed <= 1 && prevSev.missed <= 1;
-        var hasAllKg = lastWeights.length && lastWeights.every(function (kg) { return kg != null; });
-        if (!hasAllKg) return empty;
-        if (small) {
-          return {
-            addKg: 0, suggestKg: uniform ? lastWeights[0] : null, suggests: lastWeights.slice(), uniform: uniform, direction: "keep",
-            text: "Hai mancato le ripetizioni due volte: tieni " + (uniform ? formatKgIt(lastWeights[0]) + " kg" : "gli stessi carichi") + ".",
-            chip: uniform ? "Tieni " + formatKgIt(lastWeights[0]) + " kg" : "Tieni i carichi"
-          };
-        }
-        var down = [];
-        var d;
-        for (d = 0; d < lastWeights.length; d++) {
-          var cut = roundToHalf(lastWeights[d] * 0.95);
-          if (cut >= lastWeights[d]) cut = roundToHalf(lastWeights[d] - 0.5);
-          if (cut < 0) cut = 0;
-          down.push(cut);
-        }
-        return {
-          addKg: uniform ? (down[0] - lastWeights[0]) : 0, suggestKg: uniform ? down[0] : null, suggests: down, uniform: uniform, direction: "down",
-          text: "Hai mancato le ripetizioni due volte: tieni il carico o prova −5%" + (uniform ? " (" + formatKgIt(down[0]) + " kg)" : "") + ".",
-          chip: uniform ? "Prova " + formatKgIt(down[0]) + " kg ↓" : "Prova −5% ↓"
-        };
+      var count = (targetSets || []).length;
+      if (!count || !targetSets.every(function (s) { return setRepsOf(s) != null; }))
+        return info("Progressione: serve un target di ripetizioni per ogni serie.");
+      if (!lastSets || !prevSets || lastSets.length !== count || prevSets.length !== count)
+        return info("Progressione: servono due sessioni complete con lo stesso numero di serie del piano.");
+      var weights = lastSets.map(setKgOf);
+      var previous = prevSets.map(setKgOf);
+      if (weights.some(function (n) { return n == null; }) || previous.some(function (n) { return n == null; }) ||
+          !lastSets.every(function (s) { return setRepsOf(s) != null; }) || !prevSets.every(function (s) { return setRepsOf(s) != null; }))
+        return info("Progressione: storico incompleto, mantieni i carichi da verificare.");
+      if (weights.some(function (kg, i) { return Math.abs(kg - previous[i]) > 0.051; }))
+        return info("Progressione: carichi diversi nelle ultime due sessioni; consolida prima di cambiare.");
+      var miss = function (sets) {
+        return sets.reduce(function (acc, set, i) {
+          var deficit = Math.max(0, setRepsOf(targetSets[i]) - setRepsOf(set));
+          return { missed: acc.missed + (deficit > 0 ? 1 : 0), worst: Math.max(acc.worst, deficit) };
+        }, { missed: 0, worst: 0 });
+      };
+      var lastMiss = miss(lastSets), prevMiss = miss(prevSets);
+      var allRir = lastSets.concat(prevSets).map(progressionRir);
+      var uniform = weights.every(function (kg) { return Math.abs(kg - weights[0]) <= 0.051; });
+      function suggestion(direction, values, delta, message, chip) {
+        return { addKg: delta, suggestKg: uniform ? values[0] : null, suggests: values,
+          uniform: uniform, direction: direction, text: message, chip: chip };
       }
-      return empty;
+      if (!lastMiss.missed && !prevMiss.missed) {
+        if (allRir.some(function (r) { return r == null; }))
+          return info("Target raggiunto due volte. Registra il RIR di tutte le serie prima di aumentare.");
+        if (allRir.some(function (r) { return r < 2; }))
+          return info("Target raggiunto, ma almeno una serie ha RIR inferiore a 2: consolida il carico.");
+        var nominal = progressionStepKg(name, kind);
+        var step = Math.min(nominal, Math.floor(Math.min.apply(null, weights) * 0.05 * 2 + 1e-8) / 2);
+        if (step < 0.5) return info("Target raggiunto: il prossimo incremento disponibile sarebbe troppo grande rispetto al carico.");
+        var up = weights.map(function (kg) { return Math.round((kg + step) * 100) / 100; });
+        return suggestion("up", up, step, "Due sessioni complete al target, stessi carichi e RIR ≥ 2 in ogni serie. Incremento proposto: +" + formatKgIt(step) + " kg.",
+          uniform ? "Prova " + formatKgIt(up[0]) + " kg ↑" : "Prova +" + formatKgIt(step) + " kg ↑");
+      }
+      if (lastMiss.missed && prevMiss.missed && (lastMiss.worst > 1 || lastMiss.missed > 1) && (prevMiss.worst > 1 || prevMiss.missed > 1)) {
+        var down = weights.map(function (kg) { return Math.round(kg * 0.95 * 100) / 100; });
+        return suggestion("down", down, 0, "Due sessioni comparabili sotto target: valuta una riduzione indicativa del 5%, compatibile con i carichi disponibili.", "Valuta −5% ↓");
+      }
+      return info("Target non consolidato: mantieni i carichi e rivaluta dopo la prossima sessione.");
     }
 
     function enrichExercise(ex) {
       if (!ex) return ex;
       var hist = historySessionsForExercise(ex.name);
-      if (!ex.lastSets || !ex.lastSets.length) {
-        if (hist[0]) {
-          ex.lastSets = cloneSets(hist[0].sets);
-          if (!ex.lastDate) ex.lastDate = hist[0].date || "";
-        }
+      if (hist.length) {
+        ex.lastSets = cloneSets(hist[0].sets);
+        ex.lastDate = hist[0].date;
       }
-      if (!ex.prevSets || !ex.prevSets.length) {
-        if (hist[1]) {
-          ex.prevSets = cloneSets(hist[1].sets);
-          if (!ex.prevDate) ex.prevDate = hist[1].date || "";
-        }
+      if (hist.length >= 2) {
+        ex.prevSets = cloneSets(hist[1].sets);
+        ex.prevDate = hist[1].date;
       }
-      var hasChip = ex.progression && ex.progression.chip;
-      if (!hasChip) {
-        var targets = ex.targetSets || [];
-        if (targets.length && ex.lastSets && ex.lastSets.length && targets.length !== ex.lastSets.length && hist[0] && hist[0].sets.length === ex.lastSets.length) {
-          targets = [];
-        }
-        ex.progression = progressionForExercise(ex.name, ex.kind, ex.lastSets || [], ex.prevSets || [], targets);
-      }
+      // Never use an opaque server/draft recommendation or today's partial sets.
+      ex.progression = progressionForExercise(ex.name, ex.kind, hist[0] ? hist[0].sets : [],
+        hist[1] ? hist[1].sets : [], ex.targetSets || []);
       return ex;
     }
 
@@ -978,17 +897,16 @@
     }
 
     function applyProgression(ex) {
-      var p = (ex && ex.progression) || {};
-      var suggests = p.suggests || [];
-      (ex.sets || []).forEach(function (set, i) {
-        var kg = suggests[i];
-        if (kg == null && p.suggestKg != null) kg = p.suggestKg;
-        if (kg == null && p.addKg && ex.lastSets && ex.lastSets[i]) {
-          var base = Number(ex.lastSets[i].kg);
-          if (isFinite(base)) kg = roundToHalf(base + p.addKg);
+      if (!ex || ex.skipped) return false;
+      enrichExercise(ex);
+      var p = ex.progression || {}, suggests = p.suggests || [], sets = ex.sets || [];
+      if (sets.length !== suggests.length || !suggests.length) return false;
+      sets.forEach(function (set, i) {
+        if (!set.saved && !set.queued && !set.done && suggests[i] != null) {
+          set.kg = formatEditable(suggests[i]);
         }
-        if (kg != null) set.kg = formatEditable(kg);
       });
+      return true;
     }
 
     function ensureDraft(code) {
@@ -3466,6 +3384,7 @@
             }
           }
         } catch (errRec) {}
+        list.forEach(enrichExercise);
         var coachLine = typeof pe.buildCoachBriefing === "function" ? pe.buildCoachBriefing(readiness, list) : "";
         var wg = (gmCfg && gmCfg.goal) || ((gmModel() && gmModel().goal) || 3);
         readinessHtml = (typeof pe.renderHealthCoachHeroHtml === "function"
@@ -3543,17 +3462,11 @@
         last = '<p class="last-load">Ultima volta' + (ex.lastDate ? " (" + esc(itDate(ex.lastDate)) + ")" : "") + (ex.lastSets && ex.lastSets.length ? "" : (ex.lastLine ? ": " + esc(ex.lastLine) : "")) + "</p>";
       }
       var hintProg = "";
-      if (ex.progression && ex.progression.chip) {
+      if (ex.progression && ex.progression.chip && ex.sets.length === ex.progression.suggests.length) {
         var chipClass = ex.progression.direction === "down" ? " is-down" : (ex.progression.direction === "keep" ? " is-keep" : "");
-        hintProg = '<div class="prog-row"><button class="prog-chip' + chipClass + '" type="button" data-action="apply-progress" data-ex="' + index + '" title="' + esc(ex.progression.text || "") + '">' + esc(ex.progression.chip) + "</button></div>";
+        hintProg = '<div class="prog-row"><button class="prog-chip' + chipClass + '" type="button" data-action="apply-progress" data-ex="' + index + '" title="' + esc(ex.progression.text || "") + '">' + esc(ex.progression.chip) + "</button></div>" + '<p class="progress-hint">' + esc(ex.progression.text) + "</p>";
       } else if (ex.progression && ex.progression.text) {
         hintProg = '<p class="progress-hint' + (ex.progression.addKg ? " up" : "") + '">' + esc(ex.progression.text) + "</p>";
-      } else if (pe && typeof pe.suggestNextLoad === "function") {
-        var smart = pe.suggestNextLoad(ex);
-        if (smart && smart.label) {
-          var sCls = smart.kind === "down" ? " is-down" : (smart.kind === "keep" ? " is-keep" : "");
-          hintProg = '<div class="prog-row"><button class="prog-chip' + sCls + '" type="button" data-action="apply-smart-load" data-ex="' + index + '" data-kg="' + esc(String(smart.kg)) + '">' + esc(smart.label) + '</button></div>';
-        }
       }
       var sets = ex.sets.map(function (set, setIndex) {
         var locked = !!(set.saved || set.queued);
@@ -9746,17 +9659,6 @@
       if (action === "apk-dismiss") {
         apkUpdateDismissed = true;
         render(true);
-        return;
-      }
-      if (action === "apply-smart-load") {
-        var slEx = ensureDraft(selected)[Number(button.dataset.ex)];
-        var slKg = String(button.dataset.kg || "").replace(".", ",");
-        if (slEx && slKg) {
-          (slEx.sets || []).forEach(function (st) { if (!st.saved && !st.queued) st.kg = slKg; });
-          haptic(14);
-          persistDrafts();
-          render(true);
-        }
         return;
       }
       if (action === "export-nutritionist") {
