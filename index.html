@@ -7,13 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.50.0"></script>
-  <script src="./assets/enhancements.js?v=3.50.0"></script>
-  <script src="./assets/calc.js?v=3.50.0"></script>
-  <script src="./assets/data.js?v=3.50.0"></script>
-  <script src="./assets/dashboard.js?v=3.50.0"></script>
-  <script src="./assets/trainer-report.js?v=3.50.0"></script>
-  <script src="./assets/calorie-balance.js?v=3.50.0"></script>
+  <script src="./assets/coach.js?v=3.51.0"></script>
+  <script src="./assets/enhancements.js?v=3.51.0"></script>
+  <script src="./assets/calc.js?v=3.51.0"></script>
+  <script src="./assets/data.js?v=3.51.0"></script>
+  <script src="./assets/dashboard.js?v=3.51.0"></script>
+  <script src="./assets/trainer-report.js?v=3.51.0"></script>
+  <script src="./assets/calorie-balance.js?v=3.51.0"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -62,8 +62,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.50.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.50.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.51.0">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.51.0">
 </head>
 <body>
   <div class="shell">
@@ -72,7 +72,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.50.0</span></h1>
+          <h1>Palestra <span class="ver">v3.51.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -279,6 +279,7 @@
     var detailReturnView = "records";
     var recordModel = null;
     var historyQuery = "";
+    var historyExactDate = "";
     var historyCode = "all";
     var historyPeriod = "all";
     var historyExercise = "all";
@@ -2012,6 +2013,15 @@
     var sessionStartedAt = 0;
     var lastHealthWindow = null;
 
+    function savedSessionKey(){return dateValue+"|"+selected;}
+    function recordSeriesTime(key,name,id){
+      if(dateValue!==todayIso()||!id)return;
+      var m=loadJsonPref("palestra-set-times")||{}, rows=m[key]||[];
+      rows=rows.filter(function(r){return r.id!==id;});
+      rows.push({id:id,name:name,at:Date.now()});m[key]=rows;
+      Object.keys(m).sort().slice(0,-60).forEach(function(k){delete m[k];});
+      try{localStorage.setItem("palestra-set-times",JSON.stringify(m));}catch(e){}
+    }
     function sessionClockKey(code, date) { return "palestra-session-start-v2:" + date + "|" + code; }
     function markSessionStart() {
       var now = Date.now();
@@ -2716,6 +2726,7 @@
     }
 
     function cancelRest(fromNative) {
+      closeRestObservation(fromNative?0:Date.now());
       stopRest();
       if (!fromNative) { var nb = nativeRest(); if (nb) { try { nb.stopRest(); } catch (err) {} } }
       restJustFinished = false;
@@ -2733,12 +2744,33 @@
       restEndTimeout = setTimeout(restTick, Math.max(0, restEndAt - Date.now()) + 20);
     }
 
+    function exerciseRest(name) {
+      var m=loadJsonPref("palestra-rest-by-exercise")||{}, n=Number(m[name]);
+      return n>0?clampRest(n):restDefault;
+    }
+    function setExerciseRest(name,delta) {
+      var m=loadJsonPref("palestra-rest-by-exercise")||{};
+      m[name]=clampRest(exerciseRest(name)+delta);
+      try{localStorage.setItem("palestra-rest-by-exercise",JSON.stringify(m));}catch(e){}
+    }
+    function closeRestObservation(end) {
+      var pending=loadJsonPref("palestra-rest-observation")||null;
+      if(!pending)return;
+      try{localStorage.removeItem("palestra-rest-observation");}catch(e){}
+      if(!end||end<pending.at||end-pending.at>30*60000)return;
+      var m=loadJsonPref("palestra-rest-observations")||{}, rows=m[pending.key]||[];
+      rows.push({name:pending.name,seconds:Math.round((end-pending.at)/1000),at:pending.at});m[pending.key]=rows;
+      Object.keys(m).sort().slice(0,-60).forEach(function(k){delete m[k];});
+      try{localStorage.setItem("palestra-rest-observations",JSON.stringify(m));}catch(e){}
+    }
     function startRest(ctx) {
+      closeRestObservation(Date.now());
       stopRest();
       restCtx = { ex: (ctx && ctx.ex) ? String(ctx.ex) : "", set: (ctx && Number(ctx.set)) || 0, of: (ctx && Number(ctx.of)) || 0 };
-      restLeft = restDefault;
-      restTotal = restDefault;
-      restEndAt = Date.now() + restDefault * 1000;
+      restLeft = exerciseRest(restCtx.ex);
+      restTotal = restLeft;
+      restEndAt = Date.now() + restLeft * 1000;
+      if(dateValue===todayIso()&&restCtx.ex)try{localStorage.setItem("palestra-rest-observation",JSON.stringify({key:savedSessionKey(),name:restCtx.ex,at:Date.now()}));}catch(e){}
       restRunning = true;
       restJustFinished = false;
       restWarned = {};
@@ -2794,6 +2826,7 @@
     }
 
     function finishRest() {
+      closeRestObservation(restEndAt||0);
       var late = restEndAt ? Date.now() - restEndAt : 0;
       stopRest();
       restLeft = 0;
@@ -3124,6 +3157,8 @@
       var bar = document.getElementById("timerBar");
       if (!bar) return;
       var parts = restParts();
+      var focusVal=document.querySelector('[data-focus-rest-value]');
+      if(focusVal){focusVal.textContent=restRunning?formatRest(restLeft):(restJustFinished?"Finito":"—");var pill=focusVal.closest(".focus-rest-pill");if(pill)pill.hidden=!restRunning&&!restJustFinished;}
       var sig = (restRunning ? 1 : 0) + "|" + (restJustFinished ? 1 : 0) + "|" + restLeft + "|" + restDefault + "|" + restTotal + "|" + (restSound.watchOnly ? 1 : 0) + "|" + parts.label;
       if (sig === _lastTimerSig) return;
       _lastTimerSig = sig;
@@ -3352,7 +3387,7 @@
 
     function coachHealthForToday() {
       if (!healthCache || healthCache.error) return healthCache;
-      var hc = Object.assign({},healthCache);
+      var hc = Object.assign({},healthCache,{readAt:healthReadAt});
       if (!healthReadAt || nowPartsRome(new Date(healthReadAt)).date !== todayIso()) {
         delete hc.steps; delete hc.caloriesBurned; delete hc.distanceKm;
       }
@@ -3369,6 +3404,7 @@
       });
     }
 
+    var todayCalendarDate="";
     function paintToday() {
       if (!data) return '<section class="status">Carico la giornata…</section>';
       var code = selected || data.suggested || "A", w = workoutOf(code);
@@ -3377,10 +3413,20 @@
       list.forEach(function (e) { if (!e.skipped) (e.sets || []).forEach(function (st) { count++; if (st.done || st.saved || st.queued) done++; }); });
       var m = gmModel();
       var model = window.PalestraDashboard.metrics(data, 28);
-      var heat = model.calendar.map(function (d) {
+      var heatDays=model.calendar||[],first=heatDays[0]&&heatDays[0].date;
+      var offset=first?(parseIsoDate(first).getDay()+6)%7:0;
+      var heat = ["L","M","M","G","V","S","D"].map(function(d){return '<span class="heat-weekday">'+d+'</span>';}).join("")+Array(offset).fill('<span aria-hidden="true"></span>').join("")+heatDays.map(function (d) {
+        var codes=((data&&data.recent)||[]).filter(function(x){return x.date===d.date;}).map(function(x){return x.code;}).filter(Boolean);
+        codes=Array.from(new Set(codes));
         var level = d.sets ? Math.min(4, Math.ceil(d.sets / 5)) : 0;
-        return '<span class="today-heat-cell heat-' + level + '" title="' + esc(itDate(d.date) + ": " + d.sets + " serie") + '" aria-label="' + esc(itDate(d.date) + ": " + d.sets + " serie") + '"></span>';
+        var label=itDate(d.date)+": "+d.sets+" serie"+(codes.length?" · "+codes.join("/"): "");
+        return '<button type="button" class="today-heat-cell heat-'+level+(d.date===data.today?' heat-today':'')+'" data-action="today-calendar-day" data-date="'+esc(d.date)+'" aria-label="'+esc(label)+'"><b>'+Number(d.date.slice(-2))+'</b><small>'+esc(codes.join("/")||"–")+'</small></button>';
       }).join("");
+      var calendarDetail="";
+      if(todayCalendarDate){
+        var matches=((data&&data.recent)||[]).filter(function(x){return x.date===todayCalendarDate;});
+        calendarDetail='<div class="today-calendar-detail"><b>'+esc(itDate(todayCalendarDate))+'</b>'+ (matches.length?matches.map(function(x){return '<p>Scheda '+esc(x.code||"—")+' · '+esc(seriesWord(x.sets||0))+' · '+esc(itNum(x.tonnage||0))+' kg</p>';}).join("")+'<button class="secondary" data-action="today-calendar-history" type="button">Apri diario ›</button>':'<p class="muted">Nessun allenamento registrato.</p>')+'</div>';
+      }
       var pe = window.PalestraEnhancements;
       var volumeCatalog = exerciseCatalog();
       var muscles = pe ? pe.renderMuscleVolumeHtml(pe.computeWeeklyMuscleVolume(data.recent || [], data.today, function(name) { return volumeCatalog[name]; }), true) : "";
@@ -3390,11 +3436,23 @@
       return '<section class="today-screen"><div class="today-intro"><p class="eyebrow">' + esc(itDate(data.today)) + '</p><h2>Ciao Christian.</h2></div>' +
         '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div><button type="button" class="today-start" data-action="view-editor">' + (done && done < count ? "Continua allenamento" : "Apri allenamento") + ' <span aria-hidden="true">→</span></button></article>' +
         (m ? paintGmToday() : "") + health +
-        '<article class="card today-card"><div class="today-card-title"><h3>Costanza</h3><button class="ghost" data-action="history" type="button">Diario ›</button></div><p class="muted">Ultimi 28 giorni · quantità di serie registrate</p><div class="today-heat" role="group" aria-label="Allenamenti degli ultimi 28 giorni">' + heat + '</div><div class="today-card-footer"><b>' + model.weekDays + ' giorni attivi</b><span class="muted">Ultimi 7 giorni</span></div></article>' +
+        '<article class="card today-card"><div class="today-card-title"><h3>Costanza</h3><button class="ghost" data-action="history" type="button">Diario ›</button></div><p class="muted">Ultimi 28 giorni · giorno e scheda registrata</p><div class="today-heat" role="group" aria-label="Allenamenti degli ultimi 28 giorni">' + heat + '</div>'+calendarDetail+'<div class="today-card-footer"><b>' + model.weekDays + ' giorni · ultimi 7</b><span class="muted">'+heatDays.filter(function(d){return d.sets>0;}).length+' / 28 giorni</span></div></article>' +
         muscles +
         '<div class="today-links"><button class="secondary" type="button" data-action="charts">Analizza progressi ›</button><button class="secondary" type="button" data-action="weight">Peso e dieta ›</button><button class="secondary" type="button" data-action="report">Report trainer ›</button></div></section>';
     }
 
+    function sessionClockLabel() {
+      if(dateValue!==todayIso())return "";
+      var start=0;try{start=Number(localStorage.getItem(sessionClockKey(selected,dateValue))||0);}catch(e){}
+      if(start>0&&Date.now()-start<6*3600000&&start<=Date.now())return 'Iniziato alle '+esc(new Date(start).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"}));
+      return '<button type="button" class="secondary" data-action="start-session">Avvia cronometro sessione</button>';
+    }
+    function sessionNavigation(list) {
+      return '<details class="session-jump" data-keep-open="session-jump"><summary>Vai a esercizio · '+list.length+'</summary><div>'+list.map(function(ex,i){var st=draftSaveStats([ex]);return '<button type="button" class="secondary" data-action="jump-exercise" data-ex="'+i+'">'+(i+1)+'. '+esc(ex.name)+' · '+(ex.skipped?'Saltato':st.done+'/'+st.total)+'</button>';}).join("")+'</div></details>';
+    }
+    function confirmedStats(list) {
+      return draftStats(list.map(function(ex){return Object.assign({},ex,{sets:ex.sets.filter(function(st){return st.done||st.saved||st.queued;})});}));
+    }
     function paintEditor() {
       var workout = workoutOf(selected);
       var list = ensureDraft(selected);
@@ -3438,12 +3496,13 @@
       var restRow = '<div class="rest-set"><span class="rest-label">Riposo: <strong id="restDefaultLabel">' + esc(formatRest(restDefault)) + "</strong></span>" +
         '<button class="ghost" type="button" data-action="rest-default-minus" aria-label="Togli 15 secondi di riposo"' + restMinusOff + ">−</button>" +
         '<button class="ghost" type="button" data-action="rest-default-plus" aria-label="Aggiungi 15 secondi di riposo"' + restPlusOff + ">+</button></div>";
-      var saveSt = draftSaveStats(list);
+      var saveSt = draftSaveStats(list), confirmed=confirmedStats(list);
       var allSaved = saveSt.total > 0 && saveSt.unsavedDone === 0 && saveSt.unsavedUndone === 0;
       var saveLabel = "Salva sessione";
       if (saving) saveLabel = "Salvo…";
       else if (allSaved) saveLabel = saveSt.queued ? "In coda…" : "Sessione salvata ✓";
       else if (saveSt.unsavedDone > 0 && saveSt.unsavedUndone > 0) saveLabel = "Salva fatti (" + saveSt.unsavedDone + ")";
+      else if (!saveSt.unsavedDone && saveSt.unsavedUndone) saveLabel="Verifica e salva";
       else if (saveSt.unsavedDone > 0 && saveSt.saved > 0) saveLabel = "Completa (" + saveSt.unsavedDone + ")";
       return '<section class="editor editor-operational">' + updateBannerHtml +
         '<div class="choices">' + choices + "</div>" +
@@ -3451,11 +3510,11 @@
         '<details class="editor-options" data-keep-open="session-options"><summary>Timer · ' + esc(formatRest(restDefault)) + ' · Opzioni</summary>' + restRow +
         '<p class="last-line">' + last + '</p><p class="prog-rule">I suggerimenti usano due sessioni comparabili e RIR registrato. Tocca il suggerimento o «ultima» per copiare i valori: non cambio i carichi da solo.</p></details>' +
         readinessHtml + standaloneRecoveryHtml +
-        sessionProgress(list) +
+        sessionProgress(list) + '<div class="session-clock">'+sessionClockLabel()+'</div>' + sessionNavigation(list) +
         (editorNotice ? '<div class="editor-notice"><span>' + esc(editorNotice) + '</span><button class="ghost" type="button" data-action="dismiss-editor-notice" aria-label="Chiudi avviso">×</button></div>' : "") +
         (errorText ? '<p class="alert">' + esc(errorText) + "</p>" : "") +
         cards +
-        '<div class="bar"><p>' + esc(seriesWord(stats.sets)) + " · " + esc(itNum(stats.tonnage)) + " kg" + preview + "</p>" +
+        '<div class="bar"><p>' + esc(confirmed.sets+'/'+stats.sets+' serie confermate')+'<br>'+esc(itNum(confirmed.tonnage)+' / '+itNum(stats.tonnage)+' kg previsti') + "</p>" +
         '<button class="primary" id="saveBtn" type="button" data-action="save"' + (saving || stats.sets === 0 || allSaved ? " disabled" : "") + ">" +
         saveLabel + "</button></div>" + focusOverlayHtml + "</section>";
     }
@@ -3474,6 +3533,7 @@
       var ssCls = ssGrp ? (" is-superset is-superset-" + ssGrp) : "";
       var ssTag = ssGrp ? ('<span class="ss-row"><span class="ss-badge">' + esc(ssLabel) + '</span></span>') : "";
       var ssBtn = cardio ? "" : '<button class="ss-btn' + (ssGrp ? ' is-linked' : '') + '" type="button" data-action="superset-cycle" data-ex="' + index + '" title="Lega in superset o circuito (A, B, C)">🔗 ' + (ssGrp ? ('Superset ' + esc(ssGrp)) : 'Superset') + '</button>';
+      var hasLockedEarly = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
       var subBtn = (!cardio && !hasLockedEarly && pe && typeof pe.suggestExerciseSubstitutes === "function")
         ? ' <button class="ss-btn" type="button" data-action="toggle-sub-picker" data-ex="' + index + '" title="Attrezzo occupato? Sostituisci">⇄ Sostituisci</button>'
         : "";
@@ -3482,7 +3542,7 @@
             return '<button class="secondary sub-chip" type="button" data-action="apply-sub" data-ex="' + index + '" data-name="' + esc(cand) + '">⇄ ' + esc(cand) + '</button>';
           }).join("") + '</div>')
         : "";
-      var hasLockedEarly = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
+      
       var wuBtn = (!cardio && index === 0 && !hasLockedEarly && pe && !pe.hasWarmupSets(ex))
         ? '<button class="warmup-btn" type="button" data-action="add-warmup" data-ex="' + index + '" title="Aggiunge 2–3 serie progressive di riscaldamento">🔥 Riscaldamento</button>'
         : "";
@@ -3520,7 +3580,7 @@
           '<div>' + rightCtrl +
           "</div></div><div class=\"grids" + (cardio ? " one" : "") + "\">" +
           '<div class="field"><span>' + (cardio ? "Minuti" : "Rip") + '</span><div class="stepper"><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="-1" aria-label="Diminuisci, serie ' + (setIndex + 1) + '"' + disAttr + '>−</button><input name="rip-' + index + "-" + setIndex + '" inputmode="decimal" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" value="' + esc(set.reps) + '" aria-label="' + (cardio ? "Minuti" : "Ripetizioni") + " serie " + (setIndex + 1) + '"' + disAttr + '><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="1" aria-label="Aumenta, serie ' + (setIndex + 1) + '"' + disAttr + '>+</button></div></div>' +
-          kg + '</div><div class="extra"><input name="rir-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="rir" value="' + esc(set.rir) + '" placeholder="RIR" aria-label="RIR serie ' + (setIndex + 1) + '" maxlength="24"' + disAttr + '><input name="nota-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="note" value="' + esc(set.note) + '" placeholder="' + (cardio ? "Velocità, pendenza…" : "Nota") + '" aria-label="Nota serie ' + (setIndex + 1) + '" maxlength="300"' + disAttr + '></div></div>';
+          kg + '</div><details class="set-extra" data-keep-open="extra-'+esc(set.clientId||index+'-'+setIndex)+'"><summary>RIR e nota'+(set.rir!==''&&set.rir!=null?' · RIR '+esc(set.rir):'')+(set.note?' · nota presente':'')+'</summary><p class="muted pc-note">RIR: ripetizioni che ritieni di poter ancora eseguire.</p><div class="extra"><input name="rir-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="rir" value="' + esc(set.rir) + '" placeholder="RIR" aria-label="RIR serie ' + (setIndex + 1) + '" maxlength="24"' + disAttr + '><input name="nota-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="note" value="' + esc(set.note) + '" placeholder="' + (cardio ? "Velocità, pendenza…" : "Nota") + '" aria-label="Nota serie ' + (setIndex + 1) + '" maxlength="300"' + disAttr + '></div></details></div>';
       }).join("");
       var source = ex.source === "log" ? "Come l’ultima volta" : "Dalla scheda: nel diario non c’è ancora";
       var hint = ex.hint ? '<p class="hint">' + esc(ex.hint) + "</p>" : "";
@@ -3530,6 +3590,7 @@
       return '<article class="card' + ssCls + '" data-ex-card="' + index + '"><div class="card-top"><div><p class="muscle">' + esc(ex.muscle || "Extra") + ssTag + "</p><h3>" + esc(ex.name) + "</h3>" + howto + " " + ssBtn + subBtn + wuBtn + subPickerHtml + hint + cue + "</div>" +
         (hasLockedInEx ? "" : '<button class="text-btn" type="button" data-action="skip" data-ex="' + index + '">Salta</button>') + "</div>" +
         last + hintProg +
+        '<details class="exercise-rest" data-keep-open="rest-ex-'+index+'"><summary>Recupero · '+esc(formatRest(exerciseRest(ex.name)))+'</summary><button class="ghost" data-action="exercise-rest-minus" data-ex="'+index+'" type="button">−15s</button><button class="ghost" data-action="exercise-rest-plus" data-ex="'+index+'" type="button">+15s</button></details>' +
         '<p class="source">' + source + "</p>" + sets +
         '<div class="card-actions"><button class="text-btn" type="button" data-action="add" data-ex="' + index + '">Aggiungi serie</button></div></article>';
     }
@@ -3562,6 +3623,11 @@
         : (lastHealthWindow && lastHealthWindow.start && lastHealthWindow.end > lastHealthWindow.start
             ? Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000))
             : 0);
+      var timeRows=(loadJsonPref("palestra-set-times")||{})[summary.date+"|"+summary.code]||[];
+      var intervals=timeRows.slice(1).map(function(r,i){return Math.round((r.at-timeRows[i].at)/1000);}).filter(function(n){return n>0&&n<1800;});
+      var intervalNote=intervals.length?'<p class="muted">Intervallo medio tra conferme serie: '+esc(formatRest(Math.round(intervals.reduce(function(a,b){return a+b;},0)/intervals.length)))+' (include esecuzione e recupero; non è il solo recupero).</p>':"";
+      var rests=(loadJsonPref("palestra-rest-observations")||{})[summary.date+"|"+summary.code]||[];
+      if(rests.length)intervalNote+='<p class="muted">Recuperi cronometrati: '+rests.length+' · media '+esc(formatRest(Math.round(rests.reduce(function(n,r){return n+r.seconds;},0)/rests.length)))+' (non include le pause oltre il timer).</p>';
       var sessionGridHtml = peConfirm
         ? peConfirm.renderSessionSummaryGridHtml(summary, prs, durMinConfirm, {
             queued: !!(summary && summary.queued),
@@ -3576,7 +3642,7 @@
       return '<section class="confirm"><p class="eyebrow">' + eyebrow + '</p><h2>' + esc(summary.code) + " · " + esc(itDate(summary.date)) + "</h2>" +
         celebrate +
         gmConfirmHtml +
-        sessionGridHtml +
+        sessionGridHtml + intervalNote +
         '<div class="stat"><b>' + esc(seriesWord(summary.sets)) + '</b><span class="muted">' + esc(itNum(summary.tonnage)) + " kg di tonnellaggio</span></div>" +
         paintHealthBits(summary && summary.date, summary && summary.code) +
         addedLine +
@@ -3721,6 +3787,7 @@
 
       return (model.entries || []).filter(function (entry) {
         var s = entry.session;
+        if (historyExactDate && s.date!==historyExactDate) return false;
         if (historyCode !== "all" && s.code !== historyCode) return false;
         if (cutoff && (!s.date || s.date < cutoff)) return false;
         if (historyExercise !== "all") {
@@ -3734,6 +3801,7 @@
 
     function historyActiveFilterCount() {
       var n = 0;
+      if (historyExactDate) n += 1;
       if (String(historyQuery || "").trim()) n += 1;
       if (historyCode !== "all") n += 1;
       if (historyPeriod !== "all") n += 1;
@@ -3825,7 +3893,7 @@
       var filtered = filterHistoryEntries(model);
       var activeCount = historyActiveFilterCount();
       var metaBar = activeCount
-        ? '<div class="history-meta-bar"><span>' + filtered.length + (filtered.length === 1 ? " sessione trovata" : " sessioni trovate") + " su " + all.length + '</span><button class="ghost" type="button" data-action="history-reset">Azzera filtri</button></div>'
+        ? '<div class="history-meta-bar"><span>' + (historyExactDate?esc(itDate(historyExactDate))+' · ':'')+filtered.length + (filtered.length === 1 ? " sessione trovata" : " sessioni trovate") + " su " + all.length + '</span><button class="ghost" type="button" data-action="history-reset">Azzera filtri</button></div>'
         : "";
       if (!filtered.length) return metaBar + emptyState("Nessuna sessione trovata", "Prova a cambiare filtro o testo di ricerca.");
 
@@ -8617,8 +8685,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.50.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.50.0</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.51.0. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.51.0</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9382,7 +9450,7 @@
         historyQuery = ""; viewNeedsPaint.history = true; render(true); return;
       }
       if (action === "history-reset") {
-        historyQuery = ""; historyCode = "all"; historyPeriod = "all"; historyExercise = "all";
+        historyExactDate=""; historyQuery = ""; historyCode = "all"; historyPeriod = "all"; historyExercise = "all";
         viewNeedsPaint.history = true; haptic(10); render(true); return;
       }
       if (action === "history-exercise") {
@@ -9391,7 +9459,9 @@
         detailReturnView = "history"; view = "record-detail"; viewNeedsPaint["record-detail"] = true;
         haptic(10); render(); return;
       }
-      if (action === "history") { view = "history"; errorText = ""; render(); nativeHealthKick(); return; }
+      if (action === "today-calendar-day") { todayCalendarDate=button.dataset.date; render(true); return; }
+      if (action === "today-calendar-history") { historyQuery=""; historyCode="all"; historyPeriod="all"; historyExercise="all"; historyExactDate=todayCalendarDate; view="history"; viewNeedsPaint.history=true; render(); return; }
+      if (action === "history") { historyExactDate=""; viewNeedsPaint.history=true; view = "history"; errorText = ""; render(); nativeHealthKick(); return; }
       if (action === "charts") { view = "charts"; errorText = ""; render(); nativeHealthKick(); return; }
       if (action === "annual-year") {
         calendarYearOffset=Math.min(0,Math.max(-20,calendarYearOffset+Number(button.getAttribute("data-direction")||0)));
@@ -9548,6 +9618,8 @@
       if (action === "cfg-paste") { cfgPaste_(); return; }
       if (action === "cfg-use") { cfgUse_(); return; }
       if (action === "flush") { flushQueue(true); return; }
+      if(action==="start-session"){markSessionStart();render(true);return;}
+      if (action === "jump-exercise") { var node=document.querySelector('.editor-operational [data-ex-card="'+Number(button.dataset.ex)+'"]'); if(node)node.scrollIntoView({block:"start",behavior:"smooth"}); return; }
       if (action === "pick") { selected = button.dataset.code; errorText = ""; render(true); return; }
       if (action === "apply-progress") {
         var progEx = ensureDraft(selected)[Number(button.dataset.ex)];
@@ -9615,9 +9687,11 @@
             startRest({ ex: doneEx && doneEx.name, set: setIdxDone + 1, of: doneEx && doneEx.sets ? doneEx.sets.length : 0 });
           }
           markSessionStart();
+          recordSeriesTime(savedSessionKey(),doneEx.name,doneSet.clientId);
           nativeArmSet(exIdxDone, setIdxDone);
           gmCelebrateSet(doneEx && doneEx.name, liveItems);
         } else {
+          var tm=loadJsonPref("palestra-set-times")||{};if(tm[savedSessionKey()]){tm[savedSessionKey()]=tm[savedSessionKey()].filter(function(r){return r.id!==doneSet.clientId;});try{localStorage.setItem("palestra-set-times",JSON.stringify(tm));}catch(e){}}
           haptic(10);
           try {
             var nRel = nativeV3();
@@ -9626,7 +9700,8 @@
         }
         persistDrafts();
         render(true);
-        if (scrollToExIdx >= 0) {
+        if(focusModeOpen&&scrollToExIdx>=0){focusExIndex=scrollToExIdx;render(true);}
+        if (scrollToExIdx >= 0 && !focusModeOpen) {
           setTimeout(function () {
             var el = document.querySelector('[data-ex-card="' + scrollToExIdx + '"]');
             if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -9704,7 +9779,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.50.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.51.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9781,7 +9856,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.50.0");
+          window.PalestraEnhancements.openChangelogModal("v3.51.0");
         }
         return;
       }
@@ -9965,6 +10040,8 @@
         render(true);
         return;
       }
+      if(action==="exercise-rest-minus"||action==="exercise-rest-plus"){var re=ensureDraft(selected)[Number(button.dataset.ex)];if(re){setExerciseRest(re.name,action==="exercise-rest-minus"?-15:15);render(true);}return;}
+      if(action==="rest-minus-30"||action==="rest-plus-30"){adjustRunningRest(action==="rest-minus-30"?-30:30);return;}
       if (action === "rest-minus") {
         adjustRunningRest(-REST_STEP);
         haptic(8);
@@ -10074,7 +10151,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.50.0"
+          version: "v3.51.0"
         });
         return;
       }
@@ -10094,7 +10171,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.50.0"
+          version: "v3.51.0"
         });
         return;
       }
@@ -11037,7 +11114,7 @@
       });
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.50.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.51.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

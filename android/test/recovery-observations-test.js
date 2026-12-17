@@ -42,7 +42,7 @@ test("single HR value cannot produce fake sparkline or zones",()=>{
 test("real chart shows exactly actual distinct observed points",()=>{
  const hc={hrvHistory:rows([40,43,39])};
  const html=pe.renderRecoveryIndicatorsHtml(hc,[],today,3,null);
- assert.equal((html.match(/<circle cx=/g)||[]).length,3);assert.ok(html.includes("2026-12-11 · 40"));assert.ok(html.includes("2026-12-13 · 39"));
+ assert.equal((html.match(/<circle cx=/g)||[]).length,3);assert.ok(html.includes("11/12/2026 · 40"));assert.ok(html.includes("13/12/2026 · 39"));
 });
 test("hero no generated sleep or readiness scores",()=>{
  const r=pe.computeReadiness({sleep:{last:{date:today,minutes:405}}},[],today);

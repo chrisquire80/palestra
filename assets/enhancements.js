@@ -624,13 +624,13 @@
       var ss = restInfo.left % 60;
       var formatted = (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
       restHtml = '<div class="focus-rest-pill">' +
-        '<span>⏱ Recupero <b class="tabular-nums">' + formatted + '</b>' +
+        '<span>⏱ Recupero <b class="tabular-nums" data-focus-rest-value>' + formatted + '</b>' +
         (restInfo.volumeHint ? '<small style="display:block;font-size:0.7rem;opacity:0.75">Tasti Volume ± = ±15s</small>' : '') +
         '</span>' +
         '<div class="focus-rest-acts">' +
-        '<button type="button" data-action="rest-minus">−15s</button>' +
-        '<button type="button" data-action="rest-plus">+15s</button>' +
-        '<button type="button" data-action="rest-stop">Ferma</button>' +
+        '<button type="button" data-action="rest-minus">−15s</button>' + '<button type="button" data-action="rest-minus-30">−30s</button>' +
+        '<button type="button" data-action="rest-plus">+15s</button>' + '<button type="button" data-action="rest-plus-30">+30s</button>' +
+        '<button type="button" data-action="rest-skip">Ferma</button>' +
         '</div></div>';
     }
     var kgBlock = cardio ? "" :
@@ -876,11 +876,19 @@
     var cap = Math.max.apply(null, [1].concat(groups.map(function(g){return Math.max(g.sets,g.secondary,g.previous); })));
     var rows = groups.filter(function(g){ return g.sets || g.secondary || g.previous || g.previousSecondary; }).map(function(g) {
       var delta = g.sets - g.previous;
+      var armInfo="";
+      if(g.key==="Braccia"){
+        var bi=0,tri=0,other=0;
+        g.exercises.forEach(function(e){if(/french|push.?down|kickback|tricip/i.test(e.name))tri+=e.sets;else if(/curl|hammer|scott|bicip/i.test(e.name))bi+=e.sets;else other+=e.sets;});
+        armInfo='<p class="pc-note">Serie dirette: bicipiti '+bi+' · tricipiti '+tri+(other?' · non attribuite '+other:'')+'</p>';
+      }
       var detail = g.exercises.map(function(e) {
-        return '<div class="vol-ex-row"><span>' + escHtml(e.name) + '</span><b>' +
+        var sub=g.key==="Braccia"?( /french|push.?down|kickback|tricip/i.test(e.name)?" · tricipiti":/curl|hammer|scott|bicip/i.test(e.name)?" · bicipiti":""):"";
+        return '<div class="vol-ex-row"><span>' + escHtml(e.name+sub) + '</span><b>' +
           (e.sets ? e.sets + ' princ.' : '') + (e.sets && e.secondary ? ' · ' : '') +
           (e.secondary ? e.secondary + ' sec. stim.' : '') + '</b></div>';
       }).join("");
+      if(compact) return '<div class="vol-row vol-compact"><div class="vol-row-head"><b>'+escHtml(g.key)+'</b><span>'+g.sets+' / '+g.previous+'</span></div><div class="vol-track"><div class="vol-fill" style="width:'+100*g.sets/cap+'%"></div></div><div class="vol-track vol-prior"><div class="vol-fill" style="width:'+100*g.previous/cap+'%"></div></div>'+ (detail?'<details data-keep-open="muscle-'+escHtml(g.key)+'"><summary>'+g.secondary+' secondarie stimate · esercizi</summary>'+armInfo+detail+'</details>':'')+'</div>';
       return '<div class="vol-row"><div class="vol-row-head"><b>' + escHtml(g.key) + '</b><span>' +
         g.sets + ' principali · ' + g.secondary + ' secondarie st.</span></div>' +
         '<div class="vol-track" aria-hidden="true"><div class="vol-fill" style="width:' + Math.round(100*g.sets/cap) + '%"></div></div>' +
@@ -891,7 +899,7 @@
     return '<article class="card chart-card vol-balance-card" data-chart="muscle-balance">' +
       '<h3>Volume per gruppo muscolare</h3><p class="muted">Ultimi 7 giorni vs 7 precedenti · storico disponibile</p>' +
       '<div class="vol-summary"><b>' + total + ' serie principali</b><span>Precedenti: ' + previous + '</span></div>' +
-      '<p class="muted vol-note">Una serie conta una volta nel totale. Il coinvolgimento secondario è stimato dal tipo di esercizio e non si somma al totale; esclusi cardio e riscaldamento indicato.</p>' +
+      (compact?'<p class="muted pc-note">Verde: attuali · Grigio: precedenti. Apri i gruppi per le serie secondarie stimate.</p>':'')+'<p class="muted vol-note">Una serie conta una volta nel totale. Il coinvolgimento secondario è stimato dal tipo di esercizio e non si somma al totale; esclusi cardio e riscaldamento indicato.</p>' +
       (rows ? '<div class="vol-balance-list">' + rows + '</div>' : '<p class="muted">Nessuna serie valida nello storico degli ultimi 14 giorni.</p>') +
       (compact ? '<button class="ghost" type="button" data-action="charts">Dettaglio nei progressi ›</button>' : '') + '</article>';
   }
@@ -899,7 +907,7 @@
   function renderSessionSummaryGridHtml(summary, prs, durationMin, syncFlags) {
     var durText = durationMin && durationMin > 0 ? (durationMin + " min") : "—";
     var prCount = Array.isArray(prs) ? prs.length : 0;
-    var deltaText = summary && summary.delta > 0 ? ("+" + Math.round(summary.delta) + "%") : (summary && summary.delta < 0 ? (Math.round(summary.delta) + "%") : "=");
+    var deltaText = summary && summary.delta > 0 ? ("+" + Math.round(summary.delta) + " kg") : (summary && summary.delta < 0 ? (Math.round(summary.delta) + " kg") : "=");
     var flags = syncFlags || {};
     var chips = '<div class="sync-chips">' +
       '<span class="sync-chip' + (flags.queued ? ' is-pending' : '') + '">' + (flags.queued ? 'Foglio in coda' : 'Foglio Log ✓') + '</span>' +
@@ -1197,6 +1205,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.51.0",date:"17 dicembre 2026",title:"Allenamento e analisi più pratici",items:["Confronti visuali e calendario con giorni e schede.","Serie compatte, RIR espandibile, volume confermato distinto da quello previsto.","Cronometro sessione, recuperi per esercizio e navigazione rapida."]},
     {version:"v3.50.0",date:"17 dicembre 2026",title:"Oggi e Allenati più semplici",items:["Coach unico con dati salute espliciti, serie per giornata attiva e confronto grafico.","Più confronti tra esercizi, date italiane e motivazioni delle proposte.","Allenati senza dashboard duplicata: esercizi, timer, Focus e salvataggio subito accessibili."]},
     {version:"v3.49.0",date:"17 dicembre 2026",title:"Coach personale e dati verificabili",items:["Durata allenamenti ricostruita dalle serie e orari disponibili.","Volume per gruppo muscolare e confronti tra esercizi omogenei.","Progressione dei carichi basata su due sessioni comparabili.","Recupero con dati datati, senza punteggi inventati.","Bilancio energetico distinto dai pasti realmente registrati."]},
     {version:"v3.48.0",date:"16 dicembre 2026",title:"Bilancio calorico e calendario annuale",items:["Hotfix Android 1.0.38: durata ricostruita dalle serie, pesi/circuito/cardio separati; sessioni generiche senza calorie escluse.","Separazione piano e pasti confermati, calorie watch senza doppio conteggio.","Calendario annuale e mappa muscolare basata sulle serie registrate.","Sincronizzazione multifinestra."]},

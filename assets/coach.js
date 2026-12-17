@@ -75,7 +75,7 @@
       if (!validDay(date,today) || value == null || ageDays(date,today)>14) return;
       var at = positive(r.at) || 0;
       var old = byDate[date];
-      if (!old || at >= old.at) byDate[date] = { date:date, value:value, at:at };
+      if (!old || at >= old.at) byDate[date] = { date:date, value:value, at:at, source:r.sourceName||r.source||"" };
     });
     return Object.keys(byDate).sort().map(function(d){return byDate[d];});
   }
@@ -151,7 +151,7 @@
       if(!(b>0))return;
       result.push({name:latest.name,code:latest.code,date:latest.date,previousDate:prev.date,
         sets:latest.performed.length,reps:latest.performed.map(function(st){return st.reps;}),
-        current:a,previous:b,delta:a-b,percent:(a-b)*100/b});
+        current:a,previous:b,delta:a-b,percent:(a-b)*100/b,loads:latest.performed.map(function(st,i){return {from:prev.performed[i].kg,to:st.kg,reps:st.reps};}),recent:rows.slice(0,5).filter(function(r){return r.comparable&&r.performed.length===latest.performed.length&&r.performed.every(function(st,i){return st.reps===latest.performed[i].reps;});}).reverse().map(function(r){return {date:r.date,value:vol(r)};})});
     });
     return result.sort(function(a,b){return b.date.localeCompare(a.date)||a.name.localeCompare(b.name);});
   }
@@ -216,7 +216,7 @@
   }
   function rankedComparisons(rows) {
     return (rows||[]).slice().sort(function(a,b){
-      return Number(/circuit/i.test(a.name))-Number(/circuit/i.test(b.name))||b.date.localeCompare(a.date)||a.name.localeCompare(b.name);
+      return Number(/circuit/i.test(a.name))-Number(/circuit/i.test(b.name))||Math.abs(b.percent)-Math.abs(a.percent)||b.date.localeCompare(a.date)||a.name.localeCompare(b.name);
     });
   }
   function weekSummary(m) {
@@ -237,7 +237,7 @@
       var v=r&&r[s[1]],l=v&&v.latest;
       var status=!l?"Non disponibile":v.current?"Oggi":"Ultima: "+fmtDay(l.date);
       var desc=v&&v.current&&v.baseline!=null?"Mediana personale "+s[2](v.baseline)+" · Δ "+signed(v.delta)+" "+s[3]+" ("+v.baselineDays+" gg)":v&&v.current?"Storico insufficiente per confronto":"Nessun confronto odierno";
-      return {label:s[0],value:l?s[2](l.value):"—",status:status,desc:desc};
+      return {label:s[0],value:l?s[2](l.value):"—",status:status,desc:desc,source:l&&l.source,points:v&&v.points||[]};
     });
   }
   function healthStrip(r,hc) {
@@ -248,10 +248,15 @@
     return '<div class="pc-health-grid" aria-label="Dati salute">'+cell("Passi",fmtCount(steps),steps==null?"Non disponibili":"Oggi")+
        rows.map(function(row){return cell(row.label,row.value,row.status);}).join("")+'</div>';
   }
-  function healthDetails(r) {
-    return recoveryRows(r).map(function(v){return coachLine(v.label,v.value+" · "+v.status+". "+v.desc+".");}).join("")+
+  function healthDetails(r,hc) {
+    return (hc&&hc.readAt?'<p class="muted pc-note">Ultima sincronizzazione: '+escHtml(new Date(hc.readAt).toLocaleString("it-IT"))+' · Health Connect</p>':'')+recoveryRows(r).map(function(v){return '<details><summary>'+escHtml(v.label+' · '+v.value)+'</summary>'+coachLine(v.label,v.status+". "+v.desc+". Fonte: "+(v.source||"Health Connect (app origine non disponibile)")+".")+miniSparklineSvg(v.points.filter(function(p){return ageDays(p.date,v.points[v.points.length-1].date)<7;}))+'</details>';}).join("")+
       '<p class="muted pc-note">Disponibilità dei dati: '+(r?r.fresh:0)+'/3 odierni, '+(r?r.comparable:0)+'/3 confrontabili. Non è un punteggio di recupero.</p>'+
       (r&&r.training&&r.training.rirCount?coachLine("Sforzo percepito","RIR 0–1 in "+r.training.lowRirCount+"/"+r.training.rirCount+" serie con RIR registrato negli ultimi 7 giorni."):'<p class="muted pc-note">RIR non disponibile nello storico recente.</p>');
+  }
+  function comparisonCard(c) {
+    var max=Math.max(1,c.current,c.previous);
+    var bars='<div class="pc-compare-bars" aria-hidden="true"><div class="pc-track"><i class="pc-prior" style="width:'+100*c.previous/max+'%"></i></div><div class="pc-track"><i class="pc-current" style="width:'+100*c.current/max+'%"></i></div></div>';
+    return '<details class="pc-comparison" data-keep-open="compare-'+escHtml(c.code+'-'+c.name)+'"><summary><span class="pc-compare-top"><b>'+escHtml(c.name)+'</b><span>'+escHtml(signed(c.percent))+'%</span></span><span class="pc-compare-meta">'+escHtml(fmtNum(c.previous)+' → '+fmtNum(c.current)+' kg · '+c.code)+'</span>'+bars+'</summary><p>'+escHtml(comparisonText(c))+'</p>'+ (c.loads||[]).map(function(x,i){return '<p class="pc-note">Serie '+(i+1)+' · '+escHtml(fmtNum(x.from)+' → '+fmtNum(x.to)+' kg × '+x.reps)+'</p>';}).join("")+miniSparklineSvg(c.recent||[])+'</details>';
   }
   function renderPersonalCoachHtml(m, compact, hc) {
     if(!m)return "";
@@ -262,15 +267,15 @@
     var recap='<div class="pc-week"><h4>Allenamenti · ultimi 7 giorni</h4><div class="pc-kpis"><div><strong>'+m.activeDays+'</strong><span>giorni registrati</span><small>Prima: '+m.previousDays+'</small></div><div><strong>'+ (w.average==null?"—":fmtNum(w.average))+'</strong><span>serie / giorno attivo</span><small>Prima: '+(w.previousAverage==null?"—":fmtNum(w.previousAverage))+'</small></div></div>'+
       '<div class="pc-volume-chart" aria-label="Serie principali: '+m.primary+' attuali, '+m.previous+' precedenti">'+bar("Attuali",m.primary,"pc-current")+bar("Precedenti",m.previous,"pc-prior")+'</div><p class="pc-insight">'+escHtml(w.text)+'</p></div>';
     var performance='<h4>Confronti tra esercizi</h4>'+
-      (ranked.length?ranked.slice(0,3).map(function(c){return coachLine(c.name,comparisonText(c));}).join(""):coachLine("Storico insufficiente","Servono due sessioni della stessa scheda, con serie e ripetizioni comparabili."))+
-      (ranked.length>3?'<details data-keep-open="comparisons"><summary>'+ (ranked.length===4?'Altro confronto':'Altri '+(ranked.length-3)+' confronti') +'</summary>'+ranked.slice(3).map(function(c){return coachLine(c.name,comparisonText(c));}).join("")+'</details>':"")+
-      '<p class="muted pc-note">Volume = carico × ripetizioni; non misura da solo intensità o forza. I circuiti sono confrontati sui valori registrati, non per singolo movimento.</p>';
+      (ranked.length?ranked.slice(0,3).map(function(c){return comparisonCard(c);}).join(""):coachLine("Storico insufficiente","Servono due sessioni della stessa scheda, con serie e ripetizioni comparabili."))+
+      (ranked.length>3?'<details data-keep-open="comparisons"><summary>'+ (ranked.length===4?'Altro confronto':'Altri '+(ranked.length-3)+' confronti') +'</summary>'+ranked.slice(3).map(function(c){return comparisonCard(c);}).join("")+'</details>':"")+
+      '<p class="muted pc-note">Grigio: precedente · Blu: ultimo. Volume = carico × ripetizioni; non misura da solo intensità o forza.</p>';
     var group=m.groups.map(function(g){return coachLine(g.key,g.sets+" serie principali vs "+g.previous+" · "+g.secondary+" secondarie stimate.");}).join("");
     var proposals=m.suggestions.length?m.suggestions.map(function(s){return coachLine(s.name,s.text||s.chip);}).join(""):'<p class="muted">Apri Allenati per verificare le proposte di carico della scheda e le motivazioni.</p>';
     var energy=coachLine("Bilancio energetico",m.energy.text);
-    var record=m.records.length?coachLine("Carico registrato più alto nell’esercizio",m.records[0].name+" · "+fmtNum(m.records[0].kg)+" kg × "+m.records[0].reps+" · "+fmtDay(m.records[0].date)+"."):"";
+    var record=m.records.length?'<details data-keep-open="records-today"><summary>Record di carico · '+m.records.length+' esercizi</summary>'+m.records.map(function(x){return coachLine(x.name,fmtNum(x.kg)+" kg × "+x.reps+" · "+fmtDay(x.date));}).join("")+'</details>':"";
     return '<article class="card pc-card pc-dashboard" data-coach="personal"><h3>Coach personale</h3>'+healthStrip(m.recovery,hc)+
-      '<details class="pc-health-details" data-keep-open="health"><summary>Dettagli salute · '+(m.recovery?m.recovery.fresh:0)+'/3 odierni</summary>'+healthDetails(m.recovery)+'</details>'+
+      '<details class="pc-health-details" data-keep-open="health"><summary>Dettagli salute · '+(m.recovery?m.recovery.fresh:0)+'/3 odierni</summary>'+healthDetails(m.recovery,hc)+'</details>'+
       recap+performance+
       '<details class="pc-volume-details" data-keep-open="volume"><summary>Volume, carichi e bilancio</summary>'+group+record+proposals+energy+'</details>'+
       '<p class="muted pc-note">Nessuna modifica automatica del piano.</p></article>';
@@ -281,7 +286,7 @@
     var proposalList=proposals.length?proposals.map(function(s){return coachLine(s.name,s.text||s.chip);}).join(""):'<p class="muted">Le proposte compaiono solo quando lo storico e i dati delle serie soddisfano i criteri. I dettagli sono nei singoli esercizi.</p>';
     return '<div class="pc-editor-tools" data-coach="session"><div class="pc-editor-top"><details class="pc-editor-details" data-keep-open="session-coach"><summary>Coach · '+escHtml(proposalText)+'</summary>'+proposalList+
       '<p class="muted pc-note">Nessun carico viene cambiato automaticamente. Valuta le proposte nei singoli esercizi.</p>'+
-      healthStrip(r,hc)+'<details data-keep-open="session-health"><summary>Dettagli salute</summary>'+healthDetails(r)+'</details>'+
+      healthStrip(r,hc)+'<details data-keep-open="session-health"><summary>Dettagli salute</summary>'+healthDetails(r,hc)+'</details>'+
       '<button class="deload-toggle'+(deloadActive?' is-active':'')+'" type="button" data-action="toggle-deload">'+(deloadActive?"Scarico attivo · Ripristina":"Attiva scarico manuale (−15% kg / −1 serie)")+'</button></details>'+
       '<button class="secondary pc-focus" type="button" data-action="focus-open">Focus</button></div>'+
       (deloadActive?'<p class="muted pc-note">Scarico manuale attivo · apri Coach per ripristinare.</p>':'')+'</div>';
@@ -436,7 +441,7 @@
     // Dated points only; gaps are not interpolated.
     var dots=points.map(function(p){
       var x=6+124*ageDays(first,p.date)/days,y=38-32*(p.value-min)/span;
-      return '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="3" fill="currentColor"><title>'+escHtml(p.date+" · "+fmtNum(p.value))+'</title></circle>';
+      return '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="3" fill="currentColor"><title>'+escHtml(fmtDay(p.date)+" · "+fmtNum(p.value))+'</title></circle>';
     }).join("");
     return '<svg class="m3-spark" viewBox="0 0 136 44" role="img" aria-label="Valori giornalieri registrati">'+dots+'</svg><p class="muted">'+escHtml(fmtDay(first)+" – "+fmtDay(last))+'</p>';
   }

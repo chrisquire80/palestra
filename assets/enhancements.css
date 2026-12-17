@@ -1516,3 +1516,49 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
   .pc-dashboard { padding:12px; }
   .pc-metric { padding:6px 8px; }
 }
+
+/* 3.51: compact Today and one-handed session editor */
+.pc-comparison summary {display:block; list-style:none;}
+.pc-compare-top {display:flex;justify-content:space-between;align-items:center;gap:8px;}
+.pc-compare-top span {font-size:.77rem;background:var(--bar-track);border-radius:8px;padding:3px 8px;white-space:nowrap;}
+.pc-compare-meta {display:block;color:var(--muted);font-size:.74rem;margin:3px 0;}
+.pc-compare-bars {display:grid;gap:3px;margin:5px 0;}
+.pc-compare-bars .pc-track {height:5px;}
+.pc-comparison[open] .pc-compare-top b:after {content:" ▾";}
+.pc-comparison:not([open]) .pc-compare-top b:after {content:" ›";}
+.pc-comparison p {font-size:.8rem;margin:5px 0;}
+.today-heat .heat-weekday {text-align:center;font-size:.7rem;color:var(--muted);}
+.today-heat button.today-heat-cell {aspect-ratio:1.04;min-height:36px;padding:3px 0;display:grid;place-content:center;gap:1px;color:var(--ink);font-size:.76rem;line-height:1.1;box-shadow:none;}
+.today-heat button.heat-3,.today-heat button.heat-4 {color:#182000;}
+.today-heat button small {font-size:.61rem;}
+.today-heat button.heat-today {outline:2px solid #559cf0;outline-offset:1px;}
+.today-calendar-detail {padding:8px 0;font-size:.85rem;}
+.today-calendar-detail p {margin:4px 0;}
+.vol-compact {padding-block:7px;}
+.vol-compact .vol-track {height:7px;margin:4px 0;}
+.vol-compact .vol-prior {height:4px;}
+.vol-compact .vol-prior .vol-fill {background:#8a98ab;}
+.vol-compact details summary {font-size:.72rem;color:var(--muted);cursor:pointer;}
+.vol-balance-card:has(.vol-compact) .vol-note {font-size:.74rem;margin:5px 0;}
+.editor-operational .set {padding:10px;margin:8px 0;border-radius:14px;}
+.editor-operational .set-top {margin-bottom:5px;gap:4px;}
+.editor-operational .set-head {display:flex; flex-wrap:wrap;align-items:center;gap:3px 6px;}
+.editor-operational .set-head .last-time {flex-basis:100%;margin:0;padding:2px 0;min-height:28px;}
+.editor-operational .set-top .text-btn {min-height:44px;padding:6px 12px;}
+.editor-operational .set .field > span {font-size:.73rem;margin-bottom:3px;}
+.editor-operational .set .stepper {min-height:44px;}
+.editor-operational .set .stepper input {min-height:44px;}
+.editor-operational .set .stepper .step {min-height:44px;}
+.editor-operational .set .kg-quick-row {gap:5px;margin-top:3px;}
+.editor-operational .set .kg-quick-btn {min-height:34px;padding:3px 6px;}
+.editor-operational .set-extra summary,.exercise-rest summary,.session-jump summary {cursor:pointer;font-size:.8rem;color:var(--muted);padding:8px 0;}
+.editor-operational .set-extra .extra {margin-top:4px;}
+.editor-operational .session-jump {margin-bottom:6px;}
+.session-jump > div {display:grid;gap:5px;}
+.session-jump button {text-align:left;min-height:44px;}
+.session-clock {font-size:.76rem;color:var(--muted);}
+.session-clock button {font-size:.76rem;min-height:36px;padding:4px 10px;}
+.editor-operational [data-ex-card] {scroll-margin-top:12px;}
+.editor-operational .bar p {font-size:.72rem;line-height:1.4;}
+.editor-operational .bar .primary {min-width:0;}
+.focus-rest-acts {flex-wrap:wrap;}
