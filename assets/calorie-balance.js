@@ -439,14 +439,39 @@
     return null;
   }
 
-  function sessionWindow(session, workouts) {
-    var win=findPalestraWindow(session,workouts);
+  var CLOCK_KEY = "palestra-balance-clock-v1";
+  function clockOverrides() {
+    try { return JSON.parse(localStorage.getItem(CLOCK_KEY) || "{}") || {}; } catch(e) { return {}; }
+  }
+  function clockKey(date, code) { return date + "|" + code; }
+  function parseClockWindow(date, from, to, minimum, now) {
+    if (!parseIso(date) || !/^\d{2}:\d{2}$/.test(from) || !/^\d{2}:\d{2}$/.test(to)) return null;
+    var start = Date.parse(date+"T"+from+":00"), end = Date.parse(date+"T"+to+":00");
+    if (!isFinite(start) || !isFinite(end) || end > (now == null ? Date.now() : now) || end-start < Math.max(1,minimum||0)*60000 || end-start >= 360*60000) return null;
+    return {start:start,end:end,manual:true};
+  }
+  function timeLabel(ms) {
+    if (!(ms>0)) return "";
+    var d = new Date(ms);
+    return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  }
+  function safeOrigin(s) {
+    s=String(s||"");
+    if (/^com\.android\.healthconnect\.phone(?:\.|$)/i.test(s)) return "Telefono (Health Connect)";
+    if (/huami|zepp/i.test(s)) return "Zepp";
+    if (/^com\.google\.android\.apps\.fitness$/i.test(s)) return "Google Fit";
+    if (/^[a-z0-9_]+(?:\.[a-z0-9_]+){2,}$/i.test(s)) return "Altra app Health Connect";
+    return s.slice(0,60);
+  }
+
+  function sessionWindow(session, workouts, override) {
+    var win=override || findPalestraWindow(session,workouts);
     var start=win && Number(win.start)>0?Number(win.start):0;
     var end=win && Number(win.end)>start?Number(win.end):0;
     var clock=end>start?(end-start)/60000:0;
     var parts=session.parts, minimum=parts.minimumMin;
     function valid(n){return n>0 && n>=minimum && n<360;}
-    var explicit=valid(session.durationMin)?session.durationMin:0;
+    var explicit=!override && valid(session.durationMin)?session.durationMin:0;
     var usableClock=valid(clock) && (!explicit || Math.abs(clock-explicit)<=Math.max(5,explicit*0.35));
     var recorded=explicit || (usableClock?Math.round(clock):0);
     var dur=recorded || parts.estimatedMin;
@@ -456,7 +481,7 @@
     var cardio=Math.min(dur,parts.cardioMin), remaining=Math.max(0,dur-cardio);
     var sum=parts.forceMin+parts.circuitMin;
     var force=sum>0?remaining*parts.forceMin/sum:remaining;
-    return {start:start,end:end,dur:dur,win:win,estimated:!recorded,
+    return {start:start,end:end,dur:dur,win:win,estimated:!recorded,manual:!!(usableClock && override),
       forceMin:force,circuitMin:sum>0?remaining-force:0,cardioMin:cardio};
   }
 
@@ -601,7 +626,12 @@
     var prepared = [];
     for (i = 0; i < sessions.length; i++) {
       var sess = sessions[i];
-      var windowed = sessionWindow(sess, health.workouts);
+      var unique = sessions.filter(function(x){return x.code===sess.code;}).length===1;
+      var manual = unique ? (o.clockOverrides || clockOverrides())[clockKey(date,sess.code)] : null;
+      var checked = manual && parseClockWindow(date,timeLabel(manual.start),timeLabel(manual.end),sess.parts.minimumMin);
+      var storedClocks = o.health && Array.isArray(o.health.localSessionWindows) ? o.health.localSessionWindows : [];
+      var windowed = sessionWindow(sess, storedClocks.concat(health.workouts), checked);
+      if (!unique) windowed = sessionWindow(sess, [], null);
       var components=[];
       if(windowed.forceMin>0)components.push({name:"Pesi",min:windowed.forceMin,kcal:estimateNetWorkoutKcal(windowed.forceMin,weight.kg,sess.sets,sess.tonnage)});
       if(windowed.circuitMin>0)components.push({name:"Circuito",min:windowed.circuitMin,kcal:kcalAtMet(5,weight.kg,windowed.circuitMin)});
@@ -612,7 +642,7 @@
         start: windowed.start,
         end: windowed.end,
         dur: windowed.dur,
-        gross: gross, components:components, estimated:windowed.estimated,
+        gross: gross, components:components, estimated:windowed.estimated, manual:windowed.manual, unique:unique,
         label: sess.code ? ("Scheda " + sess.code) : "Allenamento Palestra"
       });
     }
@@ -654,6 +684,9 @@
     var unknownWindow = 0;
     var unknownCardio = 0;
     var unknownImported = 0;
+    var usedImported = 0, replacedImported = 0, uncertainImported = 0;
+    var activeBudget = health.activeWatch > 0 ? health.activeWatch : reportedActive;
+    var aggregateOnly = false;
     var gymMin = 0;
     var windows = [];
     var restDetail = "Formula di Mifflin-St Jeor, con età, altezza, sesso e ultimo peso.";
@@ -681,6 +714,10 @@
       var useWatch=measured>0 && measured>=localEstimate;
       var kcal=useWatch?Math.round(measured):localEstimate;
       if (!(kcal > 0)) continue;
+      if (knownWindow) {
+        if (useWatch) usedImported += measured;
+        else replacedImported += measured;
+      }
       var detail;
       if (useWatch) {
         detail = "Allenamento in Palestra. Stesse ore sul watch: kcal misurate, contate una volta sola.";
@@ -700,13 +737,13 @@
       }
       if (item.dur > 0) gymMin += item.dur*fraction;
       if (item.end > item.start) windows.push({ start: item.start, end: item.end });
-      detail+=" Durata "+Math.round(item.dur)+" min ("+(item.estimated?"stimata da serie, recuperi e cardio":"registrata")+").";
+      detail+=" Durata "+Math.round(item.dur)+" min ("+(item.estimated?"stimata da serie e recuperi":item.manual?"orari corretti":"registrata")+").";
       // Without a trustworthy phase clock, split only the local model; a watch
       // total cannot be reliably allocated to individual gym phases.
       if(item.components.length>1 && !useWatch){
         var allocated=0;
         item.components.forEach(function(c,index){var amount=index===item.components.length-1?kcal-allocated:Math.round(kcal*c.kcal/item.gross);allocated+=amount;
-          lines.push({source:"palestra",label:item.label+" · "+c.name,kcal:amount,detail:detail+" Quota "+Math.round(c.min)+" min; orari delle fasi stimati.",fromWatch:false,measured:false});});
+          lines.push({source:"palestra",label:item.label+" · "+c.name,kcal:amount,detail:(item.estimated?"Durata "+Math.round(c.min)+" min, stimata da serie e recuperi.":Math.round(c.min)+" min; quota stimata della sessione.")+" MET netti. "+(knownWindow?"Orario disponibile.":"Orario sconosciuto."),fromWatch:false,measured:false});});
       }else lines.push({ source: "palestra", label: item.label, kcal: kcal, detail: detail, fromWatch: useWatch, measured: useWatch });
     }
 
@@ -726,17 +763,18 @@
         }
         if (!(hkcal > 0)) continue;
         inside += hkcal;
+        if (measuredH > 0) usedImported += measuredH;
         if(!knownH) unknownWindow+=hkcal;
         if (hsess.dur > 0) gymMin += hsess.dur*fracH;
         if (hsess.end > hsess.start) windows.push({ start: hsess.start, end: hsess.end });
-        var who = hsess.w.sourceName || (hsess.w.source === "zepp" ? "Zepp" : "Watch");
+        var who = safeOrigin(hsess.w.sourceName || (hsess.w.source === "zepp" ? "Zepp" : "Watch"));
         lines.push({
           source: "health",
-          label: (hsess.w.title || hsess.w.type || "Attività") + " · " + who,
+          label: (hsess.type || "Altra attività") + " · " + who,
           kcal: hkcal,
           detail: measuredH > 0
-            ? "Solo dal watch, non è un allenamento registrato in Palestra."
-            : "Solo dal watch, senza kcal misurate: stima MET al netto del riposo.",
+            ? "Calorie attive importate."
+            : "Stima MET netta; calorie non importate.",
           measured: measuredH > 0
         });
       }
@@ -751,7 +789,10 @@
         // Unknown-time workouts may already be included in the watch energy.
         // Consume its unattributed remainder before adding extra estimates.
         var unattributed=Math.max(0,health.activeWatch-reportedActive);
-        other = Math.max(0,Math.round(sum+unattributed-unknownWindow));
+        var remainder=Math.max(0,sum+unattributed);
+        uncertainImported=Math.min(remainder,unknownWindow);
+        other = Math.max(0,Math.round(remainder-uncertainImported));
+        usedImported += Math.max(0,remainder-uncertainImported);
         otherDetail = "Calorie attive del watch fuori dagli intervalli già conteggiati; gli allenamenti senza orario possono sovrapporsi.";
       } else if (health.activeWatch > 0 || health.totalWatch > 0) {
         var coverage = health.totalCoverageMin > 0 ? Math.min(1440,health.totalCoverageMin) : watchMinute;
@@ -759,6 +800,11 @@
         // or guess based on magnitude: a partial-day total can be very small.
         var aggregate = health.activeWatch > 0 ? health.activeWatch : Math.max(0,health.totalWatch-(plausibleWatchBmr(health.basal) || resting)*coverage/1440);
         other = Math.max(0,Math.round(aggregate-inside-palestraOnly));
+        if (health.activeWatch > 0) {
+          aggregateOnly=true;
+          usedImported=other;
+          uncertainImported=Math.max(0,health.activeWatch-other);
+        }
         otherDetail = health.activeWatch>0 ? "Totale attivo Health Connect, al netto delle sessioni già stimate." :
           "Totale Health Connect meno il basale Health Connect (o riposo stimato) del periodo coperto e le sessioni già stimate.";
       } else if (health.steps > 0) {
@@ -802,9 +848,17 @@
 
     if(unknownImported) note+=(note?" ":"")+unknownImported+" attività generiche senza calorie: escluse dalla stima MET per tipologia sconosciuta.";
 
+    var budget=Math.max(0,Math.round(activeBudget));
+    var used=Math.min(budget,Math.round(usedImported));
+    var replaced=Math.min(budget-used,Math.round(replacedImported));
+    var uncertain=Math.min(budget-used-replaced,Math.round(uncertainImported));
+    var clocks=prepared.map(function(p){return {code:p.session.code,date:date,start:p.start,end:p.end,manual:p.manual,unique:p.unique,minimum:p.session.parts.minimumMin};});
     return {
       date: date,
       future: false,
+      clocks:clocks,
+      attribution:{budget:budget,used:used,replaced:replaced,uncertain:uncertain,unassigned:budget-used-replaced-uncertain,aggregateOnly:aggregateOnly},
+      confidence:healthMissing?"Dati attività mancanti":(unknownWindow>0||aggregateOnly||health.legacy?"Limitata: orari o calorie aggregate":"Orari confrontabili; consumo comunque stimato"),
       intake: intake,
       planKcal: eaten.plan,
       confirmed: confirmed,
@@ -923,6 +977,7 @@
         watchMinute: o.watchMinute,
         sessions: o.sessions,
         health: o.health,
+        clockOverrides: o.clockOverrides,
         mode: o.mode,
         profile: o.profile,
         adjustments: o.adjustments
@@ -1225,13 +1280,27 @@
   function sourcesHtml(day) {
     var r = day.restComparison || {}, h = day.healthSource || {};
     function value(n) { return n > 0 ? itInt(n) + " kcal" : "Non disponibile"; }
-    function origins(a) { return Array.isArray(a) && a.length ? " · " + esc(a.join(", ")) : ""; }
+    function origins(a) { return Array.isArray(a) && a.length ? " · " + esc(Array.from(new Set(a.map(safeOrigin))).join(", ")) : ""; }
     var sample = r.basalAt > 0 ? new Date(r.basalAt).toLocaleDateString("it-IT") : "";
     return '<details class="cal-fold"><summary>Fonti del consumo</summary>' +
       '<p><b>Riposo utilizzato: ' + value(day.resting) + '</b> · ' + (r.source === "watch" ? "Health Connect" : r.source === "mifflin" ? "Formula" : "Ripiego") + '</p>' +
-      '<p>Formula: ' + value(r.formula) + '<br>Basale Health Connect: ' + value(r.watch) + (r.basalSource ? " · " + esc(r.basalSource) : "") + (sample ? " · " + esc(sample) : "") + '</p>' +
+      '<p>Formula: ' + value(r.formula) + '<br>Basale Health Connect: ' + value(r.watch) + (r.basalSource ? " · " + esc(safeOrigin(r.basalSource)) : "") + (sample ? " · " + esc(sample) : "") + '</p>' +
       '<p>Attive importate: ' + value(h.active) + origins(h.activeSources) + '<br>Totale importato: ' + value(h.total) + origins(h.totalSources) + (h.coverage > 0 ? " · " + itInt(h.coverage) + " min coperti" : "") + '</p>' +
-      '<p class="muted">Le fonti importate sono i record letti, non calorie da sommare. Preferenza riposo: Altro → Corpo e bilancio.</p></details>';
+      attributionHtml(day) + '<p class="muted">Le fonti importate sono i record letti, non calorie da sommare. Preferenza riposo: Altro → Corpo e bilancio.</p></details>';
+  }
+
+  function attributionHtml(day) {
+    var a=day.attribution;
+    if (!a || !a.budget) return '<p class="muted">Affidabilità dei dati: '+esc(day.confidence||"non disponibile")+'.</p>';
+    return '<p><b>Ripartizione delle calorie attive ('+itInt(a.budget)+' kcal)</b><br>Utilizzate direttamente: '+itInt(a.used)+' kcal<br>Già coperte da stime negli stessi orari: '+itInt(a.replaced)+' kcal<br>Non aggiunte per possibile sovrapposizione: '+itInt(a.uncertain)+' kcal<br>Non attribuite / arrotondamenti: '+itInt(a.unassigned)+' kcal</p><p class="muted">Affidabilità dei dati: '+esc(day.confidence)+'. Le calorie non aggiunte non sono necessariamente duplicate.</p>';
+  }
+  function clockEditHtml(day) {
+    var rows=(day.clocks||[]).filter(function(c){return c.unique && c.code;});
+    if(!rows.length) return "";
+    return '<details class="cal-fold"><summary>Orari degli allenamenti</summary><p class="muted">Orari locali del dispositivo. Modifica solo se li conosci; la correzione resta su questo dispositivo.</p>'+
+      rows.map(function(c){
+        return '<div data-cal-clock-row data-code="'+esc(c.code)+'" data-minimum="'+c.minimum+'"><p><b>Scheda '+esc(c.code)+'</b> · '+(c.start?esc(timeLabel(c.start)+" – "+timeLabel(c.end))+(c.manual?" (corretto)":" (registrato)"):"Orario non disponibile")+'</p><div class="cal-range"><label>Inizio<input type="time" data-clock-start value="'+esc(timeLabel(c.start))+'"></label><label>Fine<input type="time" data-clock-end value="'+esc(timeLabel(c.end))+'"></label></div><div class="cal-adjust"><button class="ghost" type="button" data-cal-clock="save">Salva orari</button>'+(c.manual?'<button class="ghost" type="button" data-cal-clock="reset">Rimuovi correzione</button>':"")+'</div><p data-clock-message role="status" class="muted"></p></div>';
+      }).join("")+'</details>';
   }
 
   function rollingStats(o, count) {
@@ -1288,6 +1357,23 @@
     if (!target || !target.closest || !calendarModel) return;
     var area = target.closest("[data-cal-day-view]");
     if (!area) return;
+    var clockButton=target.closest("[data-cal-clock]");
+    if (event.type==="click" && clockButton) {
+      var row=clockButton.closest("[data-cal-clock-row]"), message=row.querySelector("[data-clock-message]");
+      var key=clockKey(calendarDate,row.getAttribute("data-code")), map=clockOverrides();
+      if(clockButton.getAttribute("data-cal-clock")==="reset") delete map[key];
+      else {
+        var clock=parseClockWindow(calendarDate,row.querySelector("[data-clock-start]").value,row.querySelector("[data-clock-end]").value,Number(row.getAttribute("data-minimum")));
+        if (!clock) { message.textContent="Orari non validi: verifica data, durata minima e fine non futura."; return; }
+        map[key]=clock;
+      }
+      try { localStorage.setItem(CLOCK_KEY,JSON.stringify(map)); } catch(e) { message.textContent="Salvataggio locale non disponibile."; return; }
+      var updated=selectDay(calendarModel,calendarDate);
+      area.innerHTML=dayNavigation(updated)+renderViewHtml(updated);
+      var editor=area.querySelector("[data-cal-clock-row]");
+      if(editor){editor.closest("details").open=true;editor.querySelector("[data-clock-message]").textContent="Bilancio ricalcolato.";}
+      return;
+    }
     var button = target.closest("[data-cal-nav]"), date;
     if (event.type === "click" && button) {
       var nav = button.getAttribute("data-cal-nav");
@@ -1323,7 +1409,7 @@
       if (day.note) html += '<p class="cal-source">' + esc(day.note) + "</p>";
       if (m.freshness) html += '<p class="muted">' + esc(m.freshness) + "</p>";
       if (!day.future) {
-        html += '<details class="cal-fold"><summary>Da dove viene il consumo</summary>' + linesHtml(day.lines) + "</details>" + sourcesHtml(day);
+        html += '<details class="cal-fold"><summary>Da dove viene il consumo</summary>' + linesHtml(day.lines) + "</details>" + sourcesHtml(day) + clockEditHtml(day);
       }
       if (day.future && day.intake != null) html += '<p class="muted">Il piano di questo giorno c’è. Il consumo si calcola da oggi indietro.</p>';
     } else {
@@ -1493,6 +1579,7 @@
     summarizeDays: summarizeDays,
     buildView: buildView,
     rollingStats: rollingStats,
+    parseClockWindow: parseClockWindow,
     renderViewHtml: renderViewHtml,
     renderBalanceHtml: renderBalanceHtml,
     realityCheck: realityCheck,
