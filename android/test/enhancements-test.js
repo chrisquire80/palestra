@@ -99,20 +99,20 @@ test("weekly muscle volume balance counts last 7 days", () => {
     {
       date: "2026-12-03",
       exercises: [
-        { name: "Panca piana", muscle: "Petto", sets: [1, 2, 3, 4] },
-        { name: "Lat machine", muscle: "Dorso", sets: [1, 2, 3] },
+        { name: "Panca piana", muscle: "Petto", sets: Array.from({length: 4}, () => ({ reps: 10 })) },
+        { name: "Lat machine", muscle: "Dorso", sets: Array.from({length: 3}, () => ({ reps: 10 })) },
       ],
     },
     {
       date: "2026-11-10", // older than 7 days
-      exercises: [{ name: "Squat", muscle: "Gambe", sets: [1, 2, 3, 4] }],
+      exercises: [{ name: "Squat", muscle: "Gambe", sets: Array.from({length: 4}, () => ({ reps: 10 })) }],
     },
   ];
   const groups = pe.computeWeeklyMuscleVolume(history, "2026-12-04");
   const petto = groups.find((g) => g.key === "Petto");
   const gambe = groups.find((g) => g.key === "Gambe");
   assert.strictEqual(petto.sets, 4);
-  assert.strictEqual(petto.status, "low");
+  assert.strictEqual(petto.previous, 0);
   assert.strictEqual(gambe.sets, 0);
 });
 
@@ -140,7 +140,7 @@ test("warmup ramp generates progressive sets and prevents duplicates", () => {
 
 test("weekly muscle volume uses custom muscleLookupFn when provided", () => {
   const history = [
-    { date: "2026-12-03", items: [{ name: "Esercizio Custom X", sets: [1, 2, 3, 4, 5] }] },
+    { date: "2026-12-03", items: [{ name: "Esercizio Custom X", sets: Array.from({length: 5}, () => ({ reps: 10 })) }] },
   ];
   const groups = pe.computeWeeklyMuscleVolume(history, "2026-12-04", () => "Schiena");
   assert.strictEqual(groups.find((g) => g.key === "Dorso").sets, 5);
@@ -148,8 +148,8 @@ test("weekly muscle volume uses custom muscleLookupFn when provided", () => {
 
 test("anatomical muscle recovery map classifies fatigued, recovering, and fresh", () => {
   const history = [
-    { date: "2026-12-05", items: [{ name: "Panca piana", sets: [1, 2, 3, 4] }] },
-    { date: "2026-12-03", items: [{ name: "Lat machine", sets: [1, 2, 3] }] },
+    { date: "2026-12-05", items: [{ name: "Panca piana", sets: Array.from({length: 4}, () => ({ reps: 10 })) }] },
+    { date: "2026-12-03", items: [{ name: "Lat machine", sets: Array.from({length: 3}, () => ({ reps: 10 })) }] },
   ];
   const map = pe.computeMuscleRecoveryMap(history, "2026-12-05");
   assert.strictEqual(map.Petto.state, "fatigued");
@@ -360,3 +360,7 @@ test("settings menu order: app update first, then grouped sections", () => {
   assert.ok(paint.includes("paintApkUpdateCard() ||"), "app update card first with web fallback");
   assert.ok(!paint.includes("Promemoria e altro"), "old settings title removed");
 });
+
+// Keep phased regressions in the existing portable CI entry point.
+require("./progression-regression-test.js");
+require("./muscle-volume-test.js");

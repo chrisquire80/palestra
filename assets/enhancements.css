@@ -1422,3 +1422,18 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
 
 .hm-anat .hm-muscle.is-unknown,.hm-muscle.is-unknown{fill:var(--muted);opacity:.28;filter:none}
 .hm-dot.is-unknown{background:var(--muted);opacity:.5}
+
+/* Fase 5: descriptive volume, consistent scale and readable mobile details. */
+.vol-summary { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:8px; margin:10px 0 4px; }
+.vol-summary b { font-size:1.15rem; }
+.vol-summary span, .vol-comparison { font-size:.8rem; opacity:.82; }
+.vol-note { font-size:.8rem; line-height:1.45; }
+.vol-row-head { flex-wrap:wrap; gap:4px 12px; }
+.vol-row .vol-fill { background:var(--chart-1, #60a5fa); }
+.vol-comparison { margin:5px 0; line-height:1.4; }
+.vol-ex-details { font-size:.85rem; margin-top:5px; }
+.vol-ex-details summary { cursor:pointer; padding:6px 0; }
+.vol-ex-row { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-top:1px solid rgba(128,128,128,.2); }
+.vol-ex-row span { overflow-wrap:anywhere; }
+.vol-ex-row b { flex-shrink:0; font-size:.8rem; }
+.vol-balance-card > .ghost { margin-top:12px; }
