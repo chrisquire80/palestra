@@ -38,37 +38,13 @@ test("superset advances to next member before starting rest", () => {
   assert.strictEqual(r2.nextExIdx, -1);
 });
 
-test("readiness traffic light evaluates sleep and training load", () => {
-  const go = pe.computeReadiness(
-    { sleep: { minutes: 480, tone: "good" }, hrv: 62 },
-    [{ date: "2026-12-01" }],
-    "2026-12-04"
-  );
-  assert.strictEqual(go.level, "go");
-
-  const deload = pe.computeReadiness(
-    { sleep: { minutes: 300, tone: "low" } },
-    [{ date: "2026-12-04" }],
-    "2026-12-04"
-  );
-  assert.strictEqual(deload.level, "deload");
-
-  // Sonno in forma sleep.last (Health Connect) + scala 0-100 coerente col semaforo
-  const short = pe.computeReadiness(
-    { sleep: { last: { minutes: 296 } }, restingHr: 59 },
-    [{ date: "2026-12-07" }],
-    "2026-12-09"
-  );
-  assert.strictEqual(short.level, "normal");
-  assert.strictEqual(short.score100, 58);
-  const m = pe.buildTriangulatedInsights(
-    { steps: 3307, sleep: { last: { minutes: 296 } } }, [], "2026-12-09", 3, short
-  );
-  assert.strictEqual(m.readinessScore, 58);
-  assert.ok(!m.headline.includes("fatica"));
-  // Compat: score semaforo grezzo non va mai letto come voto /100
-  const legacy = pe.buildTriangulatedInsights({}, [], "2026-12-09", 3, { score: 1, level: "normal" });
-  assert.strictEqual(legacy.readinessScore, 82);
+test("recovery uses dated observations and does not invent a readiness score", () => {
+  const unknown=pe.computeReadiness({sleep:{minutes:480,tone:"good"},hrv:62},[],"2026-12-04");
+  assert.strictEqual(unknown.level,"unknown");assert.strictEqual(unknown.score100,null);
+  const partial=pe.computeReadiness({sleep:{last:{date:"2026-12-04",minutes:300}}},[],"2026-12-04");
+  assert.strictEqual(partial.level,"partial");assert.strictEqual(partial.sleep.latest.value,300);
+  const m=pe.buildTriangulatedInsights({},[],"2026-12-04",3,partial);
+  assert.strictEqual(m.readinessScore,null);assert.strictEqual(m.sleepMin,300);
 });
 
 test("deload reduces weight by 15% and drops 1 set, then reverts cleanly", () => {
@@ -99,20 +75,20 @@ test("weekly muscle volume balance counts last 7 days", () => {
     {
       date: "2026-12-03",
       exercises: [
-        { name: "Panca piana", muscle: "Petto", sets: [1, 2, 3, 4] },
-        { name: "Lat machine", muscle: "Dorso", sets: [1, 2, 3] },
+        { name: "Panca piana", muscle: "Petto", sets: Array.from({length: 4}, () => ({ reps: 10 })) },
+        { name: "Lat machine", muscle: "Dorso", sets: Array.from({length: 3}, () => ({ reps: 10 })) },
       ],
     },
     {
       date: "2026-11-10", // older than 7 days
-      exercises: [{ name: "Squat", muscle: "Gambe", sets: [1, 2, 3, 4] }],
+      exercises: [{ name: "Squat", muscle: "Gambe", sets: Array.from({length: 4}, () => ({ reps: 10 })) }],
     },
   ];
   const groups = pe.computeWeeklyMuscleVolume(history, "2026-12-04");
   const petto = groups.find((g) => g.key === "Petto");
   const gambe = groups.find((g) => g.key === "Gambe");
   assert.strictEqual(petto.sets, 4);
-  assert.strictEqual(petto.status, "low");
+  assert.strictEqual(petto.previous, 0);
   assert.strictEqual(gambe.sets, 0);
 });
 
@@ -140,24 +116,24 @@ test("warmup ramp generates progressive sets and prevents duplicates", () => {
 
 test("weekly muscle volume uses custom muscleLookupFn when provided", () => {
   const history = [
-    { date: "2026-12-03", items: [{ name: "Esercizio Custom X", sets: [1, 2, 3, 4, 5] }] },
+    { date: "2026-12-03", items: [{ name: "Esercizio Custom X", sets: Array.from({length: 5}, () => ({ reps: 10 })) }] },
   ];
   const groups = pe.computeWeeklyMuscleVolume(history, "2026-12-04", () => "Schiena");
   assert.strictEqual(groups.find((g) => g.key === "Dorso").sets, 5);
 });
 
-test("anatomical muscle recovery map classifies fatigued, recovering, and fresh", () => {
+test("anatomical muscle recovery map classifies only recorded recency", () => {
   const history = [
-    { date: "2026-12-05", items: [{ name: "Panca piana", sets: [1, 2, 3, 4] }] },
-    { date: "2026-12-03", items: [{ name: "Lat machine", sets: [1, 2, 3] }] },
+    { date: "2026-12-05", items: [{ name: "Panca piana", sets: Array.from({length: 4}, () => ({ reps: 10 })) }] },
+    { date: "2026-12-03", items: [{ name: "Lat machine", sets: Array.from({length: 3}, () => ({ reps: 10 })) }] },
   ];
   const map = pe.computeMuscleRecoveryMap(history, "2026-12-05");
-  assert.strictEqual(map.Petto.state, "fatigued");
-  assert.strictEqual(map.Dorso.state, "recovering");
+  assert.strictEqual(map.Petto.state, "recent");
+  assert.strictEqual(map.Dorso.state, "mid");
   assert.strictEqual(map.Gambe.state, "unknown");
   const svgHtml = pe.renderBodyHeatmapHtml(map, "Petto");
   assert.ok(svgHtml.includes("data-muscle=\"Petto\""));
-  assert.ok(svgHtml.includes("Stimolo recente"));
+  assert.ok(svgHtml.includes("Oggi"));
 });
 
 test("Italian voice parser handles kg, half-kg, reps, RIR, notes, and done", () => {
@@ -176,13 +152,10 @@ test("Italian voice parser handles kg, half-kg, reps, RIR, notes, and done", () 
   assert.strictEqual(p3.done, true);
 });
 
-test("coach briefing adapts to readiness level and progression", () => {
-  const bGo = pe.buildCoachBriefing({ level: "go" }, [{ name: "Panca piana", progression: { addKg: 2.5 } }]);
-  assert.ok(bGo.includes("Panca piana"));
-  assert.ok(bGo.includes("2,5"));
-
-  const bDeload = pe.buildCoachBriefing({ level: "deload" }, []);
-  assert.ok(bDeload.includes("Scarico"));
+test("coach does not use readiness as a medical or load clearance signal", () => {
+  const list=[{name:"Panca piana",progression:{direction:"up",addKg:2.5}}];
+  assert.ok(pe.buildCoachBriefing({level:"normal"},list).includes("Panca piana"));
+  assert.ok(pe.buildCoachBriefing({level:"unknown"},list).includes("dati di recupero incompleti"));
 });
 
 test("share card PNG data normalizer formats tonnage, kcal, PRs, and exercises", () => {
@@ -215,9 +188,9 @@ test("Material 3 Health Coach triangulates Fit, Health Connect, Zepp, and sessio
   );
   assert.strictEqual(m.weekSessions, 2);
   assert.strictEqual(m.weekPct, 67);
-  assert.ok(m.sleepScore >= 80);
-  assert.strictEqual(m.rhrOk, true);
-  assert.strictEqual(m.hrvOk, true);
+  assert.strictEqual(m.sleepScore,null);
+  assert.strictEqual(m.rhrOk,null);
+  assert.strictEqual(m.hrvOk,null);
   const hero = pe.renderHealthCoachHeroHtml({ steps: 5423 }, [], "2026-12-08", 3, { score: 84, level: "go" });
   assert.ok(hero.includes("m3-hero-grid") && hero.includes("5.423"));
   // Triangolazione solo in dettaglio espandibile, niente numeri ripetuti in prosa
@@ -231,33 +204,37 @@ test("Material 3 Health Coach triangulates Fit, Health Connect, Zepp, and sessio
   assert.ok(!focus.includes("Prontezza:"));
   assert.ok(focus.includes("Dettagli recupero") && focus.includes("FC riposo 59 bpm"));
   const ind = pe.renderRecoveryIndicatorsHtml({ restingHr: 58, hrv: 54, openHr: { avg: 128, max: 162 } }, [], "2026-12-08", 3, null);
-  assert.ok(ind.includes("Zone battito cardiaco") && ind.includes("Nell'intervallo"));
+  assert.ok(ind.includes("Battito allenamento") && ind.includes("Le zone non sono disponibili"));
 });
 
-test("Contextual Coach Insights render across history, diet, weight, and records", () => {
-  const hc = { steps: 6400, caloriesBurned: 2300, sleep: { last: { minutes: 440 } }, hrv: 58, workouts: [{ source: "zepp" }] };
-  const data = {
-    recent: [{ code: "A", tonnage: 8500 }, { code: "B", tonnage: 8200 }, { code: "A", tonnage: 8100 }, { code: "B", tonnage: 7500 }],
-    weights: [{ kg: 80.6 }, { kg: 81.2 }],
-    records: [{ name: "Squat", maxLoad: 115, epley: 134 }]
-  };
-  assert.ok(pe.renderContextualInsightHtml("history", hc, data).includes("Volume in crescita"));
-  assert.ok(pe.renderContextualInsightHtml("diet", hc, data, { targetKcal: 2104, targetProt: 118 }).includes("Piano del giorno: 2104 kcal"));
-  assert.ok(pe.renderContextualInsightHtml("weight", hc, data).includes("-0,6 kg"));
-  assert.ok(pe.renderContextualInsightHtml("records", hc, data).includes("Squat"));
+test("Contextual Coach only displays supported observations", () => {
+  const today="2026-12-17";
+  const session=(date,kg,code="B",extra={})=>({date,code,items:[{name:"Squat",sets:[{kg,reps:10},{kg,reps:10}]}],...extra});
+  const data={today,recent:[session("2026-12-16",55),session("2026-12-12",50),session("2026-12-18",99),session("2026-12-15",90,"A")],
+    weights:[{date:"2026-12-16",kg:80.6},{date:"2026-12-12",kg:81.2},{kg:70}]};
+  const day={date:today,intake:2104,burned:2200,balance:-96,margin:450,confirmed:{count:0,planned:6}};
+  const personal=pe.buildPersonalCoach({data,balance:day});
+  assert.equal(personal.activeDays,3);
+  assert.equal(personal.comparisons.length,1);
+  assert.equal(personal.comparisons[0].percent,10);
+  assert.ok(pe.renderPersonalCoachHtml(personal,true).includes('data-coach="personal"'));
+  assert.ok(pe.renderContextualInsightHtml("history",null,data,{personal}).includes("Scheda B"));
+  assert.ok(pe.renderContextualInsightHtml("diet",null,data,{balance:day}).includes("Pasti confermati: 0/6"));
+  assert.ok(pe.renderContextualInsightHtml("weight",null,data).includes("-0,6 kg"));
+  assert.ok(pe.renderContextualInsightHtml("records",null,data,{personal}).includes("Squat"));
+  for (const bad of [session("2026-12-16",55,"B",{partial:true}),session("2026-12-16",55,"A")]) {
+    assert.equal(pe.buildPersonalCoach({data:{today,recent:[bad,session("2026-12-12",50)]}}).comparisons.length,0);
+  }
+  assert.equal(pe.buildPersonalCoach({data:{today,recent:[session("2026-12-16",55),session("2026-12-16",55),session("2026-12-12",50)]}}).comparisons.length,0);
+  assert.ok(pe.renderContextualInsightHtml("diet",null,data,{balance:{future:true}}).includes("Giorno futuro"));
+  assert.ok(pe.renderContextualInsightHtml("weight",null,{today,weights:[{kg:80}]}).includes("Nessuna pesata datata"));
 });
 
 
-test("Smart load suggestion recommends +2.5kg at RIR 2+, maintain at RIR 1, and deload at RIR 0", () => {
-  const up = pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: "80", reps: "8", rir: "2" }, { kg: "80", reps: "8", rir: "2.5" }] });
-  assert.strictEqual(up.kind, "up");
-  assert.strictEqual(up.kg, 82.5);
-  const keep = pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: "80", reps: "8", rir: "1" }] });
-  assert.strictEqual(keep.kind, "keep");
-  assert.strictEqual(keep.kg, 80);
-  const down = pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: "80", reps: "6", rir: "0" }] });
-  assert.strictEqual(down.kind, "down");
-  assert.strictEqual(down.kg, 77.5);
+test("Legacy Smart RIR cannot bypass the history-aware progression policy", () => {
+  assert.strictEqual(pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: 80, reps: 8, rir: 3 }] }), null);
+  const briefing = pe.buildCoachBriefing({ level: "normal" }, [{ name: "Panca", progression: { direction: "down", addKg: -2.5 } }]);
+  assert.ok(!briefing.includes("+-"));
 });
 
 test("Automatic 3-week stall detection proposes deload and nutritionist report renders HTML", () => {
@@ -295,11 +272,10 @@ test("Exercise substitutes, 12-week 1RM projection, last-month diff, and recover
   assert.strictEqual(cmp.deltaPct, 10);
 
   const proj = pe.project1RM12Weeks([{ name: "Squat", e1rm: 120, sessions: 8 }]);
-  assert.strictEqual(proj.length, 1);
-  assert.ok(proj[0].projected12w > 120 && proj[0].projected12w <= 130);
+  assert.strictEqual(proj.length, 0);
 
   const corr = pe.computeRecoveryPerformanceCorrelation([{ tonnage: 5200 }], { sleep: { last: { minutes: 480 } }, hrv: 48, restingHr: 60 });
-  assert.ok(corr.score >= 2 && corr.verdict.includes("ottimale"));
+  assert.strictEqual(corr.score, null);
 });
 
 test("rest countdown label is exercise and compact set", () => {
@@ -311,7 +287,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.48.0");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.49.0");
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {
@@ -366,3 +342,8 @@ test("settings menu order: app update first, then grouped sections", () => {
   assert.ok(paint.includes("paintApkUpdateCard() ||"), "app update card first with web fallback");
   assert.ok(!paint.includes("Promemoria e altro"), "old settings title removed");
 });
+
+// Keep phased regressions in the existing portable CI entry point.
+require("./progression-regression-test.js");
+require("./muscle-volume-test.js");
+require("./recovery-observations-test.js");

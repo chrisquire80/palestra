@@ -35,6 +35,11 @@ jobs:
           node android/test/calorie-balance-test.js
           node android/test/dashboard-test.js
           node android/test/duration-regression-test.js
+          node android/test/progression-regression-test.js
+          node android/test/muscle-volume-test.js
+          node android/test/recovery-observations-test.js
+          node android/test/energy-attribution-test.js
+          node android/test/balance-history-test.js
           node android/test/balance-history-test.js
           node android/test/energy-attribution-test.js
       - name: Install puppeteer-core for browser E2E

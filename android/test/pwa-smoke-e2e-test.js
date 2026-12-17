@@ -52,7 +52,7 @@ function mockState() {
       }
     ],
     recent: [
-      { date: '2026-12-06', code: 'A', sets: 12, tonnage: 4800, items: [{ name: 'Panca piana', sets: [{ kg: 80, reps: 8 }] }] },
+      { date: '2026-12-06', code: 'A', sets: 12, tonnage: 4800, items: [{ name: 'Panca piana', sets: [{ kg: 80, reps: 8 }, { kg: 40, reps: 8, note: 'Riscaldamento' }, { kg: 80, reps: 8, done: false }] }] },
       { date: '2026-12-01', code: 'A', sets: 12, tonnage: 4500, items: [{ name: 'Panca piana', sets: [{ kg: 77.5, reps: 8 }] }] }
     ],
     weights: [
@@ -99,7 +99,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.48.0');
+      localStorage.setItem('palestra-seen-version', 'v3.49.0');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -125,6 +125,30 @@ async function run() {
       const modal = document.getElementById('palChangelogModal');
       if (modal) modal.remove();
     });
+
+    await page.click('.tab-btn[data-action="today"]');
+    await page.waitForSelector('[data-coach="personal"]');
+    assert.ok(await page.$eval('[data-coach="personal"]', el=>el.textContent.includes('Nessuna modifica automatica')));
+    await page.click('[data-coach="personal"] summary');
+    assert.ok(await page.$eval('[data-coach="personal"] details', el=>el.open));
+    await page.waitForSelector('[data-chart="muscle-balance"]');
+    const volumeText = await page.$eval('[data-chart="muscle-balance"]', el=>el.textContent);
+    assert.ok(volumeText.includes('1 serie principali'), volumeText);
+    assert.ok(volumeText.includes('Precedenti: 1'), volumeText);
+    await page.click('[data-chart="muscle-balance"] [data-action="charts"]');
+    await page.waitForSelector('[data-chart="muscle-balance"] details summary');
+    const chartText = await page.$eval('[data-chart="muscle-balance"]', el=>el.textContent);
+    assert.ok(chartText.includes('1 serie principali') && chartText.includes('Precedenti: 1'), chartText);
+    await page.click('[data-chart="muscle-balance"] details summary');
+    assert.ok(await page.$eval('[data-chart="muscle-balance"] details', el=>el.open));
+    assert.ok(await page.$eval('[data-chart="muscle-balance"] details', el=>el.textContent.includes('Panca piana')));
+    console.log('PASS matching Today and Progress charts volume, previous week and expandable exercise detail');
+    const recoveryUi = await page.evaluate(()=>({text:document.body.textContent,dots:document.querySelectorAll(".m3-vital-card .m3-spark circle").length,zones:document.querySelectorAll(".m3-zone-row").length}));
+    assert.ok(recoveryUi.text.includes("Nessun punteggio fisiologico calcolato"),recoveryUi.text.slice(0,200));
+    assert.strictEqual(recoveryUi.dots,0);
+    assert.strictEqual(recoveryUi.zones,0);
+    console.log("PASS missing Health Connect data does not produce invented charts or scores");
+
 
     // Navigate across main tabs and verify zero uncaught errors
     const tabs = await page.$$('.tab-btn');

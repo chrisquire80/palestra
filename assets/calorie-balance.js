@@ -419,7 +419,7 @@
     if (!s || !s.date || !parseIso(s.date)) return null;
     var parts=sessionDuration(s);
     return {date:parseIso(s.date),code:String(s.code||""),sets:parts.forceSets,
-      tonnage:Number(s.tonnage)||0,durationMin:Number(s.durationMin)||0,cardioMin:parts.cardioMin,parts:parts};
+      tonnage:Number(s.tonnage)||0,durationMin:Number(s.durationMin)||0,cardioMin:parts.cardioMin,parts:parts,observed:s.durationSource==="observed"?{start:Number(s.startedAt),end:Number(s.endedAt)}:null};
   }
 
   function findPalestraWindow(session, workouts) {
@@ -465,13 +465,13 @@
   }
 
   function sessionWindow(session, workouts, override) {
-    var win=override || findPalestraWindow(session,workouts);
+    var win=override || session.observed || findPalestraWindow(session,workouts);
     var start=win && Number(win.start)>0?Number(win.start):0;
     var end=win && Number(win.end)>start?Number(win.end):0;
     var clock=end>start?(end-start)/60000:0;
     var parts=session.parts, minimum=parts.minimumMin;
     function valid(n){return n>0 && n>=minimum && n<360;}
-    var explicit=!override && valid(session.durationMin)?session.durationMin:0;
+    var explicit=!override && !session.observed && valid(session.durationMin)?session.durationMin:0;
     var usableClock=valid(clock) && (!explicit || Math.abs(clock-explicit)<=Math.max(5,explicit*0.35));
     var recorded=explicit || (usableClock?Math.round(clock):0);
     var dur=recorded || parts.estimatedMin;
@@ -630,6 +630,9 @@
       var manual = unique ? (o.clockOverrides || clockOverrides())[clockKey(date,sess.code)] : null;
       var checked = manual && parseClockWindow(date,timeLabel(manual.start),timeLabel(manual.end),sess.parts.minimumMin);
       var storedClocks = o.health && Array.isArray(o.health.localSessionWindows) ? o.health.localSessionWindows : [];
+      if(unique && !sess.observed) {
+        try { var observedMap=JSON.parse(localStorage.getItem("palestra-observed-clock-v1")||"{}"); sess.observed=observedMap[clockKey(date,sess.code)]||null; } catch(e) {}
+      }
       var windowed = sessionWindow(sess, storedClocks.concat(health.workouts), checked);
       if (!unique) windowed = sessionWindow(sess, [], null);
       var components=[];
