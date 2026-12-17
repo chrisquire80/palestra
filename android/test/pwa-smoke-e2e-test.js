@@ -139,6 +139,12 @@ async function run() {
     assert.ok(await page.$eval('[data-chart="muscle-balance"] details', el=>el.open));
     assert.ok(await page.$eval('[data-chart="muscle-balance"] details', el=>el.textContent.includes('Panca piana')));
     console.log('PASS matching Today and Progress charts volume, previous week and expandable exercise detail');
+    const recoveryUi = await page.evaluate(()=>({text:document.body.textContent,dots:document.querySelectorAll(".m3-vital-card .m3-spark circle").length,zones:document.querySelectorAll(".m3-zone-row").length}));
+    assert.ok(recoveryUi.text.includes("Nessun punteggio fisiologico calcolato"),recoveryUi.text.slice(0,200));
+    assert.strictEqual(recoveryUi.dots,0);
+    assert.strictEqual(recoveryUi.zones,0);
+    console.log("PASS missing Health Connect data does not produce invented charts or scores");
+
 
     // Navigate across main tabs and verify zero uncaught errors
     const tabs = await page.$$('.tab-btn');

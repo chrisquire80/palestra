@@ -384,9 +384,9 @@
   stroke-width: 1.2;
   transition: opacity 0.2s ease, transform 0.15s ease;
 }
-.hm-muscle.is-fresh { fill: rgba(126, 231, 135, 0.52); }
-.hm-muscle.is-recovering { fill: rgba(242, 204, 96, 0.78); }
-.hm-muscle.is-fatigued { fill: rgba(255, 123, 114, 0.88); }
+.hm-muscle.is-older { fill: rgba(126, 231, 135, 0.52); }
+.hm-muscle.is-mid { fill: rgba(242, 204, 96, 0.78); }
+.hm-muscle.is-recent { fill: rgba(255, 123, 114, 0.88); }
 .hm-muscle.is-selected {
   stroke: #d4f05a;
   stroke-width: 2.6;
@@ -417,9 +417,9 @@
   border-radius: 999px;
   display: inline-block;
 }
-.hm-dot.is-fresh { background: #7ee787; }
-.hm-dot.is-recovering { background: #f2cc60; }
-.hm-dot.is-fatigued { background: #ff7b72; }
+.hm-dot.is-older { background: #7ee787; }
+.hm-dot.is-mid { background: #f2cc60; }
+.hm-dot.is-recent { background: #ff7b72; }
 .hm-detail {
   margin: 0;
   padding: 8px 11px;
@@ -428,9 +428,9 @@
   font-size: 0.83rem;
   text-align: center;
 }
-.hm-detail.is-fatigued { border-left: 3px solid #ff7b72; }
-.hm-detail.is-recovering { border-left: 3px solid #f2cc60; }
-.hm-detail.is-fresh { border-left: 3px solid #7ee787; }
+.hm-detail.is-recent { border-left: 3px solid #ff7b72; }
+.hm-detail.is-mid { border-left: 3px solid #f2cc60; }
+.hm-detail.is-older { border-left: 3px solid #7ee787; }
 
 /* === 2026 Modern UI: Tabular Numbers, Micro-Animations & Clean Hierarchy === */
 .tabular-nums,
@@ -1371,9 +1371,9 @@ html[data-theme="light"] .hm-body-sil {
   transition: transform 0.18s ease, filter 0.18s ease, opacity 0.18s ease;
 }
 html[data-theme="light"] .hm-anat .hm-muscle { stroke: rgba(255, 255, 255, 0.78); }
-.hm-anat .hm-muscle.is-fresh { fill: url(#hmGradFresh); filter: url(#hmGlowFresh); }
-.hm-anat .hm-muscle.is-recovering { fill: url(#hmGradRec); filter: url(#hmGlowRec); }
-.hm-anat .hm-muscle.is-fatigued { fill: url(#hmGradFat); filter: url(#hmGlowFat); }
+.hm-anat .hm-muscle.is-older { fill: url(#hmGradFresh); filter: url(#hmGlowFresh); }
+.hm-anat .hm-muscle.is-mid { fill: url(#hmGradRec); filter: url(#hmGlowRec); }
+.hm-anat .hm-muscle.is-recent { fill: url(#hmGradFat); filter: url(#hmGlowFat); }
 .hm-anat .hm-muscle.is-selected { stroke: #ffffff !important; stroke-width: 2.2 !important; }
 .hm-legend {
   display: flex; justify-content: center; gap: 18px;
@@ -1381,9 +1381,9 @@ html[data-theme="light"] .hm-anat .hm-muscle { stroke: rgba(255, 255, 255, 0.78)
 }
 .hm-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .hm-dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
-.hm-dot.is-fresh { background: #4ade80; box-shadow: 0 0 8px rgba(74,222,128,0.65); }
-.hm-dot.is-recovering { background: #eab308; box-shadow: 0 0 8px rgba(234,179,8,0.65); }
-.hm-dot.is-fatigued { background: #f87171; box-shadow: 0 0 8px rgba(248,113,113,0.65); }
+.hm-dot.is-older { background: #4ade80; box-shadow: 0 0 8px rgba(74,222,128,0.65); }
+.hm-dot.is-mid { background: #eab308; box-shadow: 0 0 8px rgba(234,179,8,0.65); }
+.hm-dot.is-recent { background: #f87171; box-shadow: 0 0 8px rgba(248,113,113,0.65); }
 .hm-hint-box {
   text-align: center; padding: 12px 14px; border-radius: 16px;
   background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line, rgba(255,255,255,0.09));
@@ -1437,3 +1437,16 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
 .vol-ex-row span { overflow-wrap:anywhere; }
 .vol-ex-row b { flex-shrink:0; font-size:.8rem; }
 .vol-balance-card > .ghost { margin-top:12px; }
+
+/* Recency colors, never a green/red physiological rating. */
+.hm-muscle.is-older { fill:rgba(148,163,184,.65); }
+.hm-muscle.is-mid { fill:rgba(96,165,250,.8); }
+.hm-muscle.is-recent { fill:rgba(34,211,238,.9); }
+.hm-dot.is-older { background:#94a3b8; box-shadow:none; }
+.hm-dot.is-mid { background:#60a5fa; box-shadow:none; }
+.hm-dot.is-recent { background:#22d3ee; box-shadow:none; }
+.hm-detail.is-older { border-left-color:#94a3b8; }
+.hm-detail.is-mid { border-left-color:#60a5fa; }
+.hm-detail.is-recent { border-left-color:#22d3ee; }
+.m3-vital-card { min-width:0; overflow-wrap:anywhere; }
+.m3-vital-card .muted { font-size:.8rem; line-height:1.45; }

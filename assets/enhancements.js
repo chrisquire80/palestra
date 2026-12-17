@@ -97,98 +97,8 @@
     return Math.round((tb - ta) / 86400000);
   }
 
-  function computeReadiness(healthCache, historyList, todayIso) {
-    var score = 0;
-    var reasons = [];
-    var hasSignals = false;
-
-    // 1. Sleep from Health Connect
-    var sleep = healthCache && healthCache.sleep;
-    var sleepMinutes = sleep && typeof sleep.minutes === "number" ? sleep.minutes
-      : (sleep && sleep.last && typeof sleep.last.minutes === "number" ? sleep.last.minutes : null);
-    if (sleepMinutes != null && sleepMinutes > 0) {
-      hasSignals = true;
-      var h = Math.floor(sleepMinutes / 60);
-      var m = sleepMinutes % 60;
-      var dur = h + "h " + (m < 10 ? "0" : "") + m + "m";
-      if (sleepMinutes >= 435) {
-        score += 2;
-        reasons.push("Sonno ottimo (" + dur + ")");
-      } else if (sleepMinutes >= 360) {
-        score += 0;
-        reasons.push("Sonno nella norma (" + dur + ")");
-      } else {
-        score -= 2;
-        reasons.push("Sonno corto (" + dur + ")");
-      }
-    }
-
-    // 2. Sleep advice tone if computed by native SleepAdvice
-    if (sleep && sleep.tone) {
-      hasSignals = true;
-      if (sleep.tone === "low" || sleep.tone === "caution") score -= 1;
-      else if (sleep.tone === "high" || sleep.tone === "good") score += 1;
-    }
-
-    // 3. HRV / Resting HR if available
-    if (healthCache && typeof healthCache.hrv === "number" && healthCache.hrv > 0) {
-      hasSignals = true;
-      reasons.push("HRV " + Math.round(healthCache.hrv) + " ms");
-    }
-    if (healthCache && typeof healthCache.restingHr === "number" && healthCache.restingHr > 0) {
-      hasSignals = true;
-      reasons.push("FC riposo " + Math.round(healthCache.restingHr) + " bpm");
-    }
-
-    // 4. Training load / consecutive days from history
-    var sessions = Array.isArray(historyList) ? historyList : [];
-    var last7 = 0;
-    var lastDate = "";
-    var i;
-    for (i = 0; i < sessions.length; i++) {
-      var d = sessions[i] && sessions[i].date;
-      if (!d) continue;
-      if (!lastDate || d > lastDate) lastDate = d;
-      var diff = daysBetweenIso(d, todayIso);
-      if (diff != null && diff >= 0 && diff < 7) last7++;
-    }
-    if (lastDate) {
-      hasSignals = true;
-      var restDays = daysBetweenIso(lastDate, todayIso);
-      if (restDays === 0) {
-        score -= 1;
-        reasons.push("già allenato oggi");
-      } else if (restDays === 1 && last7 >= 4) {
-        score -= 1;
-        reasons.push(last7 + " sessioni negli ultimi 7 gg");
-      } else if (restDays != null && restDays >= 2) {
-        score += 1;
-        reasons.push(restDays + " gg di recupero");
-      }
-    }
-
-    var level = "normal";
-    var label = "Prontezza: Normale";
-    if (!hasSignals) {
-      level = "normal";
-      label = "Prontezza: Normale";
-      reasons.push("Collega Health Connect o registra una sessione per il semaforo automatico.");
-    } else if (score >= 2) {
-      level = "go";
-      label = "Prontezza: Spinta";
-    } else if (score <= -2) {
-      level = "deload";
-      label = "Prontezza: Scarico consigliato";
-    }
-
-    return {
-      level: level,
-      label: label,
-      score: score,
-      // Scala 0-100 derivata dallo stesso semaforo: unica fonte per tile e Coach.
-      score100: hasSignals ? Math.max(5, Math.min(98, 70 + score * 12)) : 70,
-      reason: reasons.join(" · ")
-    };
+  function computeReadiness(healthCache, historyList, todayIso, lookup) {
+    return coach.buildRecoverySignals(healthCache, todayIso, muscleVolumeEntries(historyList,todayIso,lookup));
   }
 
   function roundHalfKg(kg) {
@@ -235,7 +145,7 @@
     for (var i = 0; i < list.length; i++) {
       var ex = list[i];
       if (!ex || !ex._deloadOrig) continue;
-      var hasLocked = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
+      var hasLocked = (ex.sets || []).some(function (s) { return s.done || s.saved || s.queued; });
       if (!hasLocked) {
         ex.sets = ex._deloadOrig;
         changed = true;
@@ -313,7 +223,7 @@
         if (!ex || ex.skipped || !Array.isArray(ex.sets)) return;
         var a = muscleAttribution(ex, lookup);
         if (!a.primary) return;
-        var count = 0;
+        var count = 0, rirCount = 0, lowRirCount = 0;
         ex.sets.forEach(function(st) {
           if (!isVolumeSet(st)) return;
           var id = st.id || st.savedId || st.clientId;
@@ -323,8 +233,10 @@
             seen[key] = true;
           }
           count++;
+          var rir = st.rir == null || String(st.rir).trim() === "" ? null : toNum(st.rir);
+          if (rir != null && rir >= 0 && rir <= 6) { rirCount++; if (rir <= 1) lowRirCount++; }
         });
-        if (count) entries.push({ date: sess.date, daysAgo: diff, name: ex.name || "Esercizio senza nome", primary: a.primary, secondary: a.secondary, sets: count });
+        if (count) entries.push({ date: sess.date, daysAgo: diff, name: ex.name || "Esercizio senza nome", primary: a.primary, secondary: a.secondary, sets: count, rirCount:rirCount, lowRirCount:lowRirCount });
       });
     });
     return entries;
@@ -404,45 +316,36 @@
   // ---------- 3c. Mappa Corporea Anatomica (Heat-map muscolare SVG) ----------
   function computeMuscleRecoveryMap(historyList, todayIso, muscleLookupFn) {
     var map = {};
-    var i;
-    for (i = 0; i < MUSCLE_GROUPS.length; i++) {
-      var k = MUSCLE_GROUPS[i].key;
-      map[k] = { key: k, sets7d: 0, daysSince: null, state: "unknown", stateLabel: "Nessuna serie registrata", lastLabel: "non disponibile" };
-    }
-    muscleVolumeEntries(historyList, todayIso, muscleLookupFn).forEach(function(e) {
-      if (e.daysAgo >= 7 || !map[e.primary]) return;
-      var entry = map[e.primary];
-      entry.sets7d += e.sets;
-      if (entry.daysSince == null || e.daysAgo < entry.daysSince) entry.daysSince = e.daysAgo;
+    MUSCLE_GROUPS.forEach(function(g) {
+      map[g.key] = { key:g.key, sets7d:0, secondary7d:0, rirCount:0, lowRirCount:0,
+        daysSince:null, secondaryDaysSince:null, state:"unknown", stateLabel:"Nessuna serie principale registrata", lastLabel:"non disponibile" };
     });
-    for (i = 0; i < MUSCLE_GROUPS.length; i++) {
-      var entry = map[MUSCLE_GROUPS[i].key];
-      if (entry.daysSince == null) {
-        entry.state = "unknown";
-        entry.stateLabel = "Nessuna serie registrata";
-        entry.lastLabel = "non disponibile";
-      } else {
-        entry.lastLabel = entry.daysSince === 0 ? "oggi" : (entry.daysSince === 1 ? "ieri" : (entry.daysSince + " gg fa"));
-        if (entry.daysSince === 0 || (entry.daysSince === 1 && entry.sets7d >= 8)) {
-          entry.state = "fatigued";
-          entry.stateLabel = "Stimolo recente";
-        } else if (entry.daysSince <= 2) {
-          entry.state = "recovering";
-          entry.stateLabel = "Stimolo 1–2 giorni fa";
-        } else {
-          entry.state = "fresh";
-          entry.stateLabel = "Stimolo 3–6 giorni fa";
-        }
+    muscleVolumeEntries(historyList,todayIso,muscleLookupFn).forEach(function(e) {
+      if(e.daysAgo>=7)return;
+      if(map[e.primary]){
+        var g=map[e.primary];g.sets7d+=e.sets;g.rirCount+=e.rirCount;g.lowRirCount+=e.lowRirCount;
+        if(g.daysSince==null||e.daysAgo<g.daysSince)g.daysSince=e.daysAgo;
       }
-    }
+      e.secondary.forEach(function(k){
+        var g=map[k];if(!g)return;g.secondary7d+=e.sets;
+        if(g.secondaryDaysSince==null||e.daysAgo<g.secondaryDaysSince)g.secondaryDaysSince=e.daysAgo;
+      });
+    });
+    Object.keys(map).forEach(function(k){
+      var e=map[k];if(e.daysSince==null)return;
+      e.lastLabel=e.daysSince===0?"oggi":e.daysSince===1?"ieri":e.daysSince+" gg fa";
+      // CSS colors encode time since a recorded primary series, never fatigue.
+      e.state=e.daysSince===0?"recent":e.daysSince<=2?"mid":"older";
+      e.stateLabel=e.daysSince===0?"Serie principali oggi":e.daysSince<=2?"Serie principali 1–2 giorni fa":"Serie principali 3–6 giorni fa";
+    });
     return map;
   }
 
   function renderBodyHeatmapHtml(recoveryMap, selectedKey) {
     if (!recoveryMap) return "";
     function stateOf(key) {
-      var info = recoveryMap[key] || { state: "fresh" };
-      return info.state || "fresh";
+      var info = recoveryMap[key] || { state: "unknown" };
+      return info.state || "unknown";
     }
     function clsOf(key) {
       return "hm-muscle is-" + stateOf(key) + (selectedKey === key ? " is-selected" : "");
@@ -454,22 +357,22 @@
     var defs =
       '<defs>' +
         '<linearGradient id="hmGradFresh" x1="0%" y1="0%" x2="0%" y2="100%">' +
-          '<stop offset="0%" stop-color="#6ee7b7"/><stop offset="45%" stop-color="#34d399"/><stop offset="100%" stop-color="#15803d"/>' +
+          '<stop offset="0%" stop-color="#cbd5e1"/><stop offset="45%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#64748b"/>' +
         '</linearGradient>' +
         '<linearGradient id="hmGradRec" x1="0%" y1="0%" x2="0%" y2="100%">' +
-          '<stop offset="0%" stop-color="#fde047"/><stop offset="50%" stop-color="#eab308"/><stop offset="100%" stop-color="#a16207"/>' +
+          '<stop offset="0%" stop-color="#93c5fd"/><stop offset="50%" stop-color="#60a5fa"/><stop offset="100%" stop-color="#2563eb"/>' +
         '</linearGradient>' +
         '<linearGradient id="hmGradFat" x1="0%" y1="0%" x2="0%" y2="100%">' +
-          '<stop offset="0%" stop-color="#fca5a5"/><stop offset="45%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/>' +
+          '<stop offset="0%" stop-color="#67e8f9"/><stop offset="45%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#0e7490"/>' +
         '</linearGradient>' +
         '<filter id="hmGlowFresh" x="-25%" y="-25%" width="150%" height="150%">' +
-          '<feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#4ade80" flood-opacity="0.45"/>' +
+          '<feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#94a3b8" flood-opacity="0.45"/>' +
         '</filter>' +
         '<filter id="hmGlowRec" x="-25%" y="-25%" width="150%" height="150%">' +
-          '<feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#facc15" flood-opacity="0.45"/>' +
+          '<feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#60a5fa" flood-opacity="0.45"/>' +
         '</filter>' +
         '<filter id="hmGlowFat" x="-25%" y="-25%" width="150%" height="150%">' +
-          '<feDropShadow dx="0" dy="0" stdDeviation="3.0" flood-color="#f87171" flood-opacity="0.55"/>' +
+          '<feDropShadow dx="0" dy="0" stdDeviation="3.0" flood-color="#22d3ee" flood-opacity="0.55"/>' +
         '</filter>' +
       '</defs>';
 
@@ -549,19 +452,21 @@
     if (selectedKey && recoveryMap[selectedKey]) {
       var d = recoveryMap[selectedKey];
       detail = '<div class="hm-detail is-' + d.state + '"><b>' + escHtml(d.key) + '</b> · ' +
-        d.sets7d + ' serie principali (7 gg) · ultimo stimolo: ' + escHtml(d.lastLabel) + ' · <b>' + escHtml(d.stateLabel) + '</b></div>';
+        d.sets7d + ' serie principali (7 gg) · ultimo giorno: ' + escHtml(d.lastLabel) + ' · ' + d.secondary7d + ' secondarie stimate' +
+        (d.secondaryDaysSince != null ? ' · ultima secondaria ' + d.secondaryDaysSince + ' gg fa' : "") +
+        (d.rirCount ? ' · RIR 0–1 in ' + d.lowRirCount + '/' + d.rirCount + ' serie con RIR' : "") + '</div>';
     }
 
     return '<article class="card chart-card hm-card" data-chart="body-heatmap">' +
-      '<h3>Mappa muscolare · ultimi 7 giorni</h3><p class="muted">La mappa descrive lo storico; non misura il recupero fisiologico.</p>' +
+      '<h3>Mappa muscolare · ultimi 7 giorni</h3><p class="muted">I colori indicano solo i giorni dall’ultima serie principale registrata; non misurano il recupero fisiologico.</p>' +
       '<div class="hm-grid">' +
       '<div class="hm-col"><span>FRONTE</span>' + frontSvg + '</div>' +
       '<div class="hm-col"><span>RETRO</span>' + backSvg + '</div>' +
       '</div>' +
       '<div class="hm-legend">' +
-      '<span><i class="hm-dot is-fresh"></i>3–6 giorni</span>' +
-      '<span><i class="hm-dot is-recovering"></i>1–2 giorni</span>' +
-      '<span><i class="hm-dot is-fatigued"></i>Stimolo recente</span><span><i class="hm-dot is-unknown"></i>Nessun dato</span>' +
+      '<span><i class="hm-dot is-older"></i>3–6 giorni</span>' +
+      '<span><i class="hm-dot is-mid"></i>1–2 giorni</span>' +
+      '<span><i class="hm-dot is-recent"></i>Oggi</span><span><i class="hm-dot is-unknown"></i>Nessun dato</span>' +
       '</div>' + detail + '</article>';
   }
 
