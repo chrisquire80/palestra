@@ -183,6 +183,46 @@ object HealthBridge {
     @JvmStatic
     fun readJson(ctx: Context): String = readJson(ctx, 0L)
 
+    // Keep only the clock of completed, validated Palestra sessions on-device.
+    private val clockLock = Any()
+    private const val CLOCK_PREFS = "palestra_session_clocks"
+
+    private fun rememberClock(app: Context, id: String, start: Long, end: Long) {
+        val date = Instant.ofEpochMilli(start).atZone(zone).toLocalDate().toString()
+        if (!id.startsWith("palestra-$date-")) return
+        val row = JSONObject().put("id", id).put("date", date)
+            .put("start", start).put("end", end).put("source", "palestra")
+        synchronized(clockLock) {
+            val prefs = app.getSharedPreferences(CLOCK_PREFS, Context.MODE_PRIVATE)
+            val edit = prefs.edit().putString(id, row.toString())
+            // Bound storage without persisting exercise or biometric details.
+            val entries = prefs.all.entries.filter { it.key != id }.sortedBy { it.key }
+            for (entry in entries.take((entries.size - 399).coerceAtLeast(0))) edit.remove(entry.key)
+            edit.apply()
+        }
+    }
+
+    private fun appendLocalClocks(app: Context, out: JSONObject) {
+        try {
+            val arr = JSONArray()
+            synchronized(clockLock) {
+                val prefs = app.getSharedPreferences(CLOCK_PREFS, Context.MODE_PRIVATE)
+                for (value in prefs.all.values) {
+                    if (value is String) {
+                        try { arr.put(JSONObject(value)) } catch (_: Throwable) {}
+                    }
+                }
+            }
+            out.put("localSessionWindows", arr)
+        } catch (_: Throwable) {}
+    }
+
+    private fun clockError(ctx: Context, error: String): String {
+        val out = JSONObject().put("error", error)
+        appendLocalClocks(ctx.applicationContext, out)
+        return out.toString()
+    }
+
     /**
      * @param openStart inizio della sessione appena chiusa, in millisecondi. 0 se non c'e'.
      * Se e' maggiore di zero, aggiunge la frequenza in quell'intervallo fino a ora,
@@ -190,7 +230,7 @@ object HealthBridge {
      */
     @JvmStatic
     fun readJson(ctx: Context, openStart: Long): String {
-        if (!available(ctx)) return "{\"error\":\"missing\"}"
+        if (!available(ctx)) return clockError(ctx, "missing")
         return try {
             val app = ctx.applicationContext
             val client = HealthConnectClient.getOrCreate(app)
@@ -198,6 +238,7 @@ object HealthBridge {
             grants = got
             grantsAt = System.currentTimeMillis()
             val out = JSONObject()
+            appendLocalClocks(app, out)
             val today = LocalDate.now(zone)
             val start = today.atStartOfDay(zone).toInstant()
             val end = today.plusDays(1).atStartOfDay(zone).toInstant()
@@ -290,7 +331,7 @@ object HealthBridge {
             }
             out.toString()
         } catch (t: Throwable) {
-            "{\"error\":\"read\"}"
+            clockError(ctx, "read")
         }
     }
 
@@ -338,15 +379,19 @@ object HealthBridge {
         out: JSONObject
     ) {
         try {
-            val page = runBlocking {
-                withTimeout(8000) {
-                    client.readRecords(
-                        ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.between(start, end), emptySet(), false, 40, null)
-                    )
-                }
-            }
             val arr = JSONArray()
-            for (rec in page.records) {
+            var token: String? = null
+            var pages = 0
+            do {
+                val pageToken = token
+                val page = runBlocking {
+                    withTimeout(8000) {
+                        client.readRecords(
+                            ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.between(start, end), emptySet(), false, 100, pageToken)
+                        )
+                    }
+                }
+                for (rec in page.records) {
                 val o = JSONObject()
                 val clientId = rec.metadata.clientRecordId ?: ""
                 val pkg = rec.metadata.dataOrigin.packageName
@@ -371,7 +416,7 @@ object HealthBridge {
                     ours -> "Palestra"
                     label.isNotBlank() -> label
                     zepp -> "Zepp"
-                    else -> "Altra app"
+                    else -> energySource(rec.metadata)
                 }
                 val typeLabel = exerciseLabel(rec.exerciseType)
                 val title = rec.title?.trim().orEmpty().ifEmpty { typeLabel }
@@ -394,8 +439,10 @@ object HealthBridge {
                     o.put("hrN", stats[3])
                 }
                 arr.put(o)
-                if (arr.length() >= 40) break
-            }
+                }
+                token = page.pageToken
+                pages++
+            } while (!token.isNullOrEmpty() && pages < 4)
             out.put("workouts", arr)
         } catch (t: Throwable) { /* gli allenamenti restano assenti */ }
     }
@@ -761,6 +808,7 @@ object HealthBridge {
         return when {
             pkg.contains("huami", ignoreCase = true) || pkg.contains("zepp", ignoreCase = true) -> "Zepp"
             pkg == "com.google.android.apps.fitness" -> "Google Fit"
+            pkg.startsWith("com.android.healthconnect.phone") -> "Telefono (Health Connect)"
             pkg == "com.fitbit.FitbitMobile" -> "Fitbit"
             else -> pkg.take(120)
         }
@@ -849,7 +897,7 @@ object HealthBridge {
 
     @JvmStatic
     fun writeExercise(ctx: Context, json: String?) {
-        if (json.isNullOrEmpty() || !available(ctx)) return
+        if (json.isNullOrEmpty()) return
         try {
             val o = JSONObject(json)
             val id = o.optString("id", "").take(80)
@@ -865,6 +913,8 @@ object HealthBridge {
             val minimumMs = maxOf(120_000L, loggedSets.toLong() * 36_000L)
             if (loggedSets <= 0 || start <= 0 || end <= 0 || end > now + 60_000L || end - start < minimumMs || end - start > 6 * 60 * 60 * 1000L) return
             val app = ctx.applicationContext
+            rememberClock(app, id, start, end)
+            if (!available(ctx)) return
             val client = HealthConnectClient.getOrCreate(app)
             val got = runBlocking { withTimeout(8000) { client.permissionController.getGrantedPermissions() } }
             grants = got
