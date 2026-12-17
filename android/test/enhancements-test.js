@@ -177,7 +177,7 @@ test("Italian voice parser handles kg, half-kg, reps, RIR, notes, and done", () 
 });
 
 test("coach briefing adapts to readiness level and progression", () => {
-  const bGo = pe.buildCoachBriefing({ level: "go" }, [{ name: "Panca piana", progression: { addKg: 2.5 } }]);
+  const bGo = pe.buildCoachBriefing({ level: "go" }, [{ name: "Panca piana", progression: { direction: "up", addKg: 2.5 } }]);
   assert.ok(bGo.includes("Panca piana"));
   assert.ok(bGo.includes("2,5"));
 
@@ -248,16 +248,10 @@ test("Contextual Coach Insights render across history, diet, weight, and records
 });
 
 
-test("Smart load suggestion recommends +2.5kg at RIR 2+, maintain at RIR 1, and deload at RIR 0", () => {
-  const up = pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: "80", reps: "8", rir: "2" }, { kg: "80", reps: "8", rir: "2.5" }] });
-  assert.strictEqual(up.kind, "up");
-  assert.strictEqual(up.kg, 82.5);
-  const keep = pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: "80", reps: "8", rir: "1" }] });
-  assert.strictEqual(keep.kind, "keep");
-  assert.strictEqual(keep.kg, 80);
-  const down = pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: "80", reps: "6", rir: "0" }] });
-  assert.strictEqual(down.kind, "down");
-  assert.strictEqual(down.kg, 77.5);
+test("Legacy Smart RIR cannot bypass the history-aware progression policy", () => {
+  assert.strictEqual(pe.suggestNextLoad({ name: "Panca", lastSets: [{ kg: 80, reps: 8, rir: 3 }] }), null);
+  const briefing = pe.buildCoachBriefing({ level: "normal" }, [{ name: "Panca", progression: { direction: "down", addKg: -2.5 } }]);
+  assert.ok(!briefing.includes("+-"));
 });
 
 test("Automatic 3-week stall detection proposes deload and nutritionist report renders HTML", () => {

@@ -34,7 +34,7 @@
       var ex = list[i];
       if (!ex || ex.skipped || ex.kind === "cardio") continue;
       if (!firstEx) firstEx = ex;
-      if (!progEx && ex.progression && ex.progression.addKg) progEx = ex;
+      if (!progEx && ex.progression && ex.progression.direction === "up" && ex.progression.addKg > 0) progEx = ex;
     }
     var lvl = (readiness && readiness.level) || "normal";
     if (lvl === "deload") {
@@ -42,12 +42,12 @@
     }
     if (lvl === "go") {
       if (progEx) {
-        return "Coach: recupero al top — oggi prova a salire su " + progEx.name + " (+" + fmtNum(progEx.progression.addKg) + " kg) mantenendo RIR 1–2.";
+        return "Coach: recupero favorevole — valuta se salire su " + progEx.name + " (+" + fmtNum(progEx.progression.addKg) + " kg) mantenendo RIR 1–2.";
       }
       return "Coach: recupero ottimo — spingi deciso" + (firstEx ? (" su " + firstEx.name) : "") + " e punta a migliorare la prima serie.";
     }
     if (progEx) {
-      return "Coach: sei pronto al salto su " + progEx.name + " (+" + fmtNum(progEx.progression.addKg) + " kg) se il riscaldamento gira fluido.";
+      return "Coach: puoi valutare un incremento su " + progEx.name + " (+" + fmtNum(progEx.progression.addKg) + " kg) se il riscaldamento gira fluido.";
     }
     return "Coach: ritmo stabile — conferma i carichi dell’ultima volta o aggiungi +1 rip se la prima serie sale pulita.";
   }
