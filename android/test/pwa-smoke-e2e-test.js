@@ -100,7 +100,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.52.3');
+      localStorage.setItem('palestra-seen-version', 'v3.52.4');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -259,6 +259,47 @@ async function run() {
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
     await page.click('[data-action="settings"]');
     await page.waitForFunction(() => document.body.textContent.includes('Corpo e bilancio'), { timeout: 4000 });
+
+    // Unified update card: PWA/native states and changelog through the actual Settings view.
+    await page.waitForSelector('.update-card');
+    const card = await page.$eval('.update-card', el => ({
+      heading: el.querySelector('h3').textContent,
+      version: el.querySelector('.update-version').textContent,
+      actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
+    }));
+    assert.strictEqual(card.heading, 'Aggiornamento app');
+    assert.ok(card.version.includes('Web v3.52.4'));
+    assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
+    await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
+    await page.waitForSelector('#palChangelogModal');
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.52.4')));
+    await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
+    const nativeStates = await page.evaluate(() => {
+      const originalNative = nativeV6;
+      try {
+        nativeV6 = () => ({ appVersion: () => '1.0.46', checkUpdateNow: () => {} });
+        const reads = [];
+        for (const info of [{current:'1.0.46',latest:'1.0.46',update:false},{current:'1.0.46',latest:'1.0.47',update:true,url:'test'},{error:'network'}]) {
+          apkUpdateInfo = info;
+          render(true);
+          const root = document.querySelector('.update-card');
+          reads.push({status:root.querySelector('[role="status"]').textContent, hasInstall:!!root.querySelector('[data-action="apk-download"]'), version:root.querySelector('.update-version').textContent});
+        }
+        return reads;
+      } finally {
+        nativeV6 = originalNative;
+        apkUpdateInfo = null;
+        render(true);
+      }
+    });
+    assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
+    assert.ok(nativeStates[0].version.includes('Android 1.0.46 · Web v3.52.4'));
+    assert.strictEqual(nativeStates[0].hasInstall,false);
+    assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.47 disponibile'));
+    assert.strictEqual(nativeStates[1].hasInstall,true);
+    assert.ok(nativeStates[2].status.includes('Impossibile controllare'));
+    assert.strictEqual(nativeStates[2].hasInstall,false);
+    console.log('PASS unified update card and changelog, native current/available/error');
 
     async function tapText(label) {
       const handle = await page.evaluateHandle((text) => {

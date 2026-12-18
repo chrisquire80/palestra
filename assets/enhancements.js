@@ -1205,6 +1205,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.52.4",date:"18 dicembre 2026",title:"Aggiornamenti e identità coordinati",items:["Schermata aggiornamento con versioni Android e Web, stato e Novità.","Changelog con accento lime, widget con Sollevatore e titoli coordinati nelle notifiche non promosse.","Allenamenti, dati, timer, canali e sincronizzazione invariati."]},
     {version:"v3.52.3",date:"18 dicembre 2026",title:"Nuova identità Palestra",items:["Nuova icona del sollevatore verde lime su fondo nero.","Icone Android, web e intestazione coordinate.","Icona adattiva e supporto al tema Android."]},
     {version:"v3.52.2",date:"18 dicembre 2026",title:"Sincronizzazione allenamenti offline",items:["Health Connect usa serie e tonnellaggio effettivamente registrati anche dopo la riconnessione.","Il calendario riceve i dettagli delle serie realmente registrate.","Identificativi Health Connect distinti per allenamenti osservati nello stesso giorno."]},
     {version:"v3.52.1",date:"17 dicembre 2026",title:"Smart Coach nei Progressi",items:["Confronti omogenei delle ultime due sessioni per scheda.","Riepilogo degli esercizi in salita, stabili e in calo; dettaglio a un tocco.","Collegamenti a diario, record, grafici e Allenati."]},
@@ -1409,7 +1410,7 @@
     var bodyHtml = PALESTRA_CHANGELOG.map(function (rel) {
       return '<div class="m3-cl-block">' +
         '<div class="m3-cl-head"><span class="m3-cl-ver">' + escHtml(rel.version) + '</span><span class="m3-cl-date">' + escHtml(rel.date) + '</span></div>' +
-        '<ul>' + rel.items.map(function (it) { return '<li>' + escHtml(it) + '</li>'; }).join("") + '</ul>' +
+        (rel.title ? '<p class="m3-cl-title">' + escHtml(rel.title) + '</p>' : '') + '<ul>' + rel.items.map(function (it) { return '<li>' + escHtml(it) + '</li>'; }).join("") + '</ul>' +
       '</div>';
     }).join("");
     var wrap = document.createElement("div");
@@ -1418,9 +1419,9 @@
     wrap.setAttribute("role", "dialog");
     wrap.setAttribute("aria-modal", "true");
     wrap.innerHTML = '<div class="m3-cl-sheet">' +
-      '<div class="m3-cl-top"><span class="m3-sparkle">✦</span><h3>Novità di Palestra</h3><span class="m3-cl-pill">' + escHtml(ver) + '</span></div>' +
+      '<div class="m3-cl-top"><span class="m3-sparkle">✦</span><h3>Novità</h3><span class="m3-cl-pill">' + escHtml(ver) + '</span></div>' +
       '<div class="m3-cl-body">' + bodyHtml + '</div>' +
-      '<button type="button" class="primary m3-cl-close">Ho capito</button>' +
+      '<button type="button" class="primary m3-cl-close">Chiudi</button>' +
     '</div>';
     function close() {
       try { localStorage.setItem("palestra-seen-version", ver); } catch (e) {}

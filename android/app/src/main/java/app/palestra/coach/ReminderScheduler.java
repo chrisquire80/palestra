@@ -80,7 +80,7 @@ final class ReminderScheduler {
             suggested = o.optString("suggested", "A");
             if (suggested.length() > 8) suggested = suggested.substring(0, 8);
         } catch (Exception ignored) {}
-        String title = "Palestra";
+        String title = app.getString(R.string.app_name) + (ACTION_WEIGH.equals(action) ? " · Pesata" : " · Allenamento");
         String body = ACTION_WEIGH.equals(action)
                 ? "Ora della pesata."
                 : ("È ora di allenarti. Tocca la scheda " + suggested + ".");

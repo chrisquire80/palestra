@@ -220,7 +220,7 @@ final class RestNotifier {
         boolean tapWrites = SetDoneCopy.tappable(face.status);
         Notification.Builder b = new Notification.Builder(ctx, CH_SET)
                 .setSmallIcon(R.drawable.ic_stat_timer)
-                .setContentTitle(ctx.getString(logged ? R.string.set_logged : R.string.set_done))
+                .setContentTitle(ctx.getString(R.string.app_name) + " · " + ctx.getString(logged ? R.string.set_logged : R.string.set_done))
                 .setContentText(SetDoneCopy.text(face.name, face.serie, face.status))
                 .setOngoing(false)
                 .setOnlyAlertOnce(true)

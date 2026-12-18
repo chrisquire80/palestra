@@ -17,12 +17,20 @@
         android:orientation="horizontal"
         android:gravity="center_vertical">
 
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginEnd="5dp"
+            android:src="@mipmap/ic_launcher"
+            android:contentDescription="@null" />
         <TextView
             android:id="@+id/widget_kicker"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="PALESTRA"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:textAllCaps="true"
             android:textColor="#D4F05A"
             android:textSize="11sp"

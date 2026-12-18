@@ -1,6 +1,6 @@
-/* Palestra service worker v3.52.3 */
-const APP_VERSION = 'v3.52.3';
-const CACHE = 'palestra-shell-v3.52.3';
+/* Palestra service worker v3.52.4 */
+const APP_VERSION = 'v3.52.4';
+const CACHE = 'palestra-shell-v3.52.4';
 // Independent cache revision for an asset-only hotfix; HTML shell stays unchanged.
 const SHELL_CACHE = CACHE + '-r1';
 const SHELL = [
@@ -63,7 +63,7 @@ function restJobFire(job) {
       for (j = 0; j < ns.length; j++) {
         if (ns[j].data && ns[j].data.done) return null;
       }
-      return self.registration.showNotification('Recupero finito \u2014 vai!', {
+      return self.registration.showNotification('Palestra · Fine recupero \u2014 vai!', {
         body: 'Tocca per tornare alla scheda.',
         tag: 'palestra-rest', icon: './icons/icon-192.png', badge: './icons/icon-192.png', lang: 'it',
         vibrate: [40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 24, 40, 60, 420],

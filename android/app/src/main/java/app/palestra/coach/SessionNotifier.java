@@ -102,7 +102,7 @@ final class SessionNotifier {
         ).build();
         Notification n = new Notification.Builder(ctx, CH)
                 .setSmallIcon(R.drawable.ic_stat_timer)
-                .setContentTitle(ctx.getString(R.string.ch_session_name))
+                .setContentTitle(ctx.getString(R.string.app_name) + " · " + ctx.getString(R.string.ch_session_name))
                 .setContentText(line)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

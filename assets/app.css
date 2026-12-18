@@ -990,6 +990,16 @@
     .export-actions button { flex: 1 1 46%; min-height: 44px; }
     .export-actions .trainer-share { flex: 1 1 100%; }
     .session-actions button { flex: 1; }
+    /* Shared update card: branded action + calm status surface; respects light theme. */
+    .update-card { border-radius: var(--r-lg); }
+    .update-card .update-version { margin: 4px 0 12px; }
+    .update-status { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); background: var(--ghost-bg); }
+    .update-status.is-current, .update-status.is-available { color: var(--chalk-text); border-color: var(--chalk); background: var(--done-bg); font-weight: 650; }
+    .update-status.is-error { color: var(--alert); background: var(--toast-bg); }
+    .update-card .update-actions { flex-wrap: wrap; gap: 8px; }
+    .update-card .update-actions button { flex: 1 1 auto; min-height: 44px; }
+    .update-card .update-actions .primary { background: var(--chalk); color: var(--on-chalk); box-shadow: none; }
+    .update-card .update-actions .primary:disabled { opacity: .55; }
     .remind-row {
       display: flex;
       align-items: center;

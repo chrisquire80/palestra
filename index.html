@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.52.3"></script>
-  <script src="./assets/enhancements.js?v=3.52.3"></script>
-  <script src="./assets/calc.js?v=3.52.3"></script>
-  <script src="./assets/data.js?v=3.52.3"></script>
-  <script src="./assets/dashboard.js?v=3.52.3"></script>
-  <script src="./assets/progress.js?v=3.52.3"></script>
-  <script src="./assets/trainer-report.js?v=3.52.3"></script>
-  <script src="./assets/calorie-balance.js?v=3.52.3"></script>
+  <script src="./assets/coach.js?v=3.52.4"></script>
+  <script src="./assets/enhancements.js?v=3.52.4"></script>
+  <script src="./assets/calc.js?v=3.52.4"></script>
+  <script src="./assets/data.js?v=3.52.4"></script>
+  <script src="./assets/dashboard.js?v=3.52.4"></script>
+  <script src="./assets/progress.js?v=3.52.4"></script>
+  <script src="./assets/trainer-report.js?v=3.52.4"></script>
+  <script src="./assets/calorie-balance.js?v=3.52.4"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.52.3">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.52.3">
+  <link rel="stylesheet" href="./assets/app.css?v=3.52.4">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.52.4">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.52.3</span></h1>
+          <h1>Palestra <span class="ver">v3.52.4</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -1738,7 +1738,7 @@
     function restNotifyStart() {
       if (!restNotifReady()) return;
       try {
-        swReg.showNotification("Recupero · fine alle " + hhmmOf(restEndAt), {
+        swReg.showNotification("Palestra · Recupero fino alle " + hhmmOf(restEndAt), {
           body: (restParts().label || "Palestra") + " — suono a fine recupero",
           tag: "palestra-rest", icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", lang: "it",
           silent: true, renotify: false, requireInteraction: false, timestamp: Date.now(), data: { rest: true }
@@ -1777,7 +1777,7 @@
       if (!restNotifReady()) return;
       if (document.visibilityState === "visible") { restNotifyClose(); return; }
       try {
-        swReg.showNotification("Recupero finito — vai!", {
+        swReg.showNotification("Palestra · Fine recupero — vai!", {
           body: "Tocca per tornare alla scheda.",
           tag: "palestra-rest", icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", lang: "it",
           vibrate: restVibratePattern("tapping"), renotify: true, requireInteraction: true, silent: false,
@@ -1863,6 +1863,8 @@
     var apkUpdateDismissed = false;
     var apkUpdateChecking = false;
     var apkUpdateProgress = null;
+    var webUpdateChecking = false;
+    var webUpdateFeedback = "";
     var heatmapSelectedMuscle = "";
     var focusModeOpen = false;
     var focusExIndex = 0;
@@ -1958,7 +1960,7 @@
     window.palestraUpdateResult = function (raw) {
       apkUpdateChecking = false;
       try { apkUpdateInfo = typeof raw === "string" ? JSON.parse(raw) : raw; }
-      catch (err) { apkUpdateInfo = null; }
+      catch (err) { apkUpdateInfo = { error: "network" }; }
       try {
         var n6v = nativeV6();
         if (apkUpdateInfo && !apkUpdateInfo.error && n6v && typeof n6v.appVersion === "function") {
@@ -1980,17 +1982,22 @@
       if (!n6 || typeof n6.checkUpdateNow !== "function") return "";
       var cur = "";
       try { cur = typeof n6.appVersion === "function" ? String(n6.appVersion() || "") : ""; } catch (err) {}
-      var msg = "Versione installata: " + (cur || "Android") + ".";
-      if (apkUpdateChecking) msg = "Controllo su GitHub…";
-      else if (apkUpdateInfo && apkUpdateInfo.error) msg = "Impossibile contattare GitHub. Controlla la connessione e riprova.";
-      else if (apkUpdateInfo && apkUpdateInfo.update) msg = "Nuova versione " + apkUpdateInfo.latest + " disponibile (installata: " + (apkUpdateInfo.current || cur) + ").";
-      else if (apkUpdateInfo && apkUpdateInfo.latest) msg = "Hai già l’ultima versione (" + (apkUpdateInfo.current || cur) + ").";
+      var msg = "Controlla se è disponibile un aggiornamento Android.";
+      var status = "idle";
+      if (apkUpdateChecking) { msg = "Controllo aggiornamenti…"; status = "busy"; }
+      else if (apkUpdateInfo && apkUpdateInfo.error) { msg = "Impossibile controllare gli aggiornamenti. Verifica la connessione e riprova."; status = "error"; }
+      else if (apkUpdateInfo && apkUpdateInfo.update) { msg = "Nuova versione " + apkUpdateInfo.latest + " disponibile"; status = "available"; }
+      else if (apkUpdateInfo && apkUpdateInfo.latest && isVersionNewer(apkUpdateInfo.latest, cur || apkUpdateInfo.current)) { msg = "Nuova versione " + apkUpdateInfo.latest + " rilevata, download non disponibile"; status = "idle"; }
+      else if (apkUpdateInfo && apkUpdateInfo.latest) { msg = "Sei già all’ultima versione"; status = "current"; }
       var dlBusy = !!(apkUpdateProgress && (apkUpdateProgress.stage === "downloading" || apkUpdateProgress.stage === "installing"));
       if (apkUpdateProgress && apkUpdateProgress.stage === "downloading") {
+        status = "busy";
         msg = "Download in corso" + (apkUpdateProgress.pct > 0 ? (" (" + apkUpdateProgress.pct + "%)…") : "…");
       } else if (apkUpdateProgress && apkUpdateProgress.stage === "installing") {
+        status = "busy";
         msg = "Download completato: apro l’installer di Android…";
       } else if (apkUpdateProgress && (apkUpdateProgress.stage === "permission" || apkUpdateProgress.stage === "error") && apkUpdateProgress.message) {
+        status = "error";
         msg = apkUpdateProgress.message;
       }
       var dlLabel = dlBusy
@@ -2023,10 +2030,12 @@
             esc(iLabel) + '</button></div>';
         }
       } catch (errIsl) {}
-      return '<article class="card"><h3>Aggiornamento app</h3><p class="muted">' + esc(msg) + '</p>' +
-        '<div class="session-actions">' + dlBtn +
-        '<button class="secondary" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla ora</button>' +
-        '<button class="ghost" type="button" data-action="show-changelog">✦ Novità</button></div>' +
+      return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.52.4</p>' +
+        '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
+        '<div class="session-actions update-actions">' +
+        '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
+        dlBtn + '<button class="ghost" type="button" data-action="show-changelog">Novità</button></div>' +
         screenToggleHtml + islandHtml + '</article>';
     }
     setTimeout(function () {
@@ -7292,11 +7301,11 @@
       var due = [];
       if (cfg.weighIn && cfg.weighIn.enabled) {
         var weighToday = cfg.weighIn.freq !== "weekly" || clampWeekday(cfg.weighIn.day, 1) === todayDow;
-        if (weighToday) due.push({ tag: "weigh-in", time: cfg.weighIn.time, title: "Palestra", body: "Ora della pesata." });
+        if (weighToday) due.push({ tag: "weigh-in", time: cfg.weighIn.time, title: "Palestra · Pesata", body: "Ora della pesata." });
       }
       if (cfg.training && cfg.training.enabled && (cfg.training.days || []).indexOf(todayDow) !== -1) {
         var next = (data && data.suggested) || "A";
-        due.push({ tag: "training", time: cfg.training.time, title: "Palestra", body: "È ora di allenarti. Tocca la scheda " + next + "." });
+        due.push({ tag: "training", time: cfg.training.time, title: "Palestra · Allenamento", body: "È ora di allenarti. Tocca la scheda " + next + "." });
       }
       var i;
       var changed = false;
@@ -8772,6 +8781,26 @@
         "</article>";
     }
 
+    function paintWebUpdateCard() {
+      var available = updateBannerShouldShow(swReg);
+      var installing = swReg && swReg.installing;
+      var canCheck = !!(swReg && typeof swReg.update === "function");
+      var status = available ? "available" : webUpdateChecking || installing ? "busy" : webUpdateFeedback === "error" ? "error" : "idle";
+      var msg = available ? "Nuova versione web disponibile" :
+        webUpdateChecking ? "Controllo aggiornamenti…" :
+        installing ? "Aggiornamento web in preparazione…" :
+        webUpdateFeedback === "error" ? "Impossibile controllare gli aggiornamenti. Verifica la connessione e riprova." :
+        webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
+        "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
+      return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
+        '<p class="muted update-version">Versione installata: Web v3.52.4</p>' +
+        '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
+        '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
+        ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
+        (available ? '<button class="primary" type="button" data-action="web-update-now">Aggiorna</button>' : '') +
+        '<button class="ghost" type="button" data-action="show-changelog">Novità</button></div></article>';
+    }
+
     function paintSettings() {
       var cfg = loadReminders();
       var perm = typeof Notification === "undefined" ? "non supportate" : Notification.permission;
@@ -8794,9 +8823,7 @@
       function settingsGroup(title, body) {
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
-      var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.52.3. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.52.3</button></div></article>';
+      var appCard = paintApkUpdateCard() || paintWebUpdateCard();
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9896,7 +9923,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.52.3", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.52.4", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9973,7 +10000,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.52.3");
+          window.PalestraEnhancements.openChangelogModal("v3.52.4");
         }
         return;
       }
@@ -9985,8 +10012,30 @@
           haptic(10);
           viewNeedsPaint.settings = true;
           render(true);
-          try { n6c.checkUpdateNow(); } catch (errCk) { apkUpdateChecking = false; render(true); }
+          try { n6c.checkUpdateNow(); } catch (errCk) { apkUpdateChecking = false; apkUpdateInfo = { error: "network" }; render(true); }
         }
+        return;
+      }
+      if (action === "web-check-now") {
+        if (!swReg || typeof swReg.update !== "function" || webUpdateChecking) return;
+        webUpdateChecking = true;
+        webUpdateFeedback = "";
+        viewNeedsPaint.settings = true;
+        render(true);
+        var finish = function (result) {
+          webUpdateChecking = false;
+          webUpdateFeedback = result;
+          viewNeedsPaint.settings = true;
+          if (view === "settings") render(true);
+        };
+        try {
+          if (navigator.onLine === false) finish("error");
+          else Promise.resolve(swReg.update()).then(function () { finish("checked"); }, function () { finish("error"); });
+        } catch (err) { finish("error"); }
+        return;
+      }
+      if (action === "web-update-now") {
+        if (updateBannerShouldShow(swReg)) document.getElementById("reloadApp").click();
         return;
       }
       if (action === "toggle-keep-screen") {
@@ -10268,7 +10317,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.52.3"
+          version: "v3.52.4"
         });
         return;
       }
@@ -10288,7 +10337,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.52.3"
+          version: "v3.52.4"
         });
         return;
       }
@@ -10911,13 +10960,17 @@
     var swRefreshing = false;
 
     function updateBannerShouldShow(reg) {
-      return !!(reg && reg.waiting && navigator.serviceWorker.controller);
+      return !!(reg && reg.waiting && navigator.serviceWorker && navigator.serviceWorker.controller);
     }
 
     function syncUpdateBanner(reg) {
       var banner = document.getElementById("updateBanner");
       if (!banner) return;
       banner.hidden = !updateBannerShouldShow(reg || swReg);
+      if (view === "settings" && !nativeV6()) {
+        viewNeedsPaint.settings = true;
+        render(true);
+      }
     }
 
     function applyIncomingWorker(reg, worker) {
@@ -10956,6 +11009,7 @@
         if (reg.waiting) applyIncomingWorker(reg, reg.waiting);
         reg.addEventListener("updatefound", function () {
           applyIncomingWorker(reg, reg.installing);
+          syncUpdateBanner(reg);
         });
         setInterval(function () { safeSwUpdate(reg); }, 15 * 60 * 1000);
       }).catch(function () {});
@@ -11224,7 +11278,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.52.3");
+          window.PalestraEnhancements.maybeShowChangelog("v3.52.4");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
