@@ -184,7 +184,7 @@ const server = http.createServer((req, res) => {
   check('search updates diary', await page.evaluate(() => document.querySelector('#historySearch').value==='inexistent' && document.querySelector('#historyList').innerText.includes('Nessuna sessione trovata')));
   await page.$eval('[data-view-root="history"] [data-action="history-clear-search"]', el => el.click());
   await page.waitForFunction(() => document.querySelector('#historySearch')?.value==='' && document.querySelectorAll('#historyList details.session').length===12);
-  check('clear restores diary', await page.$eval('#historyList details.session', nodes => nodes.length===12));
+  check('clear restores diary', await page.$$eval('#historyList details.session', nodes => nodes.length===12));
   if(process.env.PROGRESS_SCREENSHOTS) await page.screenshot({path:process.env.PROGRESS_SCREENSHOTS+'/diary.png'});
 
   await page.evaluate(() => document.querySelector('[data-view-root="history"] .progress-exports').open=true);
