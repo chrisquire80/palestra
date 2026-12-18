@@ -2,7 +2,7 @@ name: Web JS Unit Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'verify/palestra-guided-accessibility-3.53.2-v2']
   pull_request:
     branches: [main]
 
