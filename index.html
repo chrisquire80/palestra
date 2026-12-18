@@ -649,7 +649,7 @@
             if (item.payload && item.payload.complete) {
               var qStart=Number(item.payload.startedAt), qEnd=Number(item.payload.endedAt);
               var qWindow=qStart>0 && qEnd>qStart && qEnd-qStart<6*3600000 ? {start:qStart,end:qEnd,date:item.payload.date,code:item.payload.workout}:null;
-              rememberSessionClock(item.sessionClock||(qWindow&&Object.assign({},qWindow,{sets:draftStats(item.completion||[]).sets,source:"legacy"})),item.payload.workout,item.payload.date);
+              rememberSessionClock(item.sessionClock||(qWindow&&Object.assign({},qWindow,{sets:draftStats(item.completion||[]).sets,source:"legacy"})) ,item.payload.workout,item.payload.date,res.savedMap);
               if(item.sessionClock)clearSessionStart(item.payload.workout,item.payload.date,item.sessionClock.start);
               exportCompletedSession(item.payload, item.completion, qWindow);
             }
@@ -2088,6 +2088,7 @@
       var key = sessionClockKey(selected, dateValue), saved = 0;
       try { saved = Number(localStorage.getItem(key) || 0); } catch (err) {}
       if(saved>0 && saved<=now && now-saved<6*3600000)return;
+      if(saved>0 && source!=="explicit")return;
       sessionStartedAt=now;
       try { localStorage.setItem(key,String(now)); localStorage.setItem(key+":source",source||"series"); } catch(err2) { sessionStartedAt=0; }
     }
@@ -2116,18 +2117,28 @@
       var from=win.source==="series" ? "Dalla prima serie confermata" : win.source==="legacy" ? "Cronometro registrato" : "Durata cronometrata";
       return from+" · "+formatSessionClock(win.end-win.start);
     }
-    function rememberSessionClock(win,code,date) {
+    function rememberSessionClock(win,code,date,savedMap,removedRows) {
       try{
-        var key="palestra-session-duration-v1", map=JSON.parse(localStorage.getItem(key)||"{}");
-        if(validClock(win))map[date+"|"+code]=win;else delete map[date+"|"+code];
-        localStorage.setItem(key,JSON.stringify(map));
+        var key="palestra-session-duration-v1", map=JSON.parse(localStorage.getItem(key)||"{}"), k=date+"|"+code;
+        var entries=Array.isArray(map[k])?map[k]:[];
+        var rows=Object.values(savedMap||{}).map(String).filter(Boolean);
+        if(removedRows)entries=entries.filter(function(w){return !w.rows.some(function(id){return removedRows.map(String).indexOf(id)>=0;});});
+        if(validClock(win) && rows.length){
+          entries=entries.filter(function(w){return !w.rows.some(function(id){return rows.indexOf(id)>=0;});});
+          entries.push(Object.assign({},win,{rows:rows}));
+        }
+        map[k]=entries;localStorage.setItem(key,JSON.stringify(map));
       }catch(err){}
     }
     function historyClock(s) {
-      var map=loadJsonPref("palestra-session-duration-v1")||{}, win=map[s.date+"|"+s.code];
-      if(validClock(win) && Number(s.sets)===win.sets)return sessionClockText(win);
+      var map=loadJsonPref("palestra-session-duration-v1")||{}, entries=map[s.date+"|"+s.code], rows=(s.rowIds||[]).map(String);
+      var matches=(Array.isArray(entries)?entries:[]).filter(function(w){return validClock(w)&&w.rows.length&&w.rows.every(function(id){return rows.indexOf(id)>=0;});});
       var server={start:Number(s.startedAt),end:Number(s.endedAt)};
-      if(s.durationSource==="observed" && validClock(server))return sessionClockText(server);
+      if(s.durationSource==="observed" && validClock(server)){
+        var local=matches.find(function(w){return w.start===server.start&&w.end===server.end;});
+        return sessionClockText(local||server);
+      }
+      if(matches.length===1)return sessionClockText(matches[0]);
       return "Durata non registrata";
     }
     function paintPendingSessionClocks() {
@@ -3699,6 +3710,8 @@
       if(validClock(frozen))return '<span class="session-elapsed">Sessione · <b class="tabular-nums">'+formatSessionClock(frozen.end-frozen.start)+'</b></span>';
       if(pending)return '<span class="muted">Sessione in attesa di sincronizzazione</span>';
       if(start)return '<span class="session-elapsed">Sessione · <b class="tabular-nums" data-session-elapsed="'+start+'">'+formatSessionClock(now-start)+'</b></span>';
+      var stale=0;try{stale=Number(localStorage.getItem(sessionClockKey(selected,dateValue))||0);}catch(e){}
+      if(stale)return '<span class="muted">Cronometro scaduto o orario non valido.</span>'+(dateValue===isoFromDate(new Date(now))?'<button type="button" class="secondary" data-action="start-session">Riavvia cronometro</button>':"");
       if(dateValue!==isoFromDate(new Date(now)))return "";
       return '<button type="button" class="secondary" data-action="start-session">Inizia allenamento</button>';
     }
@@ -3706,7 +3719,7 @@
       var now=Date.now();
       document.querySelectorAll("[data-session-elapsed]").forEach(function(el){
         var diff=now-Number(el.dataset.sessionElapsed);
-        el.textContent=diff>=0&&diff<6*3600000?formatSessionClock(diff):"—";
+        el.textContent=diff>=0&&diff<6*3600000?formatSessionClock(diff):"Scaduto";
       });
     }
     setInterval(tickSessionClock,1000);
@@ -9335,7 +9348,7 @@
           render(true);
           return;
         }
-        rememberSessionClock(null,session.code,session.date);
+        rememberSessionClock(null,session.code,session.date,null,session.rowIds);
         if (res.state) mergeState(res.state);
         queueCalendarSession({ id: "palestra-" + session.date + "-" + session.code, date: session.date, code: session.code, removed: true, title: "", description: "", start: 0, end: 0 });
         editSession = null; editDraft = null; view = "history";
@@ -9346,7 +9359,7 @@
         var queued = await enqueue({action:"deleteSession", requestId:payload.requestId, payload:payload, queuedAt:Date.now()});
         saving = false;
         if (!queued) { errorText = "Eliminazione non salvata sul dispositivo. Riprova la sincronizzazione."; render(true); return; }
-        rememberSessionClock(null,session.code,session.date);
+        rememberSessionClock(null,session.code,session.date,null,session.rowIds);
         applyLocalSessionDelete(session);
         editSession = null; editDraft = null; view = "history";
         errorText = "Salvato in attesa di connessione. Lo invio appena sei online.";
@@ -10853,7 +10866,7 @@
       }
       if (isComplete) {
         lastHealthWindow = observed;
-        rememberSessionClock(stopwatch,savedCode,payload.date);
+        rememberSessionClock(stopwatch,savedCode,payload.date,res.savedMap);
         rememberObservedWindow(observed);
         exportCompletedSession(payload, completion, observed);
         lastSavedExercises = exercisesPayload;

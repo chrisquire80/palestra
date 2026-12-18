@@ -75,13 +75,13 @@ async function run() {
     await page.evaluate(()=>{view='history';render();});
     assert.match(await page.$eval('.session-duration-pending',el=>el.textContent),/00:20:00.*In attesa/);
     await setTime(60*60000);
-    await page.evaluate(()=>{Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true});rpc=async()=>({ok:true});});
+    await page.evaluate(()=>{Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true});rpc=async(action,payload)=>({ok:true,savedMap:Object.fromEntries((payload.exercises||[]).flatMap(ex=>ex.sets.map(st=>[st.clientId,"row-"+st.clientId])))});});
     await page.evaluate(()=>flushQueue(true));
     assert.equal(await page.evaluate(()=>loadQueue().filter(q=>q.action==='saveSession').length),0);
-    const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('palestra-session-duration-v1'))['2026-12-19|A']);
+    const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('palestra-session-duration-v1'))['2026-12-19|A'][0]);
     assert.equal(record.end,start+20*60000);
-    await page.evaluate(()=>{data.recent=[{date:'2026-12-19',code:'A',sets:2,tonnage:640,items:[]}];historyModel=null;view='history';render();});
-    assert.match(await page.$eval('.session-duration',el=>el.textContent),/00:20:00/);
+    await page.evaluate(rows=>{data.recent=[{date:'2026-12-19',code:'A',sets:2,tonnage:640,rowIds:rows,items:[]},{date:'2026-12-19',code:'A',sets:2,tonnage:640,rowIds:['unrelated'],items:[]}];historyModel=null;view='history';render();},record.rows);
+    assert.deepEqual(await page.$eval('.session-duration',els=>els.map(el=>el.textContent)),['Durata cronometrata · 00:20:00','Durata non registrata']);
     assert.deepEqual(errors,[]);
     console.log('PASS real entrypoint, no browse start, guide clock, reload, partial offline, final snapshot, delayed replay and diary');
   } finally { if(browser) await browser.close(); await new Promise(r=>server.close(r)); }
