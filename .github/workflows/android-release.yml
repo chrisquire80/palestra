@@ -2,6 +2,7 @@ name: Android Build & Release
 
 on:
   push:
+    branches: ['verify/palestra-progress-motion-3.53.1-v2']
     tags:
       - 'android-v*'
   pull_request:
