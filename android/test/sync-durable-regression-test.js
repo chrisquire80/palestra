@@ -5,8 +5,8 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname,"../../assets/data.js"),"utf8");
 const html = fs.readFileSync(path.join(__dirname,"../../index.html"),"utf8");
 
-function harness(mode) {
-  let seq=0, toast=0, journal=null, stored=[];
+function harness(mode, seed) {
+  let seq=0, toast=0, journal=seed?.journal || null, stored=seed?.stored || [];
   const ctx=vm.createContext({
     window:{}, navigator:{onLine:false}, document:{getElementById:()=>null}, pendingCount:0,
     QUEUE_KEY:"q", newRequestId:()=>String(++seq), showErrorToast:()=>toast++,
@@ -23,7 +23,7 @@ function harness(mode) {
     if(mode==="both-fail" || mode==="journal-only") throw new Error("idb failed");
     stored=ctx.settleQueueItems(stored,removes,[]);stored=ctx.mergeQueueItems(stored,puts);
   };
-  return {ctx,stored:()=>stored,journal:()=>journal,toast:()=>toast};
+  return {ctx,stored:()=>stored,journal:()=>journal,toast:()=>toast,setMode:(next)=>{mode=next;}};
 }
 
 async function run(){
@@ -42,6 +42,20 @@ async function run(){
       assert.equal(Object.keys(h.ctx.queueLocalWrites).length,1,"keep unpersisted entry for retry");
     }
   }
+  // A journal-only request must survive a later, unrelated successful IDB delta.
+  const mixed=harness("journal-only");
+  assert.ok(await mixed.ctx.enqueue(item));
+  assert.equal(mixed.stored().length,0);
+  mixed.setMode("both-ok");
+  assert.ok(await mixed.ctx.enqueue({...item,requestId:"req-2",queuedAt:124,payload:{...item.payload,requestId:"req-2"}}));
+  assert.deepEqual(Array.from(mixed.stored(),x=>x.requestId),["req-2"]);
+  assert.deepEqual(JSON.parse(mixed.journal()).map(x=>x.requestId),["req-1","req-2"]);
+  const reopened=harness("both-ok",{stored:mixed.stored(),journal:mixed.journal()});
+  await reopened.ctx.initQueue();
+  assert.deepEqual(Array.from(reopened.ctx.loadQueue(),x=>x.requestId),["req-1","req-2"]);
+  assert.deepEqual(Array.from(reopened.stored(),x=>x.requestId),["req-1","req-2"]);
+  assert.equal(reopened.journal(),null,"clear the journal only when all entries are durable in IDB");
+
   const h=harness("both-ok");
   assert.equal(h.ctx.sessionResponseAmbiguous(null),true);
   assert.equal(h.ctx.sessionResponseAmbiguous({}),true);
