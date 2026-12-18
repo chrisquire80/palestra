@@ -172,14 +172,12 @@
     }
     .brand { display: flex; align-items: center; gap: 10px; }
     .plate {
+      display: block;
       width: 40px;
       height: 40px;
-      border-radius: var(--r-full);
-      background:
-        radial-gradient(circle at 50% 50%, var(--ink) 0 16%, transparent 17%),
-        radial-gradient(circle at 50% 50%, var(--red) 0 58%, transparent 59%),
-        radial-gradient(circle at 50% 50%, var(--bg) 0 72%, var(--red) 73% 100%);
-      box-shadow: var(--plate-ring);
+      border-radius: 12px;
+      object-fit: contain;
+      background: #0b0b0e;
       flex: none;
     }
     .eyebrow {
