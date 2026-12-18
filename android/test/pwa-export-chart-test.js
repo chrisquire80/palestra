@@ -174,10 +174,13 @@ const server = http.createServer((req, res) => {
   await page.evaluate(() => document.querySelector('[data-view-root="overview"] .progress-switch [data-action="history"]').click());
   await page.waitForSelector('[data-view-root="history"]:not([hidden])');
   check('one search box and no duplicate global search', await page.$$eval('[data-view-root="history"] input[type="search"]', nodes => nodes.length===1));
-  await page.type('#historySearch','inexistent');
-  check('search updates diary', await page.evaluate(() => document.querySelector('#historyList').innerText.includes('Nessuna sessione trovata')));
+  await page.focus('#historySearch');
+  await page.keyboard.sendCharacter('inexistent');
+  await page.waitForFunction(() => document.querySelector('#historySearch')?.value==='inexistent' && document.querySelector('#historyList')?.innerText.includes('Nessuna sessione trovata') && document.querySelector('[data-view-root="history"] [data-action="history-clear-search"]'));
+  check('search updates diary', await page.evaluate(() => document.querySelector('#historySearch').value==='inexistent' && document.querySelector('#historyList').innerText.includes('Nessuna sessione trovata')));
   await page.$eval('[data-view-root="history"] [data-action="history-clear-search"]', el => el.click());
-  check('clear restores diary', await page.$$eval('#historyList details.session', nodes => nodes.length===12));
+  await page.waitForFunction(() => document.querySelector('#historySearch')?.value==='' && document.querySelectorAll('#historyList details.session').length===12);
+  check('clear restores diary', await page.$eval('#historyList details.session', nodes => nodes.length===12));
   if(process.env.PROGRESS_SCREENSHOTS) await page.screenshot({path:process.env.PROGRESS_SCREENSHOTS+'/diary.png'});
 
   await page.evaluate(() => document.querySelector('[data-view-root="history"] .progress-exports').open=true);
