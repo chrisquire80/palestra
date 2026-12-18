@@ -2127,7 +2127,7 @@
           entries=entries.filter(function(w){return !w.rows.some(function(id){return rows.indexOf(id)>=0;});});
           entries.push(Object.assign({},win,{rows:rows}));
         }
-        map[k]=entries;localStorage.setItem(key,JSON.stringify(map));
+        map[k]=entries;localStorage.setItem(key,JSON.stringify(map));viewNeedsPaint.history=true;
       }catch(err){}
     }
     function historyClock(s) {
@@ -3791,7 +3791,7 @@
         (editorNotice ? '<div class="editor-notice"><span>' + esc(editorNotice) + '</span><button class="ghost" type="button" data-action="dismiss-editor-notice" aria-label="Chiudi avviso">×</button></div>' : "") +
         (errorText ? '<p class="alert">' + esc(errorText) + "</p>" : "") +
         cards +
-        '<div class="bar"><div><div class="session-clock">'+(allSaved && !pendingSessionClock(selected,dateValue) ? "" : sessionClockLabel())+'</div><p>' + esc(confirmed.sets+'/'+stats.sets+' serie confermate')+'<br>'+esc(itNum(confirmed.tonnage)+' / '+itNum(stats.tonnage)+' kg previsti') + "</p></div>" +
+        '<div class="bar"><div class="session-clock-group"><div class="session-clock">'+(allSaved && !pendingSessionClock(selected,dateValue) ? "" : sessionClockLabel())+'</div><p>' + esc(confirmed.sets+'/'+stats.sets+' serie confermate')+'<br>'+esc(itNum(confirmed.tonnage)+' / '+itNum(stats.tonnage)+' kg previsti') + "</p></div>" +
         '<button class="primary" id="saveBtn" type="button" data-action="save"' + (saving || stats.sets === 0 || allSaved ? " disabled" : "") + ">" +
         saveLabel + "</button></div>" + focusOverlayHtml + "</section>";
     }
@@ -9571,6 +9571,7 @@
         view = "editor"; errorText = ""; prs = [];
         if(action==="start-workout"){if(dateValue!==todayIso()){persistDrafts();dateValue=todayIso();drafts=loadPersistedDrafts(dateValue);reconcileDraftsWithState(data);}markSessionStart("explicit");}
         if (action === "again" || action === "continue-session") requestId = "";
+        viewNeedsPaint.editor=true;
         render();
         nativeHealthKick();
         return;
@@ -10808,6 +10809,7 @@
         summary = withCumulativeSummary(null, sentStats, list, savedCode, dateValue, { partial: isPartial, complete: isComplete });
         summary.queued = true;
         summary.sessionClock=stopwatch;
+        viewNeedsPaint.history=true;
         prs = [];
         render();
         return;

@@ -43,7 +43,7 @@ async function run() {
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null);
     await page.click('.tab-btn[data-action="today"]');
     await page.waitForSelector('[data-action="start-workout"]');
-    await page.$eval('[data-action="start-workout"]',el=>el.click());
+    await page.click('[data-action="start-workout"]');
     const entered=await page.evaluate(k=>({view,selected,dateValue,now:Date.now(),today:todayIso(),start:localStorage.getItem(k),bar:document.querySelector('.bar')?.textContent}),key);
     console.log("SESSION CLOCK ENTER",JSON.stringify(entered),errors);
     assert.equal(entered.view,'editor');assert.ok(entered.start,JSON.stringify(entered));
