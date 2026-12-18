@@ -437,6 +437,7 @@
     // Tasto indietro dell'app Android: true se la PWA ha gestito (schermata interna -> Scheda).
     window.palestraBack = function () {
       var guideDialog=guidedDialog();
+      if(guideDialog && !document.getElementById("modal").hidden){document.getElementById("modalNo").click();return true;}
       if(guideDialog){var close=guideDialog.querySelector('[data-action="focus-close"]');if(close){close.click();return true;}}
       if (isTelegramDetailView()) { goBackFromView(); return true; }
       return false;
@@ -10184,7 +10185,8 @@
         voiceStatusMsg = "";
         try { if (window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function") window.PalestraNative.setFocusMode(false); } catch (errFm2) {}
         render(true);
-        scrollToNextExercise(focusExIndex);
+        if (event.detail > 0) scrollToNextExercise(focusExIndex);
+        else { var launcher = document.querySelector('[data-action="focus-open"]'); if(launcher)launcher.focus(); }
         return;
       }
       if (action === "focus-next-incomplete") {

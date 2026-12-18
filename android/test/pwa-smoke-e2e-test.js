@@ -213,6 +213,10 @@ async function run() {
     await page.keyboard.press('Escape');
     assert.ok(await page.$eval('#modal',el=>el.hidden));
     assert.ok(await page.$eval('.focus-overlay',el=>!el.inert&&el.contains(document.activeElement)));
+    await page.evaluate(()=>{window.__palestraTest.ask('Conferma Android sintetica');});
+    assert.strictEqual(await page.evaluate(()=>window.palestraBack()),true);
+    assert.ok(await page.$eval('#modal',el=>el.hidden));
+    assert.ok(await page.$eval('.focus-overlay',el=>!el.inert&&el.contains(document.activeElement)));
     const target = await page.$eval(guideAction, el => ({ex:el.dataset.ex, set:el.dataset.set, id:el.dataset.clientId, disabled:el.disabled}));
     assert.ok(target.id && !target.disabled);
     await page.focus(guideAction);
