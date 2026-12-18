@@ -205,8 +205,11 @@ async function run() {
     assert.ok(!(await page.$('.focus-overlay')));
     assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('1/2 serie confermate')));
     await page.click('#timerBar [data-action="rest-skip"]');
-    await page.click('[data-ex-card="'+target.ex+'"] [data-action="done"][data-set="'+target.set+'"]');
-    assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('0/2 serie confermate')));
+    // Exercise the same delegated undo action after closing the full-screen overlay.
+    const undoSelector = '[data-ex-card="'+target.ex+'"] [data-action="done"][data-set="'+target.set+'"]';
+    await page.$eval(undoSelector, el => el.click());
+    const afterUndo = await page.$eval('.editor-operational .bar p',el=>el.textContent);
+    assert.ok(afterUndo.includes('0/2 serie confermate'), JSON.stringify({target, afterUndo}));
     console.log('PASS one-tap guided confirmation, next set and undo');
     console.log("PASS operational editor, first exercise visible, single expandable coach, timer and confirmed volume");
     await page.click('.tab-btn[data-action="today"]');

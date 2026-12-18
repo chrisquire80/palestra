@@ -260,10 +260,18 @@ function persistQueueChanges(puts, removes) {
   var journalOk = journalQueue(queueMem);
   queuePersist = queuePersist.catch(function () {}).then(function () {
     return writeQueueChanges(puts, removes).then(function () {
-      // Only clear the exact journal that has now reached IndexedDB.
-      // An enqueue during this transaction has its own newer journal.
-      try { if (localStorage.getItem(QUEUE_KEY) === journalSnapshot) localStorage.removeItem(QUEUE_KEY); } catch (err) {}
-      return true;
+      // A successful delta write may not include an older journal-only item.
+      // Verify every exact revision before dropping the emergency journal.
+      return readQueueIdb().then(function (disk) {
+        try {
+          if (localStorage.getItem(QUEUE_KEY) !== journalSnapshot) return true;
+          var snapshot = JSON.parse(journalSnapshot);
+          if (snapshot.every(function (entry) {
+            return disk.some(function (stored) { return sameQueueRevision(entry, stored); });
+          })) localStorage.removeItem(QUEUE_KEY);
+        } catch (err) {}
+        return true;
+      }, function () { return true; }); // The write succeeded; leave the journal if readback is unavailable.
     });
   }).catch(function () {
     if (journalOk || journalQueue(queueMem)) return true;
