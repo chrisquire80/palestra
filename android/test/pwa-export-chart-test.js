@@ -176,7 +176,7 @@ const server = http.createServer((req, res) => {
   check('one search box and no duplicate global search', await page.$$eval('[data-view-root="history"] input[type="search"]', nodes => nodes.length===1));
   await page.type('#historySearch','inexistent');
   check('search updates diary', await page.evaluate(() => document.querySelector('#historyList').innerText.includes('Nessuna sessione trovata')));
-  await page.click('[data-view-root="history"] [data-action="history-clear-search"]');
+  await page.$eval('[data-view-root="history"] [data-action="history-clear-search"]', el => el.click());
   check('clear restores diary', await page.$$eval('#historyList details.session', nodes => nodes.length===12));
   if(process.env.PROGRESS_SCREENSHOTS) await page.screenshot({path:process.env.PROGRESS_SCREENSHOTS+'/diary.png'});
 
