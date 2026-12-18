@@ -309,7 +309,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.52.1");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.52.2");
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {
