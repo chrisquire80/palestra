@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.53.2"></script>
-  <script src="./assets/enhancements.js?v=3.53.2"></script>
-  <script src="./assets/calc.js?v=3.53.2"></script>
-  <script src="./assets/data.js?v=3.53.2"></script>
-  <script src="./assets/dashboard.js?v=3.53.2"></script>
-  <script src="./assets/progress.js?v=3.53.2"></script>
-  <script src="./assets/trainer-report.js?v=3.53.2"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.2"></script>
+  <script src="./assets/coach.js?v=3.53.3"></script>
+  <script src="./assets/enhancements.js?v=3.53.3"></script>
+  <script src="./assets/calc.js?v=3.53.3"></script>
+  <script src="./assets/data.js?v=3.53.3"></script>
+  <script src="./assets/dashboard.js?v=3.53.3"></script>
+  <script src="./assets/progress.js?v=3.53.3"></script>
+  <script src="./assets/trainer-report.js?v=3.53.3"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.3"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.2">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.2">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.3">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.3">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.2</span></h1>
+          <h1>Palestra <span class="ver">v3.53.3</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -649,6 +649,8 @@
             if (item.payload && item.payload.complete) {
               var qStart=Number(item.payload.startedAt), qEnd=Number(item.payload.endedAt);
               var qWindow=qStart>0 && qEnd>qStart && qEnd-qStart<6*3600000 ? {start:qStart,end:qEnd,date:item.payload.date,code:item.payload.workout}:null;
+              rememberSessionClock(item.sessionClock||(qWindow&&Object.assign({},qWindow,{sets:draftStats(item.completion||[]).sets,source:"legacy"})),item.payload.workout,item.payload.date);
+              if(item.sessionClock)clearSessionStart(item.payload.workout,item.payload.date,item.sessionClock.start);
               exportCompletedSession(item.payload, item.completion, qWindow);
             }
           }
@@ -1910,6 +1912,7 @@
           }
         }
         focusExIndex = idx;
+        markSessionStart("guide");
         focusModeOpen = true;
         voiceStatusMsg = "";
         if (window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function") {
@@ -2048,7 +2051,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.2</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.3</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -2066,6 +2069,7 @@
     var healthReadAt = 0;
     var healthReading = false;
     var sessionStartedAt = 0;
+    var sessionClockSaving = null;
     var lastHealthWindow = null;
 
     function savedSessionKey(){return dateValue+"|"+selected;}
@@ -2078,17 +2082,59 @@
       try{localStorage.setItem("palestra-set-times",JSON.stringify(m));}catch(e){}
     }
     function sessionClockKey(code, date) { return "palestra-session-start-v2:" + date + "|" + code; }
-    function markSessionStart() {
+    function markSessionStart(source) {
       var now = Date.now();
-      if (dateValue !== isoFromDate(new Date(now))) return;
+      if (dateValue !== isoFromDate(new Date(now)) || pendingSessionClock(selected,dateValue)) return;
       var key = sessionClockKey(selected, dateValue), saved = 0;
       try { saved = Number(localStorage.getItem(key) || 0); } catch (err) {}
-      sessionStartedAt = saved > 0 && saved <= now && now - saved < 6*3600000 ? saved : now;
-      try { localStorage.setItem(key, String(sessionStartedAt)); } catch (err2) {}
+      if(saved>0 && saved<=now && now-saved<6*3600000)return;
+      sessionStartedAt=now;
+      try { localStorage.setItem(key,String(now)); localStorage.setItem(key+":source",source||"series"); } catch(err2) { sessionStartedAt=0; }
     }
-    function clearSessionStart(code, date) {
-      sessionStartedAt = 0;
-      try { localStorage.removeItem(sessionClockKey(code, date)); } catch (err) {}
+    function clearSessionStart(code,date,expectedStart) {
+      sessionStartedAt=0;
+      try{var key=sessionClockKey(code,date); if(expectedStart && Number(localStorage.getItem(key))!==expectedStart)return;
+      localStorage.removeItem(key);localStorage.removeItem(key+":source");}catch(err){}
+    }
+    function clockWindow(code,date,end,sets) {
+      var start=0, source="legacy", key=sessionClockKey(code,date);
+      try{start=Number(localStorage.getItem(key)||0);source=localStorage.getItem(key+":source")||"legacy";}catch(err){}
+      return start>0 && end>=start && end-start<6*3600000 ? {start:start,end:end,date:date,code:code,sets:sets,source:source}:null;
+    }
+    function validClock(win) {
+      return !!(win && Number.isFinite(win.start) && Number.isFinite(win.end) && win.start>0 && win.end>=win.start && win.end-win.start<6*3600000 && win.end<=Date.now());
+    }
+    function formatSessionClock(ms) {
+      var sec=Math.max(0,Math.floor(ms/1000));
+      return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(function(n){return String(n).padStart(2,"0");}).join(":");
+    }
+    function pendingSessionClock(code,date) {
+      return (loadQueue()||[]).find(function(q){return q.action==="saveSession" && q.payload && q.payload.complete && q.payload.date===date && q.payload.workout===code;})||null;
+    }
+    function sessionClockText(win) {
+      if(!validClock(win))return "Durata non registrata";
+      var from=win.source==="series" ? "Dalla prima serie confermata" : win.source==="legacy" ? "Cronometro registrato" : "Durata cronometrata";
+      return from+" · "+formatSessionClock(win.end-win.start);
+    }
+    function rememberSessionClock(win,code,date) {
+      try{
+        var key="palestra-session-duration-v1", map=JSON.parse(localStorage.getItem(key)||"{}");
+        if(validClock(win))map[date+"|"+code]=win;else delete map[date+"|"+code];
+        localStorage.setItem(key,JSON.stringify(map));
+      }catch(err){}
+    }
+    function historyClock(s) {
+      var map=loadJsonPref("palestra-session-duration-v1")||{}, win=map[s.date+"|"+s.code];
+      if(validClock(win) && Number(s.sets)===win.sets)return sessionClockText(win);
+      var server={start:Number(s.startedAt),end:Number(s.endedAt)};
+      if(s.durationSource==="observed" && validClock(server))return sessionClockText(server);
+      return "Durata non registrata";
+    }
+    function paintPendingSessionClocks() {
+      var html=(loadQueue()||[]).filter(function(q){return q.action==="saveSession" && q.payload && q.payload.complete;}).map(function(q){
+        return '<p class="muted session-duration-pending">Scheda '+esc(q.payload.workout)+' · '+esc(itDate(q.payload.date))+' · '+esc(sessionClockText(q.sessionClock))+' · In attesa di sincronizzazione</p>';
+      }).join("");
+      return html?'<article class="card"><h3>Sessioni da sincronizzare</h3>'+html+'</article>':"";
     }
     function observedSessionWindow(code, date, list, end, includeUnmarked) {
       var start = 0;
@@ -3640,7 +3686,7 @@
       var personal = personalCoachContext(todayCoachDraft(code,w), recovery);
       var health = pe && pe.renderPersonalCoachHtml ? pe.renderPersonalCoachHtml(personal, true, coachHealthForToday()) : "";
       return '<section class="today-screen"><div class="today-intro"><p class="eyebrow">' + esc(itDate(data.today)) + '</p><h2>Ciao Christian.</h2></div>' +
-        '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div><button type="button" class="today-start" data-action="view-editor">' + (done && done < count ? "Continua allenamento" : "Apri allenamento") + ' <span aria-hidden="true">→</span></button></article>' +
+        '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div><button type="button" class="today-start" data-action="start-workout">' + (done && done < count ? "Continua allenamento" : "Inizia allenamento") + ' <span aria-hidden="true">→</span></button></article>' +
         (m ? paintGmToday() : "") + health +
         '<article class="card today-card"><div class="today-card-title"><h3>Costanza</h3><button class="ghost" data-action="history" type="button">Diario ›</button></div><p class="muted">Ultimi 28 giorni · giorno e scheda registrata</p><div class="today-heat" role="group" aria-label="Allenamenti degli ultimi 28 giorni">' + heat + '</div>'+calendarDetail+'<div class="today-card-footer"><b>' + model.weekDays + ' giorni · ultimi 7</b><span class="muted">'+heatDays.filter(function(d){return d.sets>0;}).length+' / 28 giorni</span></div></article>' +
         muscles +
@@ -3648,11 +3694,23 @@
     }
 
     function sessionClockLabel() {
-      if(dateValue!==todayIso())return "";
-      var start=0;try{start=Number(localStorage.getItem(sessionClockKey(selected,dateValue))||0);}catch(e){}
-      if(start>0&&Date.now()-start<6*3600000&&start<=Date.now())return 'Iniziato alle '+esc(new Date(start).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"}));
-      return '<button type="button" class="secondary" data-action="start-session">Avvia cronometro sessione</button>';
+      var now=Date.now(), win=clockWindow(selected,dateValue,now,0),start=win&&win.start;
+      var pending=pendingSessionClock(selected,dateValue), frozen=sessionClockSaving || (pending && pending.sessionClock);
+      if(validClock(frozen))return '<span class="session-elapsed">Sessione · <b class="tabular-nums">'+formatSessionClock(frozen.end-frozen.start)+'</b></span>';
+      if(pending)return '<span class="muted">Sessione in attesa di sincronizzazione</span>';
+      if(start)return '<span class="session-elapsed">Sessione · <b class="tabular-nums" data-session-elapsed="'+start+'">'+formatSessionClock(now-start)+'</b></span>';
+      if(dateValue!==isoFromDate(new Date(now)))return "";
+      return '<button type="button" class="secondary" data-action="start-session">Inizia allenamento</button>';
     }
+    function tickSessionClock(){
+      var now=Date.now();
+      document.querySelectorAll("[data-session-elapsed]").forEach(function(el){
+        var diff=now-Number(el.dataset.sessionElapsed);
+        el.textContent=diff>=0&&diff<6*3600000?formatSessionClock(diff):"—";
+      });
+    }
+    setInterval(tickSessionClock,1000);
+    document.addEventListener("visibilitychange",tickSessionClock);
     function sessionNavigation(list) {
       return '<details class="session-jump" data-keep-open="session-jump"><summary>Vai a esercizio · '+list.length+'</summary><div>'+list.map(function(ex,i){var st=draftSaveStats([ex]);return '<button type="button" class="secondary" data-action="jump-exercise" data-ex="'+i+'">'+(i+1)+'. '+esc(ex.name)+' · '+(ex.skipped?'Saltato':st.done+'/'+st.total)+'</button>';}).join("")+'</div></details>';
     }
@@ -3695,7 +3753,7 @@
       }
       var hasVolCtrl = !!(window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function");
       var focusOverlayHtml = (pe && focusModeOpen && typeof pe.renderFocusOverlayHtml === "function")
-        ? pe.renderFocusOverlayHtml(list, focusExIndex, { running: restRunning, left: restLeft, volumeHint: hasVolCtrl }, voiceStatusMsg)
+        ? pe.renderFocusOverlayHtml(list, focusExIndex, { running: restRunning, left: restLeft, volumeHint: hasVolCtrl, sessionClockHtml: sessionClockLabel() }, voiceStatusMsg)
         : "";
       var restMinusOff = restDefault <= REST_MIN ? " disabled" : "";
       var restPlusOff = restDefault >= REST_MAX ? " disabled" : "";
@@ -3716,11 +3774,11 @@
         '<details class="editor-options" data-keep-open="session-options"><summary>Timer · ' + esc(formatRest(restDefault)) + ' · Opzioni</summary>' + restRow +
         '<p class="last-line">' + last + '</p><p class="prog-rule">I suggerimenti usano due sessioni comparabili e RIR registrato. Tocca il suggerimento o «ultima» per copiare i valori: non cambio i carichi da solo.</p></details>' +
         readinessHtml + standaloneRecoveryHtml +
-        sessionProgress(list) + '<div class="session-clock">'+sessionClockLabel()+'</div>' + sessionNavigation(list) +
+        sessionProgress(list) + sessionNavigation(list) +
         (editorNotice ? '<div class="editor-notice"><span>' + esc(editorNotice) + '</span><button class="ghost" type="button" data-action="dismiss-editor-notice" aria-label="Chiudi avviso">×</button></div>' : "") +
         (errorText ? '<p class="alert">' + esc(errorText) + "</p>" : "") +
         cards +
-        '<div class="bar"><p>' + esc(confirmed.sets+'/'+stats.sets+' serie confermate')+'<br>'+esc(itNum(confirmed.tonnage)+' / '+itNum(stats.tonnage)+' kg previsti') + "</p>" +
+        '<div class="bar"><div><div class="session-clock">'+(allSaved && !pendingSessionClock(selected,dateValue) ? "" : sessionClockLabel())+'</div><p>' + esc(confirmed.sets+'/'+stats.sets+' serie confermate')+'<br>'+esc(itNum(confirmed.tonnage)+' / '+itNum(stats.tonnage)+' kg previsti') + "</p></div>" +
         '<button class="primary" id="saveBtn" type="button" data-action="save"' + (saving || stats.sets === 0 || allSaved ? " disabled" : "") + ">" +
         saveLabel + "</button></div>" + focusOverlayHtml + "</section>";
     }
@@ -3824,11 +3882,7 @@
         ? '<p class="muted">+' + esc(seriesWord(summary.addedSets)) + " aggiunte ora.</p>"
         : "";
       var peConfirm = window.PalestraEnhancements;
-      var durMinConfirm = sessionStartedAt
-        ? Math.max(1, Math.round((Date.now() - sessionStartedAt) / 60000))
-        : (lastHealthWindow && lastHealthWindow.start && lastHealthWindow.end > lastHealthWindow.start
-            ? Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000))
-            : 0);
+      var durMinConfirm = validClock(summary.sessionClock) ? Math.round((summary.sessionClock.end-summary.sessionClock.start)/60000) : 0;
       var timeRows=(loadJsonPref("palestra-set-times")||{})[summary.date+"|"+summary.code]||[];
       var intervals=timeRows.slice(1).map(function(r,i){return Math.round((r.at-timeRows[i].at)/1000);}).filter(function(n){return n>0&&n<1800;});
       var intervalNote=intervals.length?'<p class="muted">Intervallo medio tra conferme serie: '+esc(formatRest(Math.round(intervals.reduce(function(a,b){return a+b;},0)/intervals.length)))+' (include esecuzione e recupero; non è il solo recupero).</p>':"";
@@ -3848,7 +3902,7 @@
       return '<section class="confirm"><p class="eyebrow">' + eyebrow + '</p><h2>' + esc(summary.code) + " · " + esc(itDate(summary.date)) + "</h2>" +
         celebrate +
         gmConfirmHtml +
-        sessionGridHtml + intervalNote +
+        sessionGridHtml + (summary.complete ? '<p class="muted session-duration-confirm">'+esc(sessionClockText(summary.sessionClock))+'</p>' : '') + intervalNote +
         '<div class="stat"><b>' + esc(seriesWord(summary.sets)) + '</b><span class="muted">' + esc(itNum(summary.tonnage)) + " kg di tonnellaggio</span></div>" +
         paintHealthBits(summary && summary.date, summary && summary.code) +
         addedLine +
@@ -4077,7 +4131,7 @@
         '<summary>' +
           '<span class="session-sum-top"><strong><span class="routine-letter routine-' + esc(s.code) + '">' + esc(s.code) + '</span> ' + esc(itDate(s.date)) + '</strong><span class="session-sum-badges">' + prBadge + '<span class="session-chev" aria-hidden="true">▾</span></span></span>' +
           '<span class="session-sum-meta"><span>' + esc(seriesWord(s.sets)) + " · " + esc(itNum(s.tonnage)) + " kg" + esc(cardioText) + "</span></span>" +
-          cmpLine +
+          '<span class="session-sum-meta session-duration"><span>'+esc(historyClock(s))+'</span></span>' + cmpLine +
         "</summary>" +
         '<div class="detail">' +
           cmpBox + prSummary +
@@ -4157,7 +4211,7 @@
       return '<section class="history diary-view"><div class="history-top progress-heading"><div><h2>Diario</h2><p class="muted">Sessioni registrate</p></div></div>' +
         exportMenuHtml() +
         (errorText ? '<p class="alert">' + esc(errorText) + "</p>" : "") +
-        toolbar +
+        paintPendingSessionClocks() + toolbar +
         '<div id="historyList">' + paintHistoryList() + "</div>" +
         (histIns ? '<details class="progress-insight"><summary>Analisi tra sessioni</summary>' + histIns + '<button class="secondary progress-coach-shortcut" type="button" data-action="progress-coach-open">Apri Smart Coach</button></details>' : '') + "</section>";
     }
@@ -8892,7 +8946,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.2</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.3</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9281,6 +9335,7 @@
           render(true);
           return;
         }
+        rememberSessionClock(null,session.code,session.date);
         if (res.state) mergeState(res.state);
         queueCalendarSession({ id: "palestra-" + session.date + "-" + session.code, date: session.date, code: session.code, removed: true, title: "", description: "", start: 0, end: 0 });
         editSession = null; editDraft = null; view = "history";
@@ -9291,6 +9346,7 @@
         var queued = await enqueue({action:"deleteSession", requestId:payload.requestId, payload:payload, queuedAt:Date.now()});
         saving = false;
         if (!queued) { errorText = "Eliminazione non salvata sul dispositivo. Riprova la sincronizzazione."; render(true); return; }
+        rememberSessionClock(null,session.code,session.date);
         applyLocalSessionDelete(session);
         editSession = null; editDraft = null; view = "history";
         errorText = "Salvato in attesa di connessione. Lo invio appena sei online.";
@@ -9496,10 +9552,11 @@
         haptic(10);
       }
       if (action === "today") { if (!data) return; view = "today"; viewNeedsPaint.today = true; errorText = ""; render(); nativeHealthKick(); return; }
-      if (action === "view-editor" || action === "back" || action === "again" || action === "continue-session") {
+      if (action === "start-workout" || action === "view-editor" || action === "back" || action === "again" || action === "continue-session") {
         if (action === "back") { goBackFromView(); return; }
         if (!data) { view = "error"; render(); return; }
         view = "editor"; errorText = ""; prs = [];
+        if(action==="start-workout"){if(dateValue!==todayIso()){persistDrafts();dateValue=todayIso();drafts=loadPersistedDrafts(dateValue);reconcileDraftsWithState(data);}markSessionStart("explicit");}
         if (action === "again" || action === "continue-session") requestId = "";
         render();
         nativeHealthKick();
@@ -9870,7 +9927,7 @@
       if (action === "cfg-paste") { cfgPaste_(); return; }
       if (action === "cfg-use") { cfgUse_(); return; }
       if (action === "flush") { flushQueue(true); return; }
-      if(action==="start-session"){markSessionStart();render(true);return;}
+      if(action==="start-session"){markSessionStart("explicit");render(true);return;}
       if (action === "jump-exercise") { var node=document.querySelector('.editor-operational [data-ex-card="'+Number(button.dataset.ex)+'"]'); if(node)node.scrollIntoView({block:"start",behavior:"smooth"}); return; }
       if (action === "pick") { selected = button.dataset.code; errorText = ""; render(true); return; }
       if (action === "apply-progress") {
@@ -9942,7 +9999,7 @@
           } else {
             startRest({ ex: doneEx && doneEx.name, set: setIdxDone + 1, of: doneEx && doneEx.sets ? doneEx.sets.length : 0 });
           }
-          markSessionStart();
+          markSessionStart("series");
           recordSeriesTime(savedSessionKey(),doneEx.name,doneSet.clientId);
           nativeArmSet(exIdxDone, setIdxDone);
         } else {
@@ -10039,7 +10096,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.2", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.3", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10116,7 +10173,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.2");
+          window.PalestraEnhancements.openChangelogModal("v3.53.3");
         }
         return;
       }
@@ -10431,7 +10488,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.2"
+          version: "v3.53.3"
         });
         return;
       }
@@ -10451,7 +10508,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.2"
+          version: "v3.53.3"
         });
         return;
       }
@@ -10691,6 +10748,8 @@
       var completion = isComplete ? sessionCompletedSnapshot(list, sentSets) : null;
       if (!requestId && sentSets.length === 1 && sentSets[0].logRequestId) requestId = sentSets[0].logRequestId;
       if (!requestId) requestId = newRequestId();
+      var submittedAt=Date.now(), stopwatch=isComplete ? clockWindow(savedCode,dateValue,submittedAt,draftStats(completion||[]).sets) : null;
+      sessionClockSaving=stopwatch;
       saving = true;
       errorText = "";
       render(true);
@@ -10703,15 +10762,16 @@
         confirmDuplicate: !!confirmDuplicate,
         exercises: exercisesPayload
       };
-      var observed = isComplete ? observedSessionWindow(savedCode, dateValue, list, Date.now(), !onlyDone) : null;
+      var observed = isComplete ? observedSessionWindow(savedCode, dateValue, list, submittedAt, !onlyDone) : null;
       if (observed) { payload.startedAt=observed.start; payload.endedAt=observed.end; }
       if (gmCfg.goal) payload.weeklyGoal = gmCfg.goal;
       // Write-ahead: even an online save can lose its response after the server commits.
       // Keep the exact request and set IDs durable before sending any mutation.
       persistDrafts();
       var staged = await enqueue({ action: "saveSession", requestId: payload.requestId, payload: payload,
-        completion: completion, queuedAt: Date.now() });
+        completion: completion, sessionClock: stopwatch, queuedAt: submittedAt });
       if (!staged) {
+        sessionClockSaving=null;
         saving = false;
         errorText = "Non riesco a salvare sul dispositivo. Non chiudere l’app: riprova la sincronizzazione.";
         render(true);
@@ -10729,10 +10789,12 @@
         persistDrafts();
         requestId = "";
         errorText = "Salvato in attesa di connessione. Lo invio appena sei online.";
+        sessionClockSaving=null;
         if (isComplete) { lastHealthWindow=observed; rememberObservedWindow(observed); clearSessionStart(savedCode,payload.date); }
         view = "confirm";
         summary = withCumulativeSummary(null, sentStats, list, savedCode, dateValue, { partial: isPartial, complete: isComplete });
         summary.queued = true;
+        summary.sessionClock=stopwatch;
         prs = [];
         render();
         return;
@@ -10742,12 +10804,14 @@
         // after the user responds. An interrupted modal leaves a replayable request.
         var yes = await ask(res.message);
         await settleQueue([staged], []);
+        sessionClockSaving=null;
         saving = false;
         if (!yes) { render(true); return; }
         return save(true);
       }
       if (!res || !res.ok) {
         await settleQueue([staged], []);
+        sessionClockSaving=null;
         saving = false;
         errorText = (res && res.error) || "Salvataggio non riuscito.";
         render(true);
@@ -10763,6 +10827,7 @@
         s.savedId = savedMap[s.clientId] || s.savedId || s.clientId;
       });
       summary = withCumulativeSummary(res.summary, sentStats, list, savedCode, dateValue, { partial: isPartial, complete: isComplete });
+      summary.sessionClock=stopwatch;
       if (res.replayed) summary.replayed = true;
       prs = res.replayed ? [] : (res.prs || []);
 
@@ -10788,6 +10853,7 @@
       }
       if (isComplete) {
         lastHealthWindow = observed;
+        rememberSessionClock(stopwatch,savedCode,payload.date);
         rememberObservedWindow(observed);
         exportCompletedSession(payload, completion, observed);
         lastSavedExercises = exercisesPayload;
@@ -10819,6 +10885,7 @@
         render(true);
         return;
       } finally {
+        sessionClockSaving=null;
         saving = false;
       }
       requestId = "";
@@ -11433,7 +11500,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.2");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.3");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

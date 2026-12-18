@@ -677,6 +677,7 @@
       '<span class="focus-pos tabular-nums">Esercizio ' + (idx + 1) + ' / ' + list.length + '</span>' +
       '<button class="focus-mic-btn" type="button" data-action="voice-set" data-ex="' + idx + '" data-set="' + setIdx + '" title="Detta carico e ripetizioni">🎤 Voce</button>' +
       '</div>' +
+      (restInfo && restInfo.sessionClockHtml ? '<div class="focus-session-clock">'+restInfo.sessionClockHtml+'</div>' : '') +
       '<div class="focus-session-progress" role="progressbar" aria-label="Serie confermate" aria-valuemin="0" aria-valuemax="' + Math.max(1,progress.total) + '" aria-valuenow="' + progress.confirmed + '"><i style="width:' + Math.round(progress.total ? progress.confirmed/progress.total*100 : 0) + '%"></i></div>' + '<p class="focus-last muted" aria-live="polite">' + progress.confirmed + '/' + progress.total + ' serie confermate · ' + escHtml(nextText) + '</p>' +
       '<div class="focus-card" data-focus-swipe="1">' +
       '<p class="muscle">' + escHtml(ex.muscle || "Esercizio") + (ex.superset ? (' · Superset ' + escHtml(ex.superset)) : '') + '</p>' +
@@ -1228,6 +1229,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.3",date:"19 dicembre 2026",title:"Cronometro allenamento",items:["Avvio dall’allenamento o dalla modalità guidata, durata visibile durante la sessione.","Durata cronometrata conservata al salvataggio finale, anche in coda offline."]},
     {version:"v3.53.2",date:"18 dicembre 2026",title:"Allenamento guidato più accessibile",items:["Navigazione da tastiera e focus preservato nella modalità guidata.","Comandi più leggibili, controlli con etichette e schermata ottimizzata per display piccoli."]},
     {version:"v3.53.1",date:"18 dicembre 2026",title:"Progressi più fluidi",items:["Feedback visivo discreto alla conferma di una serie e al salvataggio riuscito.","Animazioni disattivate con movimento ridotto; niente celebrazioni prima della conferma del diario."]},
     {version:"v3.53.0",date:"18 dicembre 2026",title:"Allenati con più continuità",items:["Riepilogo settimanale in Smart Coach con progressi, stalli e proposte motivate dai dati disponibili.","Allenamento guidato con avanzamento tra le serie, recupero e azioni Android legate alla serie corretta.","La sincronizzazione conserva i salvataggi in attesa di conferma e riconosce le richieste ripetute."]},

@@ -309,7 +309,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.2");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.3");
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {
@@ -383,7 +383,7 @@ test("Palestra app icon and cache use the coordinated Sollevatore design", () =>
     assert.strictEqual(png.readUInt32BE(20),size,file);
   }
   const sw=fs.readFileSync(path.join(root,"sw.js"),"utf8");
-  assert.match(sw, /palestra-shell-v3\.53\.2/);
+  assert.match(sw, /palestra-shell-v3\.53\.3/);
   assert.match(sw, /\.\/icons\/icon-192\.png/);
   const adaptive=fs.readFileSync(path.join(root,"android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"),"utf8");
   assert.match(adaptive, /@drawable\/ic_launcher_monochrome/);
