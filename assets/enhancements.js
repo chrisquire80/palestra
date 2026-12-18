@@ -1228,6 +1228,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.1",date:"18 dicembre 2026",title:"Progressi più fluidi",items:["Feedback visivo discreto alla conferma di una serie e al salvataggio riuscito.","Animazioni disattivate con movimento ridotto; niente celebrazioni prima della conferma del diario."]},
     {version:"v3.53.0",date:"18 dicembre 2026",title:"Allenati con più continuità",items:["Riepilogo settimanale in Smart Coach con progressi, stalli e proposte motivate dai dati disponibili.","Allenamento guidato con avanzamento tra le serie, recupero e azioni Android legate alla serie corretta.","La sincronizzazione conserva i salvataggi in attesa di conferma e riconosce le richieste ripetute."]},
     {version:"v3.52.4",date:"18 dicembre 2026",title:"Aggiornamenti e identità coordinati",items:["Schermata aggiornamento con versioni Android e Web, stato e Novità.","Changelog con accento lime, widget con Sollevatore e titoli coordinati nelle notifiche non promosse.","Allenamenti, dati, timer, canali e sincronizzazione invariati."]},
     {version:"v3.52.3",date:"18 dicembre 2026",title:"Nuova identità Palestra",items:["Nuova icona del sollevatore verde lime su fondo nero.","Icone Android, web e intestazione coordinate.","Icona adattiva e supporto al tema Android."]},

@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.53.0"></script>
-  <script src="./assets/enhancements.js?v=3.53.0"></script>
-  <script src="./assets/calc.js?v=3.53.0"></script>
-  <script src="./assets/data.js?v=3.53.0"></script>
-  <script src="./assets/dashboard.js?v=3.53.0"></script>
-  <script src="./assets/progress.js?v=3.53.0"></script>
-  <script src="./assets/trainer-report.js?v=3.53.0"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.0"></script>
+  <script src="./assets/coach.js?v=3.53.1"></script>
+  <script src="./assets/enhancements.js?v=3.53.1"></script>
+  <script src="./assets/calc.js?v=3.53.1"></script>
+  <script src="./assets/data.js?v=3.53.1"></script>
+  <script src="./assets/dashboard.js?v=3.53.1"></script>
+  <script src="./assets/progress.js?v=3.53.1"></script>
+  <script src="./assets/trainer-report.js?v=3.53.1"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.1"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.0">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.0">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.1">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.1">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.0</span></h1>
+          <h1>Palestra <span class="ver">v3.53.1</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -486,7 +486,8 @@
         if (Object.keys(drafts).length) all[d] = drafts;
         else delete all[d];
         localStorage.setItem(DRAFTS_KEY, JSON.stringify({ version: 2, byDate: all }));
-      } catch (err) { showErrorToast("Bozza non salvata sul dispositivo."); }
+        return true;
+      } catch (err) { showErrorToast("Bozza non salvata sul dispositivo."); return false; }
     }
 
     function loadPersistedDrafts(targetDate) {
@@ -1149,6 +1150,17 @@
 
     function prefersReducedMotion() {
       try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) { return false; }
+    }
+
+    // Visual feedback is tied to a new explicit successful action, never to render/restore.
+    function pulseTrainingProgress(selector) {
+      if (prefersReducedMotion() || !navigator.onLine) return;
+      var element = document.querySelector(selector);
+      if (!element) return;
+      element.classList.remove("training-progress-pulse");
+      void element.offsetWidth;
+      element.classList.add("training-progress-pulse");
+      element.addEventListener("animationend", function () { element.classList.remove("training-progress-pulse"); }, { once: true });
     }
 
     function haptic(ms) {
@@ -2033,7 +2045,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.0</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.1</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -3725,7 +3737,7 @@
     function paintConfirm() {
       var cls = summary.delta > 0 ? "up" : summary.delta < 0 ? "down" : "";
       var celebrate = "";
-      var gmConfirmHtml = paintGmConfirm();
+      var gmConfirmHtml = summary.queued || summary.replayed ? "" : paintGmConfirm();
       if (prs && prs.length && !gmConfirmHtml) {
         var names = prs.map(function (pr) { return pr.name; }).filter(Boolean);
         var line = names.length === 1
@@ -3734,7 +3746,7 @@
         celebrate = '<p class="celebrate-line">Nuovo record: ' + esc(line) + "</p>";
       }
       var isPartialConfirm = !!(summary && summary.partial && !summary.complete);
-      var eyebrow = isPartialConfirm ? "Progressi salvati" : "Registrato";
+      var eyebrow = summary.queued ? "In attesa di sincronizzazione" : (isPartialConfirm ? "Progressi salvati" : "Registrato");
       var defaultMsg = isPartialConfirm
         ? "Le serie completate sono nel foglio Log. Puoi continuare la sessione quando vuoi: al prossimo salvataggio aggiungerò solo le serie nuove."
         : "Le serie sono in fondo al foglio Log, con le formule già compilate. Oggi e Storico si aggiornano da soli.";
@@ -8813,7 +8825,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.0</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.1</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9855,9 +9867,7 @@
         var scrollToExIdx = -1;
         if (doneSet.done) {
           var doneEx = curList[exIdxDone];
-          var liveItems = [];
-          try { if (doneEx && doneEx.kind !== "cardio") liveItems = gmCheckLive(doneEx.name, doneSet.kg, doneSet.reps); } catch (errGm) {}
-          haptic(liveItems && liveItems.length ? 50 : 24);
+          haptic(24);
           var peDone = window.PalestraEnhancements;
           var ssNext = peDone ? peDone.nextSupersetTarget(curList, exIdxDone, setIdxDone) : { nextExIdx: -1, isRoundEnd: true };
           if (!ssNext.isRoundEnd && ssNext.nextExIdx >= 0) {
@@ -9868,7 +9878,6 @@
           markSessionStart();
           recordSeriesTime(savedSessionKey(),doneEx.name,doneSet.clientId);
           nativeArmSet(exIdxDone, setIdxDone);
-          gmCelebrateSet(doneEx && doneEx.name, liveItems);
         } else {
           var tm=loadJsonPref("palestra-set-times")||{};if(tm[savedSessionKey()]){tm[savedSessionKey()]=tm[savedSessionKey()].filter(function(r){return r.id!==doneSet.clientId;});try{localStorage.setItem("palestra-set-times",JSON.stringify(tm));}catch(e){}}
           haptic(10);
@@ -9882,8 +9891,9 @@
           var nextGuideIdx = guideDone && guideDone.guidedTargetAfterDone(curList, exIdxDone, setIdxDone);
           if (typeof nextGuideIdx==="number" && nextGuideIdx>=0) focusExIndex=nextGuideIdx;
         }
-        persistDrafts();
+        var localConfirmed = persistDrafts();
         render(true);
+        if (doneSet.done && localConfirmed) pulseTrainingProgress(focusModeOpen ? ".focus-overlay" : ".editor-operational .bar");
         if (scrollToExIdx >= 0 && !focusModeOpen) {
           setTimeout(function () {
             var el = document.querySelector('[data-ex-card="' + scrollToExIdx + '"]');
@@ -9962,7 +9972,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10039,7 +10049,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.0");
+          window.PalestraEnhancements.openChangelogModal("v3.53.1");
         }
         return;
       }
@@ -10353,7 +10363,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.0"
+          version: "v3.53.1"
         });
         return;
       }
@@ -10373,7 +10383,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.0"
+          version: "v3.53.1"
         });
         return;
       }
@@ -10650,9 +10660,9 @@
         if (isComplete) { lastHealthWindow=observed; rememberObservedWindow(observed); clearSessionStart(savedCode,payload.date); }
         view = "confirm";
         summary = withCumulativeSummary(null, sentStats, list, savedCode, dateValue, { partial: isPartial, complete: isComplete });
-        prs = detectClientPRs(exercisesPayload, (data && data.records) || []);
+        summary.queued = true;
+        prs = [];
         render();
-        showRecordToast(prs);
         return;
       }
       if (res && res.needsConfirm) {
@@ -10682,8 +10692,7 @@
       });
       summary = withCumulativeSummary(res.summary, sentStats, list, savedCode, dateValue, { partial: isPartial, complete: isComplete });
       if (res.replayed) summary.replayed = true;
-      prs = res.prs || [];
-      if (!prs.length && !res.replayed) prs = detectClientPRs(exercisesPayload, (data && data.records) || []);
+      prs = res.replayed ? [] : (res.prs || []);
 
       if (isPartial && !isComplete) {
         persistDrafts();
@@ -10743,8 +10752,11 @@
       requestId = "";
       view = "confirm";
       render();
-      if (!document.querySelector(".gm-confirm")) showRecordToast(prs);
-      gmAfterSave();
+      if (!summary.replayed) {
+        pulseTrainingProgress(".confirm .stat");
+        if (!document.querySelector(".gm-confirm")) showRecordToast(prs);
+        gmAfterSave();
+      }
     }
 
     function mealCheckId(date, meal) {
@@ -11347,7 +11359,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.0");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.1");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
