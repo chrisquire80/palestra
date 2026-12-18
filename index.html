@@ -3429,7 +3429,17 @@
         if (html !== lastPaintedHtml[view]) {
           var openDetails = Object.create(null);
           root.querySelectorAll("details[data-keep-open]").forEach(function(el){openDetails[el.getAttribute("data-keep-open")]=el.open;});
+          // A sync/health repaint must not steal keyboard focus or cursor from the diary search.
+          var activeSearch = view === "history" && root.contains(document.activeElement) && document.activeElement.id === "historySearch" ? document.activeElement : null;
+          var searchStart = activeSearch ? activeSearch.selectionStart : null, searchEnd = activeSearch ? activeSearch.selectionEnd : null;
           root.innerHTML = html;
+          if (activeSearch) {
+            var replacementSearch = root.querySelector("#historySearch");
+            if (replacementSearch) {
+              focusGuidedElement(replacementSearch);
+              if (searchStart !== null && searchEnd !== null) replacementSearch.setSelectionRange(searchStart, searchEnd);
+            }
+          }
           root.querySelectorAll("details[data-keep-open]").forEach(function(el){var k=el.getAttribute("data-keep-open"); if(Object.prototype.hasOwnProperty.call(openDetails,k)) el.open=openDetails[k];});
           lastPaintedHtml[view] = html;
         }
@@ -11232,6 +11242,7 @@
           detectClientPRs: detectClientPRs,
           showRecordToast: showRecordToast,
           ask: ask,
+          refreshHistoryForTest: function(){ if(view==="history") render(true); },
           hideRecordToast: hideRecordToast,
           loadReminders: loadReminders,
           storeReminders: storeReminders,

@@ -175,7 +175,11 @@ const server = http.createServer((req, res) => {
   await page.waitForSelector('[data-view-root="history"]:not([hidden])');
   check('one search box and no duplicate global search', await page.$$eval('[data-view-root="history"] input[type="search"]', nodes => nodes.length===1));
   await page.focus('#historySearch');
-  await page.keyboard.sendCharacter('inexistent');
+  await page.keyboard.type('inex');
+  await page.waitForFunction(() => document.querySelector('#historySearch')?.value==='inex');
+  await page.evaluate(() => window.__palestraTest.refreshHistoryForTest());
+  check('diary search focus and caret survive background redraw', await page.evaluate(() => document.activeElement.id==='historySearch' && document.activeElement.selectionStart===4 && document.activeElement.selectionEnd===4));
+  await page.keyboard.type('istent');
   await page.waitForFunction(() => document.querySelector('#historySearch')?.value==='inexistent' && document.querySelector('#historyList')?.innerText.includes('Nessuna sessione trovata') && document.querySelector('[data-view-root="history"] [data-action="history-clear-search"]'));
   check('search updates diary', await page.evaluate(() => document.querySelector('#historySearch').value==='inexistent' && document.querySelector('#historyList').innerText.includes('Nessuna sessione trovata')));
   await page.$eval('[data-view-root="history"] [data-action="history-clear-search"]', el => el.click());
