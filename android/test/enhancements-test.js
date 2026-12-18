@@ -383,7 +383,7 @@ test("Palestra app icon and cache use the coordinated Sollevatore design", () =>
     assert.strictEqual(png.readUInt32BE(20),size,file);
   }
   const sw=fs.readFileSync(path.join(root,"sw.js"),"utf8");
-  assert.match(sw, /palestra-shell-v3\.53\.0/);
+  assert.match(sw, /palestra-shell-v3\.53\.1/);
   assert.match(sw, /\.\/icons\/icon-192\.png/);
   const adaptive=fs.readFileSync(path.join(root,"android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"),"utf8");
   assert.match(adaptive, /@drawable\/ic_launcher_monochrome/);
