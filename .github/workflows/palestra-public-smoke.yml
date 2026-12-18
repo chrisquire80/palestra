@@ -11,9 +11,9 @@ jobs:
       - name: Confirm public release version
         run: |
           set -euo pipefail
-          curl -fsSL --retry 2 --retry-delay 2 --max-time 25 -H 'Cache-Control: no-cache' 'https://app.palestra.coach/?version=3.53.1' -o "$RUNNER_TEMP/palestra-landing.html"
+          curl -fsSL --retry 2 --retry-delay 2 --max-time 25 -H 'Cache-Control: no-cache' 'https://chrisquire80.github.io/palestra/?version=3.53.1' -o "$RUNNER_TEMP/palestra-landing.html"
           grep -Fq 'v3.53.1</span>' "$RUNNER_TEMP/palestra-landing.html"
           grep -Fq 'assets/app.css?v=3.53.1' "$RUNNER_TEMP/palestra-landing.html"
-          curl -fsSL --max-time 25 -H 'Cache-Control: no-cache' 'https://app.palestra.coach/sw.js?version=3.53.1' -o "$RUNNER_TEMP/palestra-sw.js"
+          curl -fsSL --max-time 25 -H 'Cache-Control: no-cache' 'https://chrisquire80.github.io/palestra/sw.js?version=3.53.1' -o "$RUNNER_TEMP/palestra-sw.js"
           grep -Fq 'v3.53.1' "$RUNNER_TEMP/palestra-sw.js"
           echo "Public HTTPS landing and service worker both at 3.53.1"
