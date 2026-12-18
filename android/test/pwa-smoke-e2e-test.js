@@ -206,7 +206,13 @@ async function run() {
     console.log('GUIDED 320px audit',JSON.stringify(modalAudit));
     assert.ok(!modalAudit.overflow&&modalAudit.navInert&&modalAudit.touch,JSON.stringify(modalAudit));
     for(let i=0;i<20;i++){await page.keyboard.press('Tab');assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)));}
-    for(let i=0;i<20;i++){await page.keyboard.press('Shift+Tab');assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)));}
+    for(let i=0;i<20;i++){await page.keyboard.down('Shift');await page.keyboard.press('Tab');await page.keyboard.up('Shift');assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)));}
+    await page.evaluate(()=>{window.__palestraTest.ask('Conferma sintetica');});
+    assert.strictEqual(await page.evaluate(()=>document.activeElement.id),'modalNo');
+    assert.strictEqual(await page.$eval('.focus-overlay',el=>el.inert),true);
+    await page.keyboard.press('Escape');
+    assert.ok(await page.$eval('#modal',el=>el.hidden));
+    assert.ok(await page.$eval('.focus-overlay',el=>!el.inert&&el.contains(document.activeElement)));
     const target = await page.$eval(guideAction, el => ({ex:el.dataset.ex, set:el.dataset.set, id:el.dataset.clientId, disabled:el.disabled}));
     assert.ok(target.id && !target.disabled);
     await page.focus(guideAction);

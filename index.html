@@ -3369,6 +3369,7 @@
         });
         if (node.parentElement === document.body) break;
       }
+      if (!document.getElementById("modal").hidden) { dialog.inert = true; return; }
       if (dialog.contains(document.activeElement)) return;
       var same = key ? guidedFocusable(dialog).filter(function(el){return [el.dataset.action,el.dataset.field,el.dataset.delta].join("|") === key;})[0] : null;
       if (key && key.split("|")[0] === "focus-confirm") same = null;
@@ -3376,7 +3377,19 @@
     }
     document.addEventListener("keydown", function(event){
       var dialog=guidedDialog();
-      if (!dialog || !document.getElementById("modal").hidden) return;
+      if (!dialog) return;
+      var nested = document.getElementById("modal");
+      if (!nested.hidden) {
+        var modalControls = guidedFocusable(nested);
+        if (event.key === "Escape") { event.preventDefault(); document.getElementById("modalNo").click(); return; }
+        if (event.key === "Tab" && modalControls.length) {
+          var idx = modalControls.indexOf(document.activeElement);
+          if (idx < 0 || (event.shiftKey && idx === 0) || (!event.shiftKey && idx === modalControls.length-1)) {
+            event.preventDefault(); focusGuidedElement(event.shiftKey ? modalControls[modalControls.length-1] : modalControls[0]);
+          }
+        }
+        return;
+      }
       if (event.key === "Escape") { event.preventDefault(); var close=dialog.querySelector('[data-action="focus-close"]'); if(close)close.click(); return; }
       if (event.key !== "Tab") return;
       var controls=guidedFocusable(dialog); if(!controls.length){event.preventDefault();return;}
@@ -10500,11 +10513,15 @@
         var yes = document.getElementById("modalYes");
         if (yes) yes.textContent = confirmLabel || "Conferma";
         document.getElementById("modal").hidden = false;
+        var dialog = guidedDialog();
+        if (dialog) { dialog.inert = true; focusGuidedElement(document.getElementById("modalNo")); }
       });
     }
 
     function closeModal(answer) {
       document.getElementById("modal").hidden = true;
+      var dialog = guidedDialog();
+      if (dialog) { dialog.inert = false; focusGuidedElement(dialog.querySelector(".focus-title") || dialog); }
       var resolve = modalResolver;
       modalResolver = null;
       if (resolve) resolve(answer);
@@ -11212,6 +11229,7 @@
           linearRegression: linearRegression,
           detectClientPRs: detectClientPRs,
           showRecordToast: showRecordToast,
+          ask: ask,
           hideRecordToast: hideRecordToast,
           loadReminders: loadReminders,
           storeReminders: storeReminders,
