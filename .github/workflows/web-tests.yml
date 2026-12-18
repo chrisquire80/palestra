@@ -2,7 +2,7 @@ name: Web JS Unit Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'verify/palestra-progress-motion-3.53.1']
   pull_request:
     branches: [main]
 
