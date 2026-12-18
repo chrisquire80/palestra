@@ -95,7 +95,7 @@ final class SetLog {
         synchronized (LOCK) {
             SharedPreferences p = prefs(ctx);
             return new Face(p.getString("p_status", SetLogMachine.NONE), p.getString("p_name", ""),
-                    p.getInt("p_serie", 0), p.getString("p_reps", ""), p.getString("p_kg", ""), p.getString("p_rir", ""));
+                    p.getInt("p_serie", 0), p.getString("p_reps", ""), p.getString("p_kg", ""), p.getString("p_rir", ""), p.getString("p_request", ""));
         }
     }
 
@@ -106,14 +106,16 @@ final class SetLog {
         final String reps;
         final String kg;
         final String rir;
+        final String requestId;
 
-        Face(String status, String name, int serie, String reps, String kg, String rir) {
+        Face(String status, String name, int serie, String reps, String kg, String rir, String requestId) {
             this.status = status == null || status.isEmpty() ? SetLogMachine.NONE : status;
             this.name = name == null ? "" : name;
             this.serie = serie;
             this.reps = reps == null ? "" : reps;
             this.kg = kg == null ? "" : kg;
             this.rir = rir == null ? "" : rir;
+            this.requestId = requestId == null ? "" : requestId;
         }
     }
 
@@ -155,14 +157,18 @@ final class SetLog {
     }
 
     /** Dal tasto della notifica. Non parte una seconda richiesta se la prima e' riuscita o e' ancora in corso. */
-    static void onAction(Context ctx) {
+    static void onAction(Context ctx, String expectedRequest) {
         final Context app = ctx.getApplicationContext();
         String body;
         String token;
         synchronized (LOCK) {
             SharedPreferences p = prefs(app);
             SetLogMachine m = machine(p);
-            if (!m.onTap(System.currentTimeMillis())) {
+            RestState rest = RestState.load(app);
+            if (!rest.running || rest.endAt <= System.currentTimeMillis()) return;
+            String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+            if (!today.equals(p.getString("p_date", ""))) return;
+            if (!m.onNotificationTap(expectedRequest, System.currentTimeMillis())) {
                 RestNotifier.refresh(app);
                 return;
             }
@@ -189,7 +195,7 @@ final class SetLog {
             GasClient.Reply reply = GasClient.post(body);
             synchronized (LOCK) {
                 SharedPreferences p = prefs(app);
-                if (!SetLogMachine.SENDING.equals(p.getString("p_status", ""))) return;
+                if (!expectedRequest.equals(p.getString("p_request", "")) || !SetLogMachine.SENDING.equals(p.getString("p_status", ""))) return;
                 if (reply.ok) {
                     p.edit().putString("p_status", SetLogMachine.OK).remove("p_token").apply();
                     movePendingToDone(p, "ok", reply.replayed, "");

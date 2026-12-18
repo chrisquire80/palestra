@@ -388,3 +388,27 @@ test("Palestra app icon and cache use the coordinated Sollevatore design", () =>
   const adaptive=fs.readFileSync(path.join(root,"android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"),"utf8");
   assert.match(adaptive, /@drawable\/ic_launcher_monochrome/);
 });
+
+test("guided workout tracks actual confirmed sets and next pending exercise", () => {
+  const list=[
+    {name:"Press",sets:[{clientId:"a",done:true},{clientId:"b",done:false}]},
+    {name:"Skipped",skipped:true,sets:[{clientId:"c"}]},
+    {name:"Row",sets:[{clientId:"d",saved:true},{clientId:"e",queued:true},{clientId:"f"}]}
+  ];
+  assert.deepStrictEqual(pe.guidedProgress(list),{total:5,confirmed:3});
+  assert.strictEqual(pe.guidedTargetAfterDone(list,0,0),0);
+  assert.strictEqual(pe.guidedConfirmAllowed(list[0].sets[1],"b",1000,0),true);
+  assert.strictEqual(pe.guidedConfirmAllowed(list[0].sets[1],"a",1000,0),false);
+  assert.strictEqual(pe.guidedConfirmAllowed(list[0].sets[1],"b",1050,1000),false);
+  const html=pe.renderFocusOverlayHtml(list,0,{running:true,left:32},"");
+  assert.ok(html.includes('data-action="focus-confirm"') && html.includes('data-client-id="b"'));
+  assert.ok(html.includes("3/5 serie confermate") && html.includes("00:32"));
+  list[0].sets[1].done=true;
+  assert.strictEqual(pe.guidedTargetAfterDone(list,0,1),2);
+  assert.strictEqual(pe.guidedConfirmAllowed(list[0].sets[1],"b",2000,0),false);
+  list[2].sets[2].done=true;
+  assert.strictEqual(pe.guidedTargetAfterDone(list,2,2),-1);
+  assert.ok(pe.renderFocusOverlayHtml(list,2,null,"").includes("Tutte le serie confermate"));
+  const superset=[{name:"A1",superset:"A",sets:[{done:true},{done:false}]},{name:"A2",superset:"A",sets:[{done:false},{done:false}]}];
+  assert.strictEqual(pe.guidedTargetAfterDone(superset,0,0),1);
+});

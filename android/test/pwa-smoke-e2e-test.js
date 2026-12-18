@@ -100,7 +100,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.52.4');
+      localStorage.setItem('palestra-seen-version', 'v3.53.0');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -141,6 +141,10 @@ async function run() {
     await page.click('[data-action="today-calendar-history"]');
     await page.waitForSelector('.history-meta-bar');
     assert.ok(await page.$eval('.history-meta-bar',el=>el.textContent.includes('1 sessione trovata')));
+    await page.click('.tab-btn[data-action="progress-overview"]');
+    await page.waitForSelector('[data-coach="weekly"]');
+    assert.ok(await page.$eval('[data-coach="weekly"]', card => card.textContent.includes('Coach settimanale')));
+    console.log("PASS weekly Smart Coach in Progressi");
     await page.click('.tab-btn[data-action="view-editor"]');
     await page.waitForSelector('.editor-operational [data-ex-card]');
     const editorLayout = await page.evaluate(()=>{
@@ -190,9 +194,20 @@ async function run() {
     await page.click('[data-ex-card="0"] [data-action="done"]');
     assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('0/2 serie confermate')));
     await page.click('[data-action="focus-open"]');
-    assert.ok(await page.$('.focus-overlay'));
+    const guideAction = '.focus-overlay [data-action="focus-confirm"]';
+    await page.waitForSelector(guideAction);
+    const target = await page.$eval(guideAction, el => ({ex:el.dataset.ex, set:el.dataset.set, id:el.dataset.clientId, disabled:el.disabled}));
+    assert.ok(target.id && !target.disabled);
+    await page.click(guideAction);
+    const advanced = await page.$eval(guideAction, el => el.dataset.clientId);
+    assert.notEqual(advanced, target.id, 'Guided confirmation must advance to the next set');
     await page.click('.focus-overlay [data-action="focus-close"]');
     assert.ok(!(await page.$('.focus-overlay')));
+    assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('1/2 serie confermate')));
+    await page.click('#timerBar [data-action="rest-skip"]');
+    await page.click('[data-ex-card="'+target.ex+'"] [data-action="done"][data-set="'+target.set+'"]');
+    assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('0/2 serie confermate')));
+    console.log('PASS one-tap guided confirmation, next set and undo');
     console.log("PASS operational editor, first exercise visible, single expandable coach, timer and confirmed volume");
     await page.click('.tab-btn[data-action="today"]');
     await page.waitForSelector('[data-chart="muscle-balance"]');
@@ -268,18 +283,18 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.52.4'));
+    assert.ok(card.version.includes('Web v3.53.0'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.52.4')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.0')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
       try {
-        nativeV6 = () => ({ appVersion: () => '1.0.46', checkUpdateNow: () => {} });
+        nativeV6 = () => ({ appVersion: () => '1.0.47', checkUpdateNow: () => {} });
         const reads = [];
-        for (const info of [{current:'1.0.46',latest:'1.0.46',update:false},{current:'1.0.46',latest:'1.0.47',update:true,url:'test'},{error:'network'}]) {
+        for (const info of [{current:'1.0.47',latest:'1.0.47',update:false},{current:'1.0.47',latest:'1.0.48',update:true,url:'test'},{error:'network'}]) {
           apkUpdateInfo = info;
           render(true);
           const root = document.querySelector('.update-card');
@@ -293,9 +308,9 @@ async function run() {
       }
     });
     assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[0].version.includes('Android 1.0.46 · Web v3.52.4'));
+    assert.ok(nativeStates[0].version.includes('Android 1.0.47 · Web v3.53.0'));
     assert.strictEqual(nativeStates[0].hasInstall,false);
-    assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.47 disponibile'));
+    assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.48 disponibile'));
     assert.strictEqual(nativeStates[1].hasInstall,true);
     assert.ok(nativeStates[2].status.includes('Impossibile controllare'));
     assert.strictEqual(nativeStates[2].hasInstall,false);

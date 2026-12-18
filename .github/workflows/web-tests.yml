@@ -38,6 +38,7 @@ jobs:
           node android/test/dashboard-test.js
           node android/test/duration-regression-test.js
           node android/test/offline-completion-regression-test.js
+          node android/test/sync-durable-regression-test.js
           node android/test/progression-regression-test.js
           node android/test/muscle-volume-test.js
           node android/test/recovery-observations-test.js

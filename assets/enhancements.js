@@ -602,6 +602,26 @@
     return -1;
   }
 
+  // Deriva la guida dalla stessa bozza dell'editor; non crea uno stato parallelo.
+  function guidedProgress(list) {
+    var total=0, confirmed=0;
+    (Array.isArray(list) ? list : []).forEach(function(ex) {
+      if (!ex || ex.skipped || !Array.isArray(ex.sets)) return;
+      ex.sets.forEach(function(s) { if(s) { total++; if(s.done||s.saved||s.queued) confirmed++; } });
+    });
+    return {total:total,confirmed:confirmed};
+  }
+  function guidedTargetAfterDone(list, exIdx, setIdx) {
+    var ss=nextSupersetTarget(list,exIdx,setIdx);
+    if (!ss.isRoundEnd && ss.nextExIdx>=0) return ss.nextExIdx;
+    if (exerciseHasPendingSet(list && list[exIdx])) return exIdx;
+    return nextIncompleteExerciseIndex(list,exIdx+1);
+  }
+  function guidedConfirmAllowed(set, clientId, now, last) {
+    return !!(set && !set.done && !set.saved && !set.queued &&
+      clientId && String(set.clientId)===String(clientId) && Number(now)-Number(last)>=600);
+  }
+
   function renderFocusOverlayHtml(list, focusExIdx, restInfo, voiceMsg) {
     if (!Array.isArray(list) || !list.length) return "";
     var idx = Math.max(0, Math.min(list.length - 1, Number(focusExIdx) || 0));
@@ -610,7 +630,7 @@
     var cardio = ex.kind === "cardio";
     var setIdx = activeSetIndexOf(ex);
     var set = (ex.sets && ex.sets[setIdx]) || { reps: "", kg: "", rir: "", note: "", done: false };
-    var locked = !!(set.saved || set.queued);
+    var locked = !!(ex.skipped || set.saved || set.queued || !exerciseHasPendingSet(ex));
     var dis = locked ? " disabled" : "";
     var lastSet = (ex.lastSets || [])[setIdx];
     var lastTxt = lastSet
@@ -642,19 +662,22 @@
       '</div></div>';
 
     var voiceHtml = voiceMsg ? ('<p class="focus-voice-msg">' + escHtml(voiceMsg) + '</p>') : "";
-    var doneLabel = locked ? "Serie salvata ✓" : (set.done ? "Annulla serie" : "SERIE FATTA ✓");
+    var doneLabel = ex.skipped ? "Esercizio saltato" : (!exerciseHasPendingSet(ex) ? "Esercizio completato ✓" : "SERIE FATTA ✓");
+    var progress = guidedProgress(list);
+    var nextGuide = exerciseHasPendingSet(ex) ? ex : (nextIncompleteExerciseIndex(list, idx + 1)>=0 ? list[nextIncompleteExerciseIndex(list, idx+1)] : null);
+    var nextText = nextGuide ? (nextGuide===ex ? "In corso: serie "+(setIdx+1)+" di "+ex.sets.length : "Prossimo: "+nextGuide.name) : "Tutte le serie confermate · torna alla scheda per salvare";
     var nextIdx = exerciseHasPendingSet(ex) ? -1 : nextIncompleteExerciseIndex(list, idx + 1);
     var nextHtml = nextIdx >= 0
       ? '<button class="primary focus-next-ex-btn" type="button" data-action="focus-next-incomplete">Prossimo esercizio: ' + escHtml(list[nextIdx].name || "") + ' ›</button>'
       : "";
 
-    return '<div class="focus-overlay" role="dialog" aria-modal="true" aria-label="Modalità Focus">' +
+    return '<div class="focus-overlay" role="dialog" aria-modal="true" aria-label="Allenamento guidato">' +
       '<div class="focus-top">' +
       '<button class="ghost" type="button" data-action="focus-close">‹ Esci</button>' +
       '<span class="focus-pos tabular-nums">Esercizio ' + (idx + 1) + ' / ' + list.length + '</span>' +
       '<button class="focus-mic-btn" type="button" data-action="voice-set" data-ex="' + idx + '" data-set="' + setIdx + '" title="Detta carico e ripetizioni">🎤 Voce</button>' +
       '</div>' +
-      '<div class="focus-session-progress" role="progressbar" aria-label="Posizione esercizio" aria-valuemin="0" aria-valuemax="' + list.length + '" aria-valuenow="' + (idx + 1) + '"><i style="width:' + Math.round((idx + 1) / list.length * 100) + '%"></i></div>' +
+      '<div class="focus-session-progress" role="progressbar" aria-label="Serie confermate" aria-valuemin="0" aria-valuemax="' + Math.max(1,progress.total) + '" aria-valuenow="' + progress.confirmed + '"><i style="width:' + Math.round(progress.total ? progress.confirmed/progress.total*100 : 0) + '%"></i></div>' + '<p class="focus-last muted" aria-live="polite">' + progress.confirmed + '/' + progress.total + ' serie confermate · ' + escHtml(nextText) + '</p>' +
       '<div class="focus-card" data-focus-swipe="1">' +
       '<p class="muscle">' + escHtml(ex.muscle || "Esercizio") + (ex.superset ? (' · Superset ' + escHtml(ex.superset)) : '') + '</p>' +
       '<h2 class="focus-title">' + escHtml(ex.name) + '</h2>' +
@@ -672,7 +695,7 @@
       '</div>' + nextHtml +
       '<div class="focus-bottom">' +
       '<button class="secondary focus-nav" type="button" data-action="focus-prev"' + (idx <= 0 ? ' disabled' : '') + '>‹</button>' +
-      '<button class="primary focus-done-btn" type="button" data-action="done" data-ex="' + idx + '" data-set="' + setIdx + '"' + dis + '>' + escHtml(doneLabel) + '</button>' +
+      '<button class="primary focus-done-btn" type="button" data-action="focus-confirm" data-ex="' + idx + '" data-set="' + setIdx + '" data-client-id="' + escHtml(set.clientId || "") + '"' + (locked || !set.clientId ? " disabled" : "") + '>' + escHtml(doneLabel) + '</button>' +
       '<button class="secondary focus-nav" type="button" data-action="focus-next"' + (idx >= list.length - 1 ? ' disabled' : '') + '>›</button>' +
       '</div></div>';
   }
@@ -862,7 +885,7 @@
       : "";
     return '<article class="card ' + cls + '">' +
       '<div class="readiness-head"><span class="readiness-pill"><span class="readiness-dot"></span>Focus di oggi</span>' +
-      '<button class="focus-launch-btn" type="button" data-action="focus-open">🎯 Focus</button></div>' +
+      '<button class="focus-launch-btn" type="button" data-action="focus-open">🎯 Allenamento guidato</button></div>' +
       coachBlock +
       detailsBlock +
       '<button class="deload-toggle' + (deloadActive ? " is-active" : "") + '" type="button" data-action="toggle-deload">' +
@@ -1205,6 +1228,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.0",date:"18 dicembre 2026",title:"Allenati con più continuità",items:["Riepilogo settimanale in Smart Coach con progressi, stalli e proposte motivate dai dati disponibili.","Allenamento guidato con avanzamento tra le serie, recupero e azioni Android legate alla serie corretta.","La sincronizzazione conserva i salvataggi in attesa di conferma e riconosce le richieste ripetute."]},
     {version:"v3.52.4",date:"18 dicembre 2026",title:"Aggiornamenti e identità coordinati",items:["Schermata aggiornamento con versioni Android e Web, stato e Novità.","Changelog con accento lime, widget con Sollevatore e titoli coordinati nelle notifiche non promosse.","Allenamenti, dati, timer, canali e sincronizzazione invariati."]},
     {version:"v3.52.3",date:"18 dicembre 2026",title:"Nuova identità Palestra",items:["Nuova icona del sollevatore verde lime su fondo nero.","Icone Android, web e intestazione coordinate.","Icona adattiva e supporto al tema Android."]},
     {version:"v3.52.2",date:"18 dicembre 2026",title:"Sincronizzazione allenamenti offline",items:["Health Connect usa serie e tonnellaggio effettivamente registrati anche dopo la riconnessione.","Il calendario riceve i dettagli delle serie realmente registrate.","Identificativi Health Connect distinti per allenamenti osservati nello stesso giorno."]},
@@ -1682,6 +1706,9 @@
     renderPersonalCoachHtml: coach.renderPersonalCoachHtml,
     renderEditorCoachHtml: coach.renderEditorCoachHtml,
     renderFocusOverlayHtml: renderFocusOverlayHtml,
+    guidedProgress: guidedProgress,
+    guidedTargetAfterDone: guidedTargetAfterDone,
+    guidedConfirmAllowed: guidedConfirmAllowed,
     exerciseHasPendingSet: exerciseHasPendingSet,
     nextIncompleteExerciseIndex: nextIncompleteExerciseIndex,
     settingsRefreshDue: settingsRefreshDue,

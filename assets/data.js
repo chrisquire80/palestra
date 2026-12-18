@@ -263,11 +263,12 @@ function persistQueueChanges(puts, removes) {
       // Only clear the exact journal that has now reached IndexedDB.
       // An enqueue during this transaction has its own newer journal.
       try { if (localStorage.getItem(QUEUE_KEY) === journalSnapshot) localStorage.removeItem(QUEUE_KEY); } catch (err) {}
+      return true;
     });
   }).catch(function () {
-    if (!journalOk && !journalQueue(queueMem)) {
-      showErrorToast("Coda non salvata sul dispositivo. Non chiudere l’app e riprova.");
-    }
+    if (journalOk || journalQueue(queueMem)) return true;
+    showErrorToast("Coda non salvata sul dispositivo. Non chiudere l’app e riprova.");
+    return false;
   });
   return queuePersist;
 }
@@ -307,12 +308,21 @@ function enqueue(item) {
   queueLocalWrites[queueItemKey(item)] = item;
   queueMem = mergeQueueItems(loadQueue(), [item]);
   updateQueueUi(queueMem);
-  journalQueue(queueMem);
+  var journalOk = journalQueue(queueMem);
   var ready = initQueue();
-  ready.then(function () { return persistQueueChanges([item], []); })
-    .then(function () {
-      if (sameQueueRevision(queueLocalWrites[queueItemKey(item)] || {}, item)) delete queueLocalWrites[queueItemKey(item)];
-      requestBackgroundSync();
+  return ready.then(function () { return persistQueueChanges([item], []); })
+    .then(function (durable) {
+      // Keep the RAM/local-write entry pending if BOTH stores failed.
+      if (durable || journalOk) {
+        if (sameQueueRevision(queueLocalWrites[queueItemKey(item)] || {}, item)) delete queueLocalWrites[queueItemKey(item)];
+        requestBackgroundSync();
+        return item;
+      }
+      return null;
+    }).catch(function () {
+      if (journalOk) return item;
+      showErrorToast("Coda non salvata sul dispositivo. Non chiudere l’app e riprova.");
+      return null;
     });
 }
 
@@ -385,4 +395,36 @@ function readCachedState() {
     var pack = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
     return pack && pack.state ? pack.state : null;
   } catch (err) { return null; }
+}
+
+// Recover queued draft markers by stable clientId, never by date/name/reps similarity.
+// A crash between journaling a save and persisting draft flags must not send those sets again.
+function restoreQueuedDraftMarks(items, date, allDrafts) {
+  var changed = false;
+  (items || []).forEach(function (item) {
+    var p = item && item.payload;
+    if (!p || item.action !== "saveSession" || p.date !== date) return;
+    var list = allDrafts && allDrafts[p.workout];
+    if (!Array.isArray(list)) return;
+    var ids = Object.create(null);
+    (p.exercises || []).forEach(function (ex) {
+      (ex.sets || []).forEach(function (st) { if (st.clientId) ids[String(st.clientId)] = true; });
+    });
+    list.forEach(function (ex) {
+      (ex.sets || []).forEach(function (st) {
+        if (!st.saved && st.clientId && ids[String(st.clientId)] && (!st.queued || st.queuedRequestId !== item.requestId)) {
+          st.queued = true; st.done = true; st.queuedRequestId = item.requestId; changed = true;
+        }
+      });
+    });
+  });
+  return changed;
+}
+
+// Distinguish an explicit business rejection from an ambiguous delivery.
+// Older Worker releases return "Errore interno:" when response hydration fails
+// after the mutation has committed, so an absent retryable marker is not conclusive.
+function sessionResponseAmbiguous(res) {
+  return !res || (res.ok !== true && (res.ok !== false || res.retryable === true ||
+    /^Errore interno\s*:/i.test(String(res.error || ""))));
 }

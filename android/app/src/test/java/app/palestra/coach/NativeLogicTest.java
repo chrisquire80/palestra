@@ -17,6 +17,19 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class NativeLogicTest {
+    @Test public void notificationActionCannotWriteAnotherArmedSet() {
+        SetLogMachine m = new SetLogMachine();
+        m.status = SetLogMachine.ARMED;
+        m.requestId = "current-request";
+        assertFalse(m.onNotificationTap("previous-request", 1000));
+        assertFalse(m.onNotificationTap(null, 1000));
+        assertEquals(SetLogMachine.ARMED, m.status);
+        assertTrue(m.onNotificationTap("current-request", 1000));
+        assertFalse(m.onNotificationTap("current-request", 1001));
+        m.onSuccess();
+        assertFalse(m.onNotificationTap("current-request", 25000));
+    }
+
     @Test
     public void secondTapDoesNotSend() {
         SetLogMachine m = new SetLogMachine();

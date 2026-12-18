@@ -44,6 +44,7 @@ final class RestNotifier {
     static final String ACTION_MINUS = "app.palestra.coach.REST_MINUS";
     static final String ACTION_PLUS = "app.palestra.coach.REST_PLUS";
     static final String ACTION_STOP = "app.palestra.coach.REST_STOP";
+    static final String EXTRA_SET_REQUEST = "setRequest";
     static final String ACTION_SET_DONE = "app.palestra.coach.SET_DONE";
     static final String ACTION_START_DEFAULT = "app.palestra.coach.REST_START_DEFAULT";
     static final String ACTION_EXTRA_30 = "app.palestra.coach.REST_EXTRA_30";
@@ -107,6 +108,15 @@ final class RestNotifier {
     private static PendingIntent receiverIntent(Context ctx, String action, int req) {
         Intent i = new Intent(ctx, RestReceiver.class).setAction(action);
         return PendingIntent.getBroadcast(ctx, req, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    // Ogni notifica deve poter registrare solo la serie che mostra. URI unica impedisce
+    // che FLAG_UPDATE_CURRENT del prossimo set riscriva il PendingIntent precedente.
+    private static PendingIntent setIntent(Context ctx, String requestId) {
+        Intent i = new Intent(ctx, RestReceiver.class).setAction(ACTION_SET_DONE)
+                .setData(Uri.parse("palestra://set/" + Uri.encode(requestId)))
+                .putExtra(EXTRA_SET_REQUEST, requestId);
+        return PendingIntent.getBroadcast(ctx, 14, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private static PendingIntent openApp(Context ctx) {
@@ -217,7 +227,7 @@ final class RestNotifier {
         }
         ensureChannels(ctx);
         boolean logged = SetDoneCopy.logged(face.status);
-        boolean tapWrites = SetDoneCopy.tappable(face.status);
+        boolean tapWrites = SetDoneCopy.tappable(face.status) && !face.requestId.isEmpty();
         Notification.Builder b = new Notification.Builder(ctx, CH_SET)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle(ctx.getString(R.string.app_name) + " · " + ctx.getString(logged ? R.string.set_logged : R.string.set_done))
@@ -228,11 +238,11 @@ final class RestNotifier {
                 .setCategory(Notification.CATEGORY_STATUS)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setColor(ctx.getColor(R.color.notif_accent))
-                .setContentIntent(tapWrites ? receiverIntent(ctx, ACTION_SET_DONE, 14) : openApp(ctx))
+                .setContentIntent(tapWrites ? setIntent(ctx, face.requestId) : openApp(ctx))
                 .setShowWhen(false)
                 .setTimeoutAfter(SET_DONE_TIMEOUT_MS);
         if (tapWrites) {
-            b.addAction(action(ctx, R.drawable.ic_action_done, ctx.getString(R.string.set_done), ACTION_SET_DONE, 14));
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_action_done), ctx.getString(R.string.set_done), setIntent(ctx, face.requestId)).build());
         }
         if (SetDoneCopy.requestsPromotion()) {
             b.getExtras().putBoolean("android.requestPromotedOngoing", true);

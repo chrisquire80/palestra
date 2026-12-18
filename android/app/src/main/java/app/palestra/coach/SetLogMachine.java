@@ -17,6 +17,11 @@ final class SetLogMachine {
     String requestId = "";
     long sendingAt;
 
+    boolean onNotificationTap(String expectedRequest, long now) {
+        if (expectedRequest == null || !expectedRequest.equals(requestId)) return false;
+        return onTap(now);
+    }
+
     boolean onTap(long now) {
         if (requestId == null || requestId.isEmpty() || NONE.equals(status)) return false;
         if (OK.equals(status)) return false;

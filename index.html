@@ -73,7 +73,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.52.4</span></h1>
+          <h1>Palestra <span class="ver">v3.53.0</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -552,6 +552,7 @@
 
     function flushQueue(manual) {
       if (flushPromise) return flushPromise;
+      if (saving) return Promise.resolve();
       if (!navigator.onLine) return Promise.resolve();
       flushPromise = withQueueFlushLock(function (shared) { return flushQueueNow(!!manual, shared); }).then(function (value) {
         flushPromise = null;
@@ -600,7 +601,7 @@
               continue;
             }
           }
-          if (!res || res.ok === false) {
+          if (!res || res.ok !== true) {
             item.lastError = (res && res.error) ? String(res.error) : "sync failed";
             if (item.action === "saveIntakeAdjust" && intakeBackendMissing(item.lastError)) {
               try { localStorage.setItem("palestra-intake-sync-off", "1"); } catch (errOff) {}
@@ -1868,6 +1869,7 @@
     var heatmapSelectedMuscle = "";
     var focusModeOpen = false;
     var focusExIndex = 0;
+    var focusLastConfirmAt = 0;
     var editorScrollY = 0;
     var voiceTarget = null;
     var voiceStatusMsg = "";
@@ -2031,7 +2033,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.52.4</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.0</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -2241,7 +2243,7 @@
         try { if (n.releaseSet) n.releaseSet(set && set.clientId || ""); } catch (err) {}
         return;
       }
-      if (!getToken()) return;
+      if (dateValue !== todayIso() || !getToken()) return;
       if (!set.clientId) set.clientId = newSetId();
       if (!set.logRequestId) set.logRequestId = newRequestId();
       persistDrafts();
@@ -2269,6 +2271,9 @@
       try { pack = JSON.parse(n.getSetLog() || "{}"); } catch (err) { return map; }
       var p = pack && pack.pending;
       if (p && p.clientId && p.status === "sending") map[p.clientId] = true;
+      ((pack && pack.done) || []).forEach(function (item) {
+        if (item && item.clientId && item.status === "error") map[item.clientId] = true;
+      });
       return map;
     }
 
@@ -2294,8 +2299,8 @@
       return found;
     }
 
-    function enqueueSetLog(item) {
-      if (!item || !item.requestId || !item.clientId) return;
+    async function enqueueSetLog(item) {
+      if (!item || !item.requestId || !item.clientId) return false;
       var payload = {
         requestId: item.requestId,
         date: item.date,
@@ -2317,7 +2322,8 @@
         }]
       };
       if (item.weeklyGoal) payload.weeklyGoal = item.weeklyGoal;
-      enqueue({ action: "saveSession", requestId: payload.requestId, payload: payload, queuedAt: Date.now() });
+      var staged = await enqueue({ action: "saveSession", requestId: payload.requestId, payload: payload, queuedAt: Date.now() });
+      if (!staged) return false; // Native retains its log until durable handoff.
       var code;
       for (code in drafts) {
         if (!Object.prototype.hasOwnProperty.call(drafts, code)) continue;
@@ -2332,8 +2338,10 @@
         });
       }
       persistDrafts();
+      return true;
     }
 
+    var nativeHandoffPending = Object.create(null);
     function nativeConsumeSetLog() {
       var n = nativeV3();
       if (!n || typeof n.getSetLog !== "function") return;
@@ -2345,9 +2353,18 @@
       for (i = 0; i < items.length; i++) {
         var item = items[i];
         if (!item || !item.clientId) continue;
-        if (item.status === "ok") changed = markClientSaved(item) || changed;
-        else if (item.status === "error") { enqueueSetLog(item); changed = true; }
-        try { if (n.ackSetLog) n.ackSetLog(item.clientId); } catch (err2) {}
+        if (item.status === "ok") {
+          changed = markClientSaved(item) || changed;
+          try { if (n.ackSetLog) n.ackSetLog(item.clientId); } catch (err2) {}
+        } else if (item.status === "error" && !nativeHandoffPending[item.clientId]) {
+          (function (failed) {
+            nativeHandoffPending[failed.clientId] = true;
+            enqueueSetLog(failed).then(function (durable) {
+              if (durable && n.ackSetLog) n.ackSetLog(failed.clientId);
+              if (durable && (view === "editor" || view === "settings")) render(true);
+            }).catch(function () {}).finally(function () { delete nativeHandoffPending[failed.clientId]; });
+          })(item);
+        }
       }
       if (changed && (view === "editor" || view === "settings")) render(true);
     }
@@ -3417,8 +3434,11 @@
     function paintProgressCoach(model) {
       var api=window.PalestraProgress;
       if(!api||!api.coachSummary||!model||!model.sessionCount)return "";
-      var routines=api.coachSummary(model,personalCoachContext([],null));
-      if(!routines.length)return "";
+      var planCode=selected||(data&&data.suggested)||"A",plan=workoutOf(planCode);
+      var personal=personalCoachContext(plan?todayCoachDraft(planCode,plan):[],null,planCode);
+      var routines=api.coachSummary(model,personal);
+      var weekly=window.PalestraCoach&&window.PalestraCoach.renderWeeklyCoachHtml?window.PalestraCoach.renderWeeklyCoachHtml(personal&&personal.weekly):"";
+      if(!routines.length)return weekly?'<article class="card progress-coach-card" data-coach="progress">'+weekly+'</article>':"";
       var selectedCode=routines.some(function(r){return r.code===progressCoachCode;})?progressCoachCode:"all";
       var shown=routines.filter(function(r){return selectedCode==="all"||r.code===selectedCode;});
       var total=shown.reduce(function(a,r){a.count+=r.rows.length;a.up+=r.up;a.stable+=r.stable;a.down+=r.down;return a;},{count:0,up:0,stable:0,down:0});
@@ -3437,7 +3457,7 @@
         return '<div class="progress-coach-group">'+heading+r.rows.slice(0,3).map(item).join("")+more+'</div>';
       }).join("");
       var recap=total.count?'<div class="progress-coach-metrics"><div><b class="up">'+total.up+'</b><span>Volume ↑</span></div><div><b>'+total.stable+'</b><span>Stabile</span></div><div><b class="down">'+total.down+'</b><span>Volume ↓</span></div></div>':'<p class="muted">Confronti omogenei ancora insufficienti.</p>';
-      return '<article class="card progress-coach-card" data-coach="progress"><div class="progress-label"><h3>Smart Coach</h3><span>Prestazioni</span></div><p class="muted progress-footnote">Confronto tra le ultime due sessioni per scheda, a parità di serie e ripetizioni.</p><div class="progress-coach-filters" role="group" aria-label="Scheda Smart Coach">'+chips+'</div>'+recap+groups+
+      return '<article class="card progress-coach-card" data-coach="progress"><div class="progress-label"><h3>Smart Coach</h3><span>Prestazioni</span></div>'+weekly+'<p class="muted progress-footnote">Confronto tra le ultime due sessioni per scheda, a parità di serie e ripetizioni.</p><div class="progress-coach-filters" role="group" aria-label="Scheda Smart Coach">'+chips+'</div>'+recap+groups+
         '<p class="muted progress-footnote">'+total.count+' esercizi confrontabili. Le variazioni indicano volume, non forza o necessità di cambiare carico.</p><div class="progress-coach-actions"><button type="button" class="secondary" data-action="progress-coach-diary" data-code="'+esc(selectedCode)+'">Vedi diario</button><button type="button" class="secondary" data-action="view-editor">Apri Allenati</button></div><p class="muted progress-footnote">Nessun carico viene modificato automaticamente.</p></article>';
     }
 
@@ -3484,12 +3504,12 @@
       catch (err) { return null; }
     }
 
-    function personalCoachContext(list, recovery) {
+    function personalCoachContext(list, recovery, weeklyCode) {
       var pe = window.PalestraEnhancements;
       if (!pe || !pe.buildPersonalCoach) return null;
       var catalog = exerciseCatalog();
       return pe.buildPersonalCoach({data:data || {}, today:todayIso(), lookup:function(name){return catalog[name];},
-        health:healthCache, recovery:recovery, list:list || [], balance:coachDayBalance(todayIso())});
+        health:healthCache, recovery:recovery, list:list || [], weeklyCode:weeklyCode, balance:coachDayBalance(todayIso())});
     }
 
     function coachHealthForToday() {
@@ -8793,7 +8813,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.52.4</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.0</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9127,6 +9147,7 @@
       try {
         if (!navigator.onLine) throw new Error("offline");
         var res = await rpc("updateSession", payload);
+        if (sessionResponseAmbiguous(res)) throw new Error((res && res.error) || "Risposta non confermata");
         saving = false;
         if (!res || !res.ok) {
           errorText = (res && res.error) || "Modifica non riuscita.";
@@ -9139,10 +9160,12 @@
         errorText = res.replayed ? "Questa modifica era già stata salvata." : "Sessione aggiornata.";
         render();
       } catch (err) {
+        var queued = await enqueue({action:"updateSession", requestId:payload.requestId, payload:payload, queuedAt:Date.now()});
         saving = false;
+        if (!queued) { errorText = "Modifica non salvata sul dispositivo. Riprova la sincronizzazione."; render(true); return; }
         applyLocalSessionUpdate(editSession, sets);
         editSession = null; editDraft = null; view = "history";
-        errorText = queueOrThrow("updateSession", payload, err);
+        errorText = "Salvato in attesa di connessione. Lo invio appena sei online.";
         render();
       }
     }
@@ -9172,6 +9195,7 @@
       try {
         if (!navigator.onLine) throw new Error("offline");
         var res = await rpc("deleteSession", payload);
+        if (sessionResponseAmbiguous(res)) throw new Error((res && res.error) || "Risposta non confermata");
         saving = false;
         if (!res || !res.ok) {
           errorText = (res && res.error) || "Eliminazione non riuscita.";
@@ -9185,10 +9209,12 @@
         render();
         if (!res.replayed && snapshot.exercises.length) showUndoToast("Sessione " + snapshot.workout + " eliminata.", snapshot);
       } catch (err) {
+        var queued = await enqueue({action:"deleteSession", requestId:payload.requestId, payload:payload, queuedAt:Date.now()});
         saving = false;
+        if (!queued) { errorText = "Eliminazione non salvata sul dispositivo. Riprova la sincronizzazione."; render(true); return; }
         applyLocalSessionDelete(session);
         editSession = null; editDraft = null; view = "history";
-        errorText = queueOrThrow("deleteSession", payload, err);
+        errorText = "Salvato in attesa di connessione. Lo invio appena sei online.";
         render();
         if (snapshot.exercises.length) showUndoToast("Eliminazione in coda.", snapshot);
       }
@@ -9203,6 +9229,7 @@
       try {
         if (!navigator.onLine) throw new Error("offline");
         var res = await rpc("saveSession", payload);
+        if (sessionResponseAmbiguous(res)) throw new Error((res && res.error) || "Risposta non confermata");
         saving = false;
         if (!res || !res.ok) {
           errorText = (res && res.error) || "Ripristino non riuscito.";
@@ -9212,9 +9239,11 @@
         if (res.state) mergeState(res.state);
         view = "history"; errorText = "Sessione ripristinata."; render();
       } catch (err) {
+        var queued = await enqueue({action:"saveSession", requestId:payload.requestId, payload:payload, queuedAt:Date.now()});
         saving = false;
+        if (!queued) { errorText = "Ripristino non salvato sul dispositivo. Riprova la sincronizzazione."; render(true); showUndoToast("Ripristino non confermato.", snap); return; }
         applyLocalSessionRestore(snap);
-        view = "history"; errorText = queueOrThrow("saveSession", payload, err); render();
+        view = "history"; errorText = "Salvato in attesa di connessione. Lo invio appena sei online."; render();
       }
     }
 
@@ -9810,12 +9839,18 @@
         render(true);
         return;
       }
-      if (action === "done") {
+      if (action === "done" || action === "focus-confirm") {
         var curList = ensureDraft(selected);
         var exIdxDone = Number(button.dataset.ex);
         var setIdxDone = Number(button.dataset.set);
-        var doneSet = curList[exIdxDone].sets[setIdxDone];
-        if (!doneSet || doneSet.saved || doneSet.queued) return;
+        var candidateEx = curList[exIdxDone];
+        var doneSet = candidateEx && candidateEx.sets && candidateEx.sets[setIdxDone];
+        if (!doneSet || candidateEx.skipped || doneSet.saved || doneSet.queued) return;
+        if (action === "focus-confirm") {
+          var nowConfirm = Date.now(), guide = window.PalestraEnhancements;
+          if (!focusModeOpen || !guide || !guide.guidedConfirmAllowed(doneSet, button.dataset.clientId, nowConfirm, focusLastConfirmAt)) return;
+          focusLastConfirmAt = nowConfirm;
+        }
         doneSet.done = !doneSet.done;
         var scrollToExIdx = -1;
         if (doneSet.done) {
@@ -9842,9 +9877,13 @@
             if (nRel && nRel.releaseSet && doneSet.clientId) nRel.releaseSet(doneSet.clientId);
           } catch (errRel) {}
         }
+        if (focusModeOpen && doneSet.done) {
+          var guideDone = window.PalestraEnhancements;
+          var nextGuideIdx = guideDone && guideDone.guidedTargetAfterDone(curList, exIdxDone, setIdxDone);
+          if (typeof nextGuideIdx==="number" && nextGuideIdx>=0) focusExIndex=nextGuideIdx;
+        }
         persistDrafts();
         render(true);
-        if(focusModeOpen&&scrollToExIdx>=0){focusExIndex=scrollToExIdx;render(true);}
         if (scrollToExIdx >= 0 && !focusModeOpen) {
           setTimeout(function () {
             var el = document.querySelector('[data-ex-card="' + scrollToExIdx + '"]');
@@ -9923,7 +9962,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.52.4", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.0", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10000,7 +10039,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.52.4");
+          window.PalestraEnhancements.openChangelogModal("v3.53.0");
         }
         return;
       }
@@ -10314,7 +10353,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.52.4"
+          version: "v3.53.0"
         });
         return;
       }
@@ -10334,7 +10373,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.52.4"
+          version: "v3.53.0"
         });
         return;
       }
@@ -10498,6 +10537,7 @@
       var inflight = nativeInflightIds();
       var savedCode = selected;
       var list = ensureDraft(savedCode);
+      if (restoreQueuedDraftMarks(loadQueue(), dateValue, drafts)) persistDrafts();
       var saveSt = draftSaveStats(list);
       if (!saveSt.total || (saveSt.unsavedDone === 0 && saveSt.unsavedUndone === 0)) return;
 
@@ -10584,17 +10624,29 @@
       var observed = isComplete ? observedSessionWindow(savedCode, dateValue, list, Date.now(), !onlyDone) : null;
       if (observed) { payload.startedAt=observed.start; payload.endedAt=observed.end; }
       if (gmCfg.goal) payload.weeklyGoal = gmCfg.goal;
+      // Write-ahead: even an online save can lose its response after the server commits.
+      // Keep the exact request and set IDs durable before sending any mutation.
+      persistDrafts();
+      var staged = await enqueue({ action: "saveSession", requestId: payload.requestId, payload: payload,
+        completion: completion, queuedAt: Date.now() });
+      if (!staged) {
+        saving = false;
+        errorText = "Non riesco a salvare sul dispositivo. Non chiudere l’app: riprova la sincronizzazione.";
+        render(true);
+        return;
+      }
       var res;
       try {
         if (!navigator.onLine) throw new Error("offline");
         res = await rpc("saveSession", payload);
+        if (sessionResponseAmbiguous(res)) throw new Error((res && res.error) || "Risposta non confermata");
       } catch (err) {
         saving = false;
         var reqUsed = requestId;
         sentSets.forEach(function (s) { s.queued = true; s.done = true; s.queuedRequestId = reqUsed; });
         persistDrafts();
         requestId = "";
-        errorText = queueOrThrow("saveSession", payload, err, completion);
+        errorText = "Salvato in attesa di connessione. Lo invio appena sei online.";
         if (isComplete) { lastHealthWindow=observed; rememberObservedWindow(observed); clearSessionStart(savedCode,payload.date); }
         view = "confirm";
         summary = withCumulativeSummary(null, sentStats, list, savedCode, dateValue, { partial: isPartial, complete: isComplete });
@@ -10604,18 +10656,22 @@
         return;
       }
       if (res && res.needsConfirm) {
-        saving = false;
-        render(true);
+        // Explicit rejection before mutation: remove the staged attempt only
+        // after the user responds. An interrupted modal leaves a replayable request.
         var yes = await ask(res.message);
-        if (!yes) return;
+        await settleQueue([staged], []);
+        saving = false;
+        if (!yes) { render(true); return; }
         return save(true);
       }
-      saving = false;
       if (!res || !res.ok) {
+        await settleQueue([staged], []);
+        saving = false;
         errorText = (res && res.error) || "Salvataggio non riuscito.";
         render(true);
         return;
       }
+      try {
       var savedMap = res.savedMap || {};
       sentSets.forEach(function (s) {
         s.saved = true;
@@ -10671,6 +10727,18 @@
           };
         }
         nativeHealthKick(hrStart);
+      }
+      // Acknowledge only after the server confirmed and local state is reconciled.
+      await settleQueue([staged], []);
+      } catch (reconcileError) {
+        // The remote mutation may already be committed. Keep the durable exact
+        // request for replay and never prompt a second save on this failure.
+        errorText = "Salvataggio da riconciliare. Riprova la sincronizzazione.";
+        saving = false;
+        render(true);
+        return;
+      } finally {
+        saving = false;
       }
       requestId = "";
       view = "confirm";
@@ -10751,6 +10819,7 @@
       try {
         if (!navigator.onLine) throw new Error("offline");
         var res = await rpc("saveWeight", payload);
+        if (sessionResponseAmbiguous(res)) throw new Error((res && res.error) || "Risposta non confermata");
         saving = false;
         if (!res || !res.ok) {
           errorText = (res && res.error) || "Salvataggio non riuscito.";
@@ -10766,8 +10835,9 @@
         errorText = res.replayed ? "Questa voce era già stata salvata." : "Peso salvato.";
         render();
       } catch (err) {
+        var queued = await enqueue({action:"saveWeight", requestId:payload.requestId, payload:payload, queuedAt:Date.now()});
         saving = false;
-        errorText = queueOrThrow("saveWeight", payload, err);
+        errorText = queued ? "Salvato in attesa di connessione. Lo invio appena sei online." : "Peso non salvato sul dispositivo. Riprova la sincronizzazione.";
         render(true);
       }
     }
@@ -10845,6 +10915,10 @@
         }
       }
       await initQueue();
+      if (restoreQueuedDraftMarks(loadQueue(), dateValue, drafts)) {
+        persistDrafts();
+        render(true);
+      }
       updateConnectionUi();
       flushQueue();
       startReminderClock();
@@ -11273,7 +11347,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.52.4");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.0");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

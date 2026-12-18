@@ -181,6 +181,89 @@
     if(day.healthMissing)text+=" Dati attività incompleti.";
     return {available:plan!=null||burned!=null,date:day.date,text:text};
   }
+  // Weekly recap: last 7 calendar days (including today), latest consecutive
+  // comparable records from the preceding 28 days. Keep load observations,
+  // not forecasts or physiological readiness claims. Multiple same-day
+  // sessions cannot be ordered reliably in this history, so skip that group.
+  function buildWeeklyCoach(entries,today,suggestions,suggestionCode) {
+    var groups=Object.create(null), improved=[], stalled=[], other=[], insufficient=0;
+    (entries||[]).forEach(function(e){
+      if(!e||!e.code||!e.name||!validDay(e.date,today)||ageDays(e.date,today)>=28)return;
+      var key=JSON.stringify([e.code,String(e.name).trim().toLowerCase()]);
+      (groups[key]||(groups[key]=[])).push(e);
+    });
+    function comparable(a,b){
+      return a.comparable&&b.comparable&&Array.isArray(a.performed)&&Array.isArray(b.performed)&&
+        a.performed.length>0&&a.performed.length===a.sets&&b.performed.length===b.sets&&
+        a.performed.length===b.performed.length&&a.performed.every(function(p,i){
+          var q=b.performed[i];return p&&q&&positive(p.kg)!=null&&positive(q.kg)!=null&&
+            Number.isInteger(p.reps)&&p.reps>0&&p.reps===q.reps;
+        });
+    }
+    function equalLoads(a,b) { return a.performed.every(function(p,i){return Math.abs(p.kg-b.performed[i].kg)<0.000001;}); }
+    function volume(e){return e.performed.reduce(function(sum,p){return sum+p.kg*p.reps;},0);}
+    Object.keys(groups).forEach(function(key){
+      var rows=groups[key].slice().sort(function(a,b){return b.date.localeCompare(a.date);});
+      var latest=rows[0],prev=rows[1],third=rows[2];
+      if(ageDays(latest.date,today)>=7)return;
+      function uniqueDate(e){return e&&rows.filter(function(r){return r.date===e.date;}).length===1;}
+      if(!uniqueDate(latest)||!uniqueDate(prev)||!comparable(latest,prev)){insufficient++;return;}
+      var rirCount=Number(latest.rirCount)||0,low=Number(latest.lowRirCount)||0;
+      var row={name:latest.name,code:latest.code,date:latest.date,previousDate:prev.date,
+        reps:latest.performed.map(function(p){return p.reps;}),
+        loads:latest.performed.map(function(p){return p.kg;}),
+        previousLoads:prev.performed.map(function(p){return p.kg;}),
+        previous:volume(prev),current:volume(latest),
+        rirCount:rirCount,lowRirCount:low,sets:latest.performed.length};
+      row.percent=(row.current-row.previous)*100/row.previous;
+      var matches=(suggestions||[]).filter(function(p){return p&&suggestionCode===latest.code&&
+        String(p.name||"").trim().toLowerCase()===String(latest.name).trim().toLowerCase();});
+      if(matches.length===1&&rirCount===row.sets&&low===0){
+        row.suggestion=matches[0].text||matches[0].chip||"";
+      }
+      if(latest.performed.every(function(p,i){return p.kg>=prev.performed[i].kg;})&&
+        latest.performed.some(function(p,i){return p.kg-prev.performed[i].kg>0.000001;})){
+        improved.push(row);
+      }else if(uniqueDate(third)&&comparable(prev,third)&&equalLoads(latest,prev)&&equalLoads(prev,third)){
+        row.thirdDate=third.date;stalled.push(row);
+      }else{
+        other.push(row);
+      }
+    });
+    function byRecent(a,b){return b.date.localeCompare(a.date)||a.name.localeCompare(b.name)||a.code.localeCompare(b.code);}
+    return {improved:improved.sort(byRecent),stalled:stalled.sort(byRecent),other:other.sort(byRecent),
+      insufficient:insufficient,considered:improved.length+stalled.length+other.length+insufficient};
+  }
+  function renderWeeklyCoachHtml(weekly){
+    if(!weekly)return "";
+    function loads(a){return a.map(fmtNum).join(" / ");}
+    function rowHtml(r,isStall){
+      var evidence="Scheda "+r.code+" · "+fmtDay(r.previousDate)+" → "+fmtDay(r.date)+" · ripetizioni "+r.reps.join("/")+
+        " · carichi "+loads(r.previousLoads)+" → "+loads(r.loads)+" kg";
+      if(isStall)evidence="Scheda "+r.code+" · "+[r.thirdDate,r.previousDate,r.date].map(fmtDay).join(", ")+
+        " · stessi carichi "+loads(r.loads)+" kg × "+r.reps.join("/")+" rip.";
+      var rir=r.rirCount>0?"RIR 0–1 in "+r.lowRirCount+"/"+r.rirCount+" serie con RIR registrato nell’ultima sessione."+
+        (r.rirCount<r.sets?" Alcune serie senza RIR.":""):"RIR non disponibile nell’ultima sessione.";
+      var consider=isStall?"Valuta lo storico e le sensazioni prima di decidere se mantenere o modificare i carichi.":
+        "Valuta la proposta di carico in Allenati, se disponibile.";
+      if(r.suggestion)consider="Proposta già disponibile in Allenati: "+r.suggestion+" Valutala prima di applicarla.";
+      if(r.lowRirCount>0)consider="Considera lo sforzo registrato prima di valutare qualsiasi aumento.";
+      return '<div class="pc-line"><b>'+escHtml(r.name)+(isStall?'':' · '+escHtml(signed(r.percent))+'% volume')+
+        '</b><p>'+escHtml(evidence)+'</p><p class="muted pc-note">'+escHtml(rir+" "+consider)+'</p></div>';
+    }
+    function group(label,rows,isStall,empty,key){
+      if(!rows.length)return '<p class="muted pc-note"><b>'+label+':</b> '+empty+'</p>';
+      return '<div class="progress-coach-group"><h4>'+label+'</h4>'+rows.slice(0,3).map(function(r){return rowHtml(r,isStall);}).join("")+
+        (rows.length>3?'<details data-keep-open="weekly-coach-'+key+'"><summary>Altri '+(rows.length-3)+'</summary>'+rows.slice(3).map(function(r){return rowHtml(r,isStall);}).join("")+'</details>':"")+'</div>';
+    }
+    return '<section class="pc-week" data-coach="weekly"><h4>Coach settimanale · ultimi 7 giorni</h4><p class="muted pc-note">Tutte le schede · confronto tra sessioni registrate negli ultimi 28 giorni.</p>'+
+      '<div class="progress-coach-metrics"><div><b class="up">'+weekly.improved.length+'</b><span>Carichi cresciuti</span></div><div><b>'+weekly.stalled.length+'</b><span>Stalli osservati</span></div><div><b>'+weekly.insufficient+'</b><span>Dati insufficienti</span></div></div>'+
+      (weekly.considered?group("Miglioramenti",weekly.improved,false,"Nessun aumento uniforme dei carichi osservato.","improved")+
+        group("Stalli osservati",weekly.stalled,true,"Nessun caso con tre sessioni consecutive a carichi invariati.","stall")+
+        (weekly.other.length?'<p class="muted pc-note">'+weekly.other.length+' altri confronti senza chiaro aumento o tre carichi invariati.</p>':""):
+        '<p class="muted pc-note">Nessun esercizio registrato negli ultimi 7 giorni con scheda identificata.</p>')+
+      '<p class="muted pc-note">Servono serie complete, stessa scheda, stesse ripetizioni e date distinte; per uno stallo servono 3 sessioni consecutive comparabili. Carichi invariati non dimostrano un mancato progresso. Nessun aumento automatico.</p></section>';
+  }
   function buildPersonalCoach(o) {
     o=o||{};
     var today=o.today||"", entries=(o.entries||[]).filter(function(e){return e&&validDay(e.date,today);});
@@ -197,7 +280,7 @@
     var compared=compareExerciseEntries(entries), records=observedRecords(entries);
     return {today:today,activeDays:Object.keys(days).length,previousDays:Object.keys(priorDays).length,
       sessionCount:Object.keys(sessions).length,primary:primary,previous:previous,groups:groupRows,
-      comparisons:compared,records:records,suggestions:suggestions,recovery:o.recovery||null,energy:summarizeEnergy(o.balance)};
+      comparisons:compared,records:records,weekly:buildWeeklyCoach(entries,today,suggestions,o.weeklyCode),suggestions:suggestions,recovery:o.recovery||null,energy:summarizeEnergy(o.balance)};
   }
   function eligibleSuggestions(list) {
     return (list||[]).filter(function(e){
@@ -499,6 +582,8 @@
     buildCoachBriefing: buildCoachBriefing,
     buildRecoverySignals: buildRecoverySignals,
     buildPersonalCoach: buildPersonalCoach,
+    buildWeeklyCoach: buildWeeklyCoach,
+    renderWeeklyCoachHtml: renderWeeklyCoachHtml,
     renderPersonalCoachHtml: renderPersonalCoachHtml,
     renderEditorCoachHtml: renderEditorCoachHtml,
     weekSummary: weekSummary,

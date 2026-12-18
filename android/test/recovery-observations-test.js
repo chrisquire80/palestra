@@ -61,3 +61,67 @@ test("manual deload revert cannot overwrite completed series",()=>{
  pe.applyDeloadToDraft(list);list[0].sets[0].done=true;list[0].sets[0].kg="82";
  pe.revertDeloadFromDraft(list);assert.equal(list[0].sets[0].kg,"82");assert.equal(list[0].sets[0].done,true);
 });
+
+const weeklySession=(n,kg,opts={})=>({id:"s"+n,date:day(n),code:"A",complete:true,items:[{name:"Panca",sets:[
+ set("a"+n,opts.rir==null?2:opts.rir,{kg,reps:8}),
+ set("b"+n,opts.rir==null?2:opts.rir,{kg,reps:8})
+]}],...opts});
+const weekly=(recent)=>pe.buildPersonalCoach({data:{today,recent}}).weekly;
+test("weekly recap sees actual increased loads with comparable series and RIR",()=>{
+ const w=weekly([weeklySession(17,55,{rir:1}),weeklySession(10,50)]);
+ assert.equal(w.improved.length,1);assert.equal(w.improved[0].percent,10);assert.equal(w.improved[0].date,today);
+ assert.equal(w.improved[0].rirCount,2);assert.equal(w.improved[0].lowRirCount,2);assert.equal(w.stalled.length,0);
+});
+test("weekly stalls require three consecutive distinct comparable dates",()=>{
+ const a=weeklySession(17,50),b=weeklySession(10,50),c=weeklySession(3,50);
+ assert.equal(weekly([a,b]).stalled.length,0);
+ assert.equal(weekly([a,b,c]).stalled.length,1);
+ assert.equal(weekly([a,b,weeklySession(6,50,{partial:true}),c]).stalled.length,0);
+ const duplicate=weeklySession(10,50,{id:"duplicate"});duplicate.items[0].sets.forEach(s=>s.id+="copy");
+ assert.equal(weekly([a,b,duplicate,c]).insufficient,1);
+ assert.equal(weekly([a,b,weeklySession(3,55)]).stalled.length,0);
+});
+test("weekly comparison rejects unavailable, future, stale, mixed or mismatching records",()=>{
+ const a=weeklySession(17,50),b=weeklySession(10,50);
+ assert.equal(weekly([weeklySession(8,50),weeklySession(3,50)]).considered,0);
+ assert.equal(weekly([weeklySession(18,55),b]).considered,0);
+ assert.equal(weekly([a]).insufficient,1);
+ const mixed=weeklySession(17,55);mixed.items[0].sets[1].kg=45;
+ assert.equal(weekly([mixed,b]).improved.length,0);assert.equal(weekly([mixed,b]).other.length,1);
+ const different=weeklySession(17,55);different.items[0].sets[1].reps=9;
+ assert.equal(weekly([different,b]).insufficient,1);
+ assert.equal(weekly([a,{...b,code:"B"}]).insufficient,1);
+});
+test("weekly recap renders dated evidence, incomplete RIR and safe escaped names",()=>{
+ const a=weeklySession(17,55),b=weeklySession(10,50);
+ a.items[0].name="<Panca>";b.items[0].name="<Panca>";a.items[0].sets[1].rir="";
+ const m=weekly([a,b]);assert.equal(m.improved.length,1);
+ const c=require("../../assets/coach.js"),html=c.renderWeeklyCoachHtml(m);
+ assert.ok(html.includes('data-coach="weekly"'));assert.ok(html.includes("&lt;Panca&gt;"));assert.ok(!html.includes("<Panca>"));
+ assert.ok(html.includes("17/12/2026"));assert.ok(html.includes("Alcune serie senza RIR"));assert.ok(html.includes("Nessun aumento automatico"));
+ assert.ok(c.renderWeeklyCoachHtml(weekly([])).includes("Nessun esercizio registrato"));
+});
+
+test("weekly recap uses only a matching existing editor proposal with complete non-low RIR",()=>{
+ const a=weeklySession(17,55),b=weeklySession(10,50);
+ const suggest=[{name:"Panca",sets:[{},{}],progression:{direction:"up",chip:"+2.5",text:"+2,5 kg da valutare",suggests:[57.5,57.5]}}];
+ const build=(recent,code)=>pe.buildPersonalCoach({data:{today,recent},weeklyCode:code,list:suggest}).weekly;
+ assert.equal(build([a,b],"A").improved[0].suggestion,"+2,5 kg da valutare");
+ assert.equal(build([a,b],"B").improved[0].suggestion,undefined);
+ a.items[0].sets[0].rir=0;
+ assert.equal(build([a,b],"A").improved[0].suggestion,undefined);
+ a.items[0].sets[0].rir="";
+ assert.equal(build([a,b],"A").improved[0].suggestion,undefined);
+});
+
+test("Progressi Smart Coach shows weekly recap without hiding the routine analysis",()=>{
+ const fs=require("node:fs"),path=require("node:path"),source=fs.readFileSync(path.join(__dirname,"../../index.html"),"utf8");
+ const start=source.indexOf("    function paintProgressCoach(model)"),end=source.indexOf("    function paintProgressOverview()",start);
+ assert.ok(start>=0&&end>start);
+ const personal=pe.buildPersonalCoach({data:{today,recent:[weeklySession(17,55),weeklySession(10,50)]}});
+ const page=new Function("window","personalCoachContext","selected","data","workoutOf","todayCoachDraft","esc","itDateShort","itNum","progressPct","progressCoachCode",
+   source.slice(start,end)+"\nreturn paintProgressCoach({sessionCount:2,routines:[{code:'A',latest:{date:'2026-12-17'},previous:{date:'2026-12-10'}}]});");
+ const html=page({PalestraProgress:require("../../assets/progress.js"),PalestraCoach:require("../../assets/coach.js")},()=>personal,"A",{},()=>null,()=>[],String,String,String,String,"all");
+ assert.ok(html.includes('data-coach="weekly"'));assert.ok(html.includes("Miglioramenti"));assert.ok(html.includes("Panca"));
+ assert.ok(html.includes("Volume ↑"));assert.ok(html.includes("Vedi diario"));
+});

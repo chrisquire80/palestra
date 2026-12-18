@@ -35,7 +35,7 @@ public class RestReceiver extends BroadcastReceiver {
             new Thread(new Runnable() {
                 @Override public void run() {
                     try {
-                        SetLog.onAction(context.getApplicationContext());
+                        SetLog.onAction(context.getApplicationContext(), intent.getStringExtra(RestNotifier.EXTRA_SET_REQUEST));
                         TodayWidget.updateAll(context.getApplicationContext());
                     } finally { try { pr.finish(); } catch (Exception ignored) {} }
                 }
