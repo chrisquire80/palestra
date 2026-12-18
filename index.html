@@ -10028,10 +10028,7 @@
           viewNeedsPaint.settings = true;
           if (view === "settings") render(true);
         };
-        try {
-          if (navigator.onLine === false) finish("error");
-          else Promise.resolve(swReg.update()).then(function () { finish("checked"); }, function () { finish("error"); });
-        } catch (err) { finish("error"); }
+        safeSwUpdate(swReg).then(function (ok) { finish(ok ? "checked" : "error"); });
         return;
       }
       if (action === "web-update-now") {
@@ -10983,20 +10980,18 @@
     // update() rifiuta se il fetch di sw.js fallisce (rete mobile). La promise va catturata:
     // altrimenti unhandledrejection apre il toast rosso a metà allenamento.
     function safeSwUpdate(reg) {
-      if (!reg || typeof reg.update !== "function") return;
-      if (navigator.onLine === false) return;
+      if (!reg || typeof reg.update !== "function" || navigator.onLine === false) return Promise.resolve(false);
       var pending;
       try {
         pending = reg.update();
       } catch (err) {
         try { console.debug(err); } catch (ignore) {}
-        return;
+        return Promise.resolve(false);
       }
-      if (pending && typeof pending.catch === "function") {
-        pending.catch(function (err) {
-          try { console.debug(err); } catch (ignore) {}
-        });
-      }
+      return Promise.resolve(pending).then(function () { return true; }, function (err) {
+        try { console.debug(err); } catch (ignore) {}
+        return false;
+      });
     }
 
     if ("serviceWorker" in navigator) {
