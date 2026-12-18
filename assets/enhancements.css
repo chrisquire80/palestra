@@ -1595,3 +1595,15 @@ html .progress-overview .progress-hero {background:linear-gradient(145deg,var(--
 .progress-coach-actions {display:flex;gap:7px;margin-top:12px;}
 .progress-coach-actions>button {flex:1;min-width:0;padding:8px;font-size:var(--fs-sm);}
 .progress-coach-shortcut {width:100%;margin-bottom:12px;}
+
+/* Guided session accessibility and compact displays. */
+.focus-overlay {background:var(--bg);color:var(--ink);overflow-y:auto;overflow-x:hidden;animation:none;}
+.focus-overlay .focus-card {min-height:min-content;flex:1 0 auto;justify-content:flex-start;}
+.focus-overlay .focus-top,.focus-overlay .focus-bottom {flex-shrink:0;}
+.focus-overlay .focus-rest-pill {flex-wrap:wrap;}
+.focus-overlay .focus-mic-btn,.focus-overlay .focus-rest-acts button,.focus-overlay .ghost {min-height:44px;min-width:44px;}
+.focus-overlay .focus-pos {opacity:1;color:var(--muted);}
+.focus-overlay .focus-voice-msg {color:var(--ink);background:var(--card-2);}
+.focus-overlay :focus-visible {outline:3px solid var(--chalk-text);outline-offset:3px;}
+.focus-overlay .focus-title:focus {outline:3px solid var(--chalk-text);outline-offset:3px;}
+@media (max-width:360px) {.focus-overlay{padding-left:12px;padding-right:12px}.focus-overlay .focus-rest-acts{width:100%}.focus-overlay .focus-done-btn{font-size:.92rem}.focus-overlay .focus-nav{min-width:44px}.focus-overlay .focus-top{gap:4px}}

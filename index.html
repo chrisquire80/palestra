@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.53.1"></script>
-  <script src="./assets/enhancements.js?v=3.53.1"></script>
-  <script src="./assets/calc.js?v=3.53.1"></script>
-  <script src="./assets/data.js?v=3.53.1"></script>
-  <script src="./assets/dashboard.js?v=3.53.1"></script>
-  <script src="./assets/progress.js?v=3.53.1"></script>
-  <script src="./assets/trainer-report.js?v=3.53.1"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.1"></script>
+  <script src="./assets/coach.js?v=3.53.2"></script>
+  <script src="./assets/enhancements.js?v=3.53.2"></script>
+  <script src="./assets/calc.js?v=3.53.2"></script>
+  <script src="./assets/data.js?v=3.53.2"></script>
+  <script src="./assets/dashboard.js?v=3.53.2"></script>
+  <script src="./assets/progress.js?v=3.53.2"></script>
+  <script src="./assets/trainer-report.js?v=3.53.2"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.2"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.1">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.1">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.2">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.2">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.1</span></h1>
+          <h1>Palestra <span class="ver">v3.53.2</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -436,6 +436,8 @@
 
     // Tasto indietro dell'app Android: true se la PWA ha gestito (schermata interna -> Scheda).
     window.palestraBack = function () {
+      var guideDialog=guidedDialog();
+      if(guideDialog){var close=guideDialog.querySelector('[data-action="focus-close"]');if(close){close.click();return true;}}
       if (isTelegramDetailView()) { goBackFromView(); return true; }
       return false;
     };
@@ -2045,7 +2047,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.1</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.2</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -3346,7 +3348,47 @@
       }
     }
 
+    // Guided workout dialog: make the background inert and maintain keyboard focus.
+    var guidedInert = [];
+    function guidedDialog() { return view === "editor" && focusModeOpen ? document.querySelector(".focus-overlay") : null; }
+    function guidedFocusable(dialog) {
+      return Array.prototype.slice.call(dialog.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]")).filter(function(el){return el.getClientRects().length > 0 && !el.closest("[hidden]");});
+    }
+    function focusGuidedElement(el) { if (el) { try { el.focus({preventScroll:true}); } catch (e) { el.focus(); } } }
+    function clearGuidedInert() { guidedInert.forEach(function(el){el.inert = false;}); guidedInert = []; }
+    function syncGuidedDialog(previous, key) {
+      clearGuidedInert();
+      var dialog = guidedDialog();
+      if (!dialog) {
+        if (previous && view === "editor") focusGuidedElement(document.querySelector('[data-action="focus-open"]'));
+        return;
+      }
+      for (var node = dialog; node && node.parentElement; node = node.parentElement) {
+        Array.prototype.forEach.call(node.parentElement.children, function(sibling){
+          if (sibling !== node && sibling.id !== "modal" && !sibling.inert) { sibling.inert = true; guidedInert.push(sibling); }
+        });
+        if (node.parentElement === document.body) break;
+      }
+      if (dialog.contains(document.activeElement)) return;
+      var same = key ? guidedFocusable(dialog).filter(function(el){return [el.dataset.action,el.dataset.field,el.dataset.delta].join("|") === key;})[0] : null;
+      if (key && key.split("|")[0] === "focus-confirm") same = null;
+      focusGuidedElement(same || dialog.querySelector(".focus-title") || dialog);
+    }
+    document.addEventListener("keydown", function(event){
+      var dialog=guidedDialog();
+      if (!dialog || !document.getElementById("modal").hidden) return;
+      if (event.key === "Escape") { event.preventDefault(); var close=dialog.querySelector('[data-action="focus-close"]'); if(close)close.click(); return; }
+      if (event.key !== "Tab") return;
+      var controls=guidedFocusable(dialog); if(!controls.length){event.preventDefault();return;}
+      var active=document.activeElement, index=controls.indexOf(active);
+      if (index < 0 || (!event.shiftKey && index === controls.length-1) || (event.shiftKey && index === 0)) {
+        event.preventDefault();focusGuidedElement(event.shiftKey ? controls[controls.length-1] : controls[0]);
+      }
+    });
     function render(keepScroll) {
+      var previousGuided = document.querySelector(".focus-overlay:not([hidden])");
+      var activeGuided = document.activeElement;
+      var guidedKey = previousGuided && previousGuided.contains(activeGuided) && activeGuided.dataset.action ? [activeGuided.dataset.action,activeGuided.dataset.field,activeGuided.dataset.delta].join("|") : null;
       var y = keepScroll ? window.scrollY : 0;
       var anchor = keepScroll && viewRoots[view] ? captureScrollAnchor(viewRoots[view]) : null;
       if (view === "welcome") document.documentElement.setAttribute("data-welcome", "1"); else document.documentElement.removeAttribute("data-welcome");
@@ -3379,6 +3421,7 @@
         }
         viewNeedsPaint[view] = false;
       }
+      syncGuidedDialog(previousGuided, guidedKey);
       syncNav();
       paintTimer();
       updateQueueUi(loadQueue());
@@ -8825,7 +8868,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.1</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.2</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9972,7 +10015,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.2", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10049,7 +10092,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.1");
+          window.PalestraEnhancements.openChangelogModal("v3.53.2");
         }
         return;
       }
@@ -10363,7 +10406,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.1"
+          version: "v3.53.2"
         });
         return;
       }
@@ -10383,7 +10426,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.1"
+          version: "v3.53.2"
         });
         return;
       }
@@ -11359,7 +11402,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.1");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.2");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

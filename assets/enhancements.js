@@ -656,9 +656,9 @@
     var kgBlock = cardio ? "" :
       '<div class="focus-metric"><span class="focus-lbl">Chilogrammi</span>' +
       '<div class="focus-ctrl">' +
-      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" data-delta="-2.5"' + dis + '>−2,5</button>' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" aria-label="Diminuisci il carico di 2,5 kg" data-delta="-2.5"' + dis + '>−2,5</button>' +
       '<b class="focus-num tabular-nums">' + escHtml(set.kg || "0") + '</b>' +
-      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" data-delta="2.5"' + dis + '>+2,5</button>' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" aria-label="Aumenta il carico di 2,5 kg" data-delta="2.5"' + dis + '>+2,5</button>' +
       '</div></div>';
 
     var voiceHtml = voiceMsg ? ('<p class="focus-voice-msg">' + escHtml(voiceMsg) + '</p>') : "";
@@ -671,7 +671,7 @@
       ? '<button class="primary focus-next-ex-btn" type="button" data-action="focus-next-incomplete">Prossimo esercizio: ' + escHtml(list[nextIdx].name || "") + ' ›</button>'
       : "";
 
-    return '<div class="focus-overlay" role="dialog" aria-modal="true" aria-label="Allenamento guidato">' +
+    return '<div class="focus-overlay" tabindex="-1" role="dialog" aria-modal="true" aria-label="Allenamento guidato">' +
       '<div class="focus-top">' +
       '<button class="ghost" type="button" data-action="focus-close">‹ Esci</button>' +
       '<span class="focus-pos tabular-nums">Esercizio ' + (idx + 1) + ' / ' + list.length + '</span>' +
@@ -680,7 +680,7 @@
       '<div class="focus-session-progress" role="progressbar" aria-label="Serie confermate" aria-valuemin="0" aria-valuemax="' + Math.max(1,progress.total) + '" aria-valuenow="' + progress.confirmed + '"><i style="width:' + Math.round(progress.total ? progress.confirmed/progress.total*100 : 0) + '%"></i></div>' + '<p class="focus-last muted" aria-live="polite">' + progress.confirmed + '/' + progress.total + ' serie confermate · ' + escHtml(nextText) + '</p>' +
       '<div class="focus-card" data-focus-swipe="1">' +
       '<p class="muscle">' + escHtml(ex.muscle || "Esercizio") + (ex.superset ? (' · Superset ' + escHtml(ex.superset)) : '') + '</p>' +
-      '<h2 class="focus-title">' + escHtml(ex.name) + '</h2>' +
+      '<h2 class="focus-title" tabindex="-1">' + escHtml(ex.name) + '</h2>' +
       '<div class="focus-set-row"><span class="focus-set-badge tabular-nums">Serie ' + (setIdx + 1) + ' di ' + (ex.sets ? ex.sets.length : 1) + '</span>' + cmpHtml + '</div>' +
       (lastTxt ? ('<p class="focus-last muted">' + escHtml(lastTxt) + '</p>') : '') +
       restHtml +
@@ -688,15 +688,15 @@
       kgBlock +
       '<div class="focus-metric"><span class="focus-lbl">' + (cardio ? 'Minuti' : 'Ripetizioni') + '</span>' +
       '<div class="focus-ctrl">' +
-      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" data-delta="-1"' + dis + '>−1</button>' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" aria-label="Diminuisci di uno" data-delta="-1"' + dis + '>−1</button>' +
       '<b class="focus-num tabular-nums">' + escHtml(set.reps || "0") + '</b>' +
-      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" data-delta="1"' + dis + '>+1</button>' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" aria-label="Aumenta di uno" data-delta="1"' + dis + '>+1</button>' +
       '</div></div>' +
       '</div>' + nextHtml +
       '<div class="focus-bottom">' +
-      '<button class="secondary focus-nav" type="button" data-action="focus-prev"' + (idx <= 0 ? ' disabled' : '') + '>‹</button>' +
+      '<button class="secondary focus-nav" type="button" aria-label="Esercizio precedente" data-action="focus-prev"' + (idx <= 0 ? ' disabled' : '') + '>‹</button>' +
       '<button class="primary focus-done-btn" type="button" data-action="focus-confirm" data-ex="' + idx + '" data-set="' + setIdx + '" data-client-id="' + escHtml(set.clientId || "") + '"' + (locked || !set.clientId ? " disabled" : "") + '>' + escHtml(doneLabel) + '</button>' +
-      '<button class="secondary focus-nav" type="button" data-action="focus-next"' + (idx >= list.length - 1 ? ' disabled' : '') + '>›</button>' +
+      '<button class="secondary focus-nav" type="button" aria-label="Esercizio successivo" data-action="focus-next"' + (idx >= list.length - 1 ? ' disabled' : '') + '>›</button>' +
       '</div></div>';
   }
 
@@ -1228,6 +1228,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.2",date:"18 dicembre 2026",title:"Allenamento guidato più accessibile",items:["Navigazione da tastiera e focus preservato nella modalità guidata.","Comandi più leggibili, controlli con etichette e schermata ottimizzata per display piccoli."]},
     {version:"v3.53.1",date:"18 dicembre 2026",title:"Progressi più fluidi",items:["Feedback visivo discreto alla conferma di una serie e al salvataggio riuscito.","Animazioni disattivate con movimento ridotto; niente celebrazioni prima della conferma del diario."]},
     {version:"v3.53.0",date:"18 dicembre 2026",title:"Allenati con più continuità",items:["Riepilogo settimanale in Smart Coach con progressi, stalli e proposte motivate dai dati disponibili.","Allenamento guidato con avanzamento tra le serie, recupero e azioni Android legate alla serie corretta.","La sincronizzazione conserva i salvataggi in attesa di conferma e riconosce le richieste ripetute."]},
     {version:"v3.52.4",date:"18 dicembre 2026",title:"Aggiornamenti e identità coordinati",items:["Schermata aggiornamento con versioni Android e Web, stato e Novità.","Changelog con accento lime, widget con Sollevatore e titoli coordinati nelle notifiche non promosse.","Allenamenti, dati, timer, canali e sincronizzazione invariati."]},

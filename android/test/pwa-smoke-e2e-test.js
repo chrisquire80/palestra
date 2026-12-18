@@ -100,7 +100,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.1');
+      localStorage.setItem('palestra-seen-version', 'v3.53.2');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -196,18 +196,31 @@ async function run() {
     assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('0/2 serie confermate')));
     assert.ok(!(await page.$('.training-progress-pulse')));
     await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
-    await page.click('[data-action="focus-open"]');
+    await page.setViewport({width:320,height:640,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+    await page.focus('[data-action="focus-open"]');
+    await page.keyboard.press('Enter');
     const guideAction = '.focus-overlay [data-action="focus-confirm"]';
     await page.waitForSelector(guideAction);
+    assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)),'Keyboard opening transfers focus into dialog');
+    const modalAudit=await page.$eval('.focus-overlay',el=>({overflow:el.scrollWidth>el.clientWidth,navInert:document.querySelector('.tabbar').inert,touch:Array.from(el.querySelectorAll('button:not([disabled])')).every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44)}));
+    console.log('GUIDED 320px audit',JSON.stringify(modalAudit));
+    assert.ok(!modalAudit.overflow&&modalAudit.navInert&&modalAudit.touch,JSON.stringify(modalAudit));
+    for(let i=0;i<20;i++){await page.keyboard.press('Tab');assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)));}
+    for(let i=0;i<20;i++){await page.keyboard.press('Shift+Tab');assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)));}
     const target = await page.$eval(guideAction, el => ({ex:el.dataset.ex, set:el.dataset.set, id:el.dataset.clientId, disabled:el.disabled}));
     assert.ok(target.id && !target.disabled);
-    await page.click(guideAction);
+    await page.focus(guideAction);
+    await page.keyboard.press('Enter');
+    assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)), 'Focus remains in dialog after confirmation redraw');
     const advanced = await page.$eval(guideAction, el => el.dataset.clientId);
     assert.notEqual(advanced, target.id, 'Guided confirmation must advance to the next set');
     assert.ok(!(await page.$('.training-progress-pulse')), 'Reduced motion must suppress feedback');
     await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
-    await page.click('.focus-overlay [data-action="focus-close"]');
+    await page.keyboard.press('Escape');
     assert.ok(!(await page.$('.focus-overlay')));
+    assert.strictEqual(await page.evaluate(()=>document.activeElement.dataset.action),'focus-open');
+    assert.strictEqual(await page.$eval('.tabbar',el=>el.inert),false);
+    await page.setViewport({ width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true });
     assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('1/2 serie confermate')));
     await page.click('#timerBar [data-action="rest-skip"]');
     // Exercise the same delegated undo action after closing the full-screen overlay.
@@ -291,18 +304,18 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.53.1'));
+    assert.ok(card.version.includes('Web v3.53.2'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.1')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.2')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
       try {
-        nativeV6 = () => ({ appVersion: () => '1.0.48', checkUpdateNow: () => {} });
+        nativeV6 = () => ({ appVersion: () => '1.0.49', checkUpdateNow: () => {} });
         const reads = [];
-        for (const info of [{current:'1.0.48',latest:'1.0.48',update:false},{current:'1.0.48',latest:'1.0.49',update:true,url:'test'},{error:'network'}]) {
+        for (const info of [{current:'1.0.49',latest:'1.0.49',update:false},{current:'1.0.49',latest:'1.0.50',update:true,url:'test'},{error:'network'}]) {
           apkUpdateInfo = info;
           render(true);
           const root = document.querySelector('.update-card');
@@ -316,9 +329,9 @@ async function run() {
       }
     });
     assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[0].version.includes('Android 1.0.48 · Web v3.53.1'));
+    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.2'));
     assert.strictEqual(nativeStates[0].hasInstall,false);
-    assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.49 disponibile'));
+    assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.50 disponibile'));
     assert.strictEqual(nativeStates[1].hasInstall,true);
     assert.ok(nativeStates[2].status.includes('Impossibile controllare'));
     assert.strictEqual(nativeStates[2].hasInstall,false);
