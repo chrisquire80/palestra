@@ -162,6 +162,22 @@ async function run() {
     assert.ok(debugLogs.some((line) => /ServiceWorker/.test(line)), 'caught update() must be console.debug only, got: ' + debugLogs.join(' | '));
     assert.ok(!pageErrors.some((msg) => /ServiceWorker|sw\.js/.test(msg)), 'update() rejection leaked as uncaught: ' + pageErrors.join(' | '));
     console.log('PASS rejected reg.update() during register does not show the error toast');
+    // The Settings button uses the same safe update path, with visible feedback.
+    await page.evaluate(() => document.querySelector('.tab-btn[data-action="settings"]').click());
+    await page.waitForSelector('.update-card [data-action="web-check-now"]');
+    await page.evaluate(() => document.querySelector('.update-card [data-action="web-check-now"]').click());
+    await page.waitForFunction(() => document.querySelector('.update-status.is-error'));
+    assert.strictEqual(await page.$eval('#errorToast', el => el.hidden), true, 'manual update error must not toast');
+    assert.ok(await page.$eval('.update-status', el => el.textContent.includes('Impossibile controllare')));
+    await page.evaluate(() => {
+      const reg = swReg;
+      const previousUpdate = reg.update;
+      reg.update = () => Promise.resolve();
+      document.querySelector('.update-card [data-action="web-check-now"]').click();
+      reg.update = previousUpdate;
+    });
+    await page.waitForFunction(() => document.querySelector('.update-status').textContent.includes('Nessun aggiornamento web in attesa'));
+    console.log('PASS manual update feedback for rejected and successful checks without error toast');
 
     const cases = await page.evaluate((swMsg) => {
       const toast = document.getElementById('errorToast');
