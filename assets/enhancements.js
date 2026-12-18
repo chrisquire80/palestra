@@ -1205,6 +1205,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.52.2",date:"18 dicembre 2026",title:"Sincronizzazione allenamenti offline",items:["Health Connect usa serie e tonnellaggio effettivamente registrati anche dopo la riconnessione.","Il calendario riceve i dettagli delle serie realmente registrate.","Identificativi Health Connect distinti per allenamenti osservati nello stesso giorno."]},
     {version:"v3.52.1",date:"17 dicembre 2026",title:"Smart Coach nei Progressi",items:["Confronti omogenei delle ultime due sessioni per scheda.","Riepilogo degli esercizi in salita, stabili e in calo; dettaglio a un tocco.","Collegamenti a diario, record, grafici e Allenati."]},
     {version:"v3.52.0",date:"17 dicembre 2026",title:"Progressi ridisegnati",items:["Panoramica dei volumi e confronto per scheda.","Diario compatto, settimane comprimibili e ricerca unica.","Esportazioni raccolte in un menu; record con tipologia visibile."]},
     {version:"v3.51.0",date:"17 dicembre 2026",title:"Allenamento e analisi più pratici",items:["Confronti visuali e calendario con giorni e schede.","Serie compatte, RIR espandibile, volume confermato distinto da quello previsto.","Cronometro sessione, recuperi per esercizio e navigazione rapida."]},

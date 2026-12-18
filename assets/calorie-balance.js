@@ -430,12 +430,16 @@
     for (i = 0; i < workouts.length; i++) {
       var w = workouts[i];
       if (!w || w.source !== "palestra" || w.date !== session.date) continue;
-      n++;
       var id = String(w.id || "");
-      if (code && id === "palestra-" + session.date + "-" + code) return w;
+      var prefix = "palestra-" + session.date + "-" + code;
+      if (code && id !== prefix && id.indexOf(prefix + "-") !== 0) continue;
+      if (code && session.observed && id === prefix + "-" + session.observed.start) return w;
+      n++;
       only = w;
     }
-    if (!code && n === 1) return only;
+    // A prior-version record is still usable when unambiguous. Never choose
+    // between distinct sessions merely because they share day and workout code.
+    if (n === 1) return only;
     return null;
   }
 

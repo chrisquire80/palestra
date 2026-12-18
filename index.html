@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.52.1"></script>
-  <script src="./assets/enhancements.js?v=3.52.1"></script>
-  <script src="./assets/calc.js?v=3.52.1"></script>
-  <script src="./assets/data.js?v=3.52.1"></script>
-  <script src="./assets/dashboard.js?v=3.52.1"></script>
-  <script src="./assets/progress.js?v=3.52.1"></script>
-  <script src="./assets/trainer-report.js?v=3.52.1"></script>
-  <script src="./assets/calorie-balance.js?v=3.52.1"></script>
+  <script src="./assets/coach.js?v=3.52.2"></script>
+  <script src="./assets/enhancements.js?v=3.52.2"></script>
+  <script src="./assets/calc.js?v=3.52.2"></script>
+  <script src="./assets/data.js?v=3.52.2"></script>
+  <script src="./assets/dashboard.js?v=3.52.2"></script>
+  <script src="./assets/progress.js?v=3.52.2"></script>
+  <script src="./assets/trainer-report.js?v=3.52.2"></script>
+  <script src="./assets/calorie-balance.js?v=3.52.2"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.52.1">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.52.1">
+  <link rel="stylesheet" href="./assets/app.css?v=3.52.2">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.52.2">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <div class="plate" aria-hidden="true"></div>
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.52.1</span></h1>
+          <h1>Palestra <span class="ver">v3.52.2</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -644,11 +644,7 @@
             if (item.payload && item.payload.complete) {
               var qStart=Number(item.payload.startedAt), qEnd=Number(item.payload.endedAt);
               var qWindow=qStart>0 && qEnd>qStart && qEnd-qStart<6*3600000 ? {start:qStart,end:qEnd,date:item.payload.date,code:item.payload.workout}:null;
-              if(qWindow) { rememberObservedWindow(qWindow); nativeWriteExercise(item.payload.workout,item.payload.date,null,qWindow); }
-              var queuedEx = (item.payload.exercises || []).map(function (ex) {
-                return { name: ex && ex.name, skipped: false, sets: [{ done: true }] };
-              });
-              if(qWindow) queueCalendarSession(calendarEventFromSession(item.payload.workout,item.payload.date,queuedEx,null,qWindow.start,qWindow.end,false));
+              exportCompletedSession(item.payload, item.completion, qWindow);
             }
           }
           if (res.state) mergeState(res.state);
@@ -986,6 +982,37 @@
         });
       });
       return { sets: sets, tonnage: Math.round(tonnage * 10) / 10 };
+    }
+
+    // Persist only previously logged or explicitly submitted sets; never
+    // reconstruct a completed workout from the exercise plan at replay time.
+    function sessionCompletedSnapshot(list, sentSets) {
+      return (list || []).filter(function (ex) { return ex && !ex.skipped && ex.name; }).map(function (ex) {
+        return {name: ex.name, skipped: false, sets: (ex.sets || []).filter(function (st) {
+          return st && (st.saved || st.queued || sentSets.indexOf(st) !== -1);
+        }).map(function (st) {
+          return {clientId: st.clientId || "", reps: st.reps, kg: st.kg, done: true};
+        })};
+      }).filter(function (ex) { return ex.sets.length > 0; });
+    }
+
+    function sessionExportExercises(payload, completion) {
+      var list = Array.isArray(completion) ? completion : ((payload && payload.exercises) || []);
+      return list.filter(function (ex) { return ex && !ex.skipped && ex.name; }).map(function (ex) {
+        return {name: ex.name, skipped: false, sets: (ex.sets || []).filter(function (st) {
+          return st && typeof st === "object";
+        }).map(function (st) { return Object.assign({}, st, {done: true}); })};
+      }).filter(function (ex) { return ex.sets.length > 0; });
+    }
+
+    function exportCompletedSession(payload, completion, win) {
+      if (!payload || !payload.complete || !win || !(Number(win.start)>0 && Number(win.end)>Number(win.start) && win.end-win.start<6*3600000)) return;
+      var list = sessionExportExercises(payload, completion);
+      var stats = draftStats(list);
+      if (!stats.sets) return;
+      rememberObservedWindow(win);
+      nativeWriteExercise(payload.workout, payload.date, stats, win);
+      queueCalendarSession(calendarEventFromSession(payload.workout,payload.date,list,stats,win.start,win.end,false));
     }
 
     function draftLoggedStats(list) {
@@ -2337,13 +2364,13 @@
       if (stats && stats.sets) notes = seriesWord(stats.sets);
       try {
         n.writeExercise(JSON.stringify({
-          id: "palestra-" + date + "-" + code,
+          id: "palestra-" + date + "-" + code + "-" + String(start),
           start: start,
           end: end,
           title: "Palestra · scheda " + code,
           notes: notes,
           sets: (stats && Number(stats.sets)) || 0,
-          tonnage: (stats && Number(stats.volume)) || 0,
+          tonnage: (stats && Number(stats.tonnage)) || 0,
           bodyWeightKg: latestBodyWeightKg()
         }));
       } catch (err) {}
@@ -2481,16 +2508,20 @@
       var cache = healthCache;
       if (!cache || cache.error || !date) return null;
       var id = "palestra-" + date + "-" + (code || "");
-      var own = null;
+      var own = null, ownMatches = [];
       var watch = [];
       var list = cache.workouts || [];
       var i;
       for (i = 0; i < list.length; i++) {
         var w = list[i];
         if (!w || w.date !== date) continue;
-        if (w.source === "palestra" && (w.id === id || !own)) own = w;
-        else if (w.source !== "palestra") watch.push(w);
+        if (w.source === "palestra") {
+          var wid = String(w.id || "");
+          if (lastHealthWindow && lastHealthWindow.date === date && lastHealthWindow.code === code && wid === id + "-" + lastHealthWindow.start) own = w;
+          else if (wid === id || wid.indexOf(id + "-") === 0) ownMatches.push(w);
+        } else watch.push(w);
       }
+      if (!own && ownMatches.length === 1) own = ownMatches[0];
       var steps = null;
       var days = cache.stepsByDay || [];
       for (i = 0; i < days.length; i++) {
@@ -7963,7 +7994,7 @@
       return bits.join(" ");
     }
 
-    var calendarSessionPending = null;
+    var calendarSessionPending = [];
 
     /** Evento stabile: stesso giorno e stessa scheda aggiornano lo stesso id, non ne creano un altro. */
     function calendarEventFromSession(code, date, list, stats, startMs, endMs, allSets) {
@@ -7995,7 +8026,8 @@
     function queueCalendarSession(event) {
       if (!event || !event.id) return;
       if (!(calendarSyncEnabled() || calendarSyncReady())) return;
-      calendarSessionPending = event;
+      calendarSessionPending = calendarSessionPending.filter(function (pending) { return pending.id !== event.id; });
+      calendarSessionPending.push(event);
       scheduleCalendarSync();
     }
 
@@ -8005,7 +8037,7 @@
       calendarSyncTimer = setTimeout(function () {
         calendarSyncTimer = 0;
         if (!calendarSyncEnabled()) {
-          calendarSessionPending = null;
+          calendarSessionPending = [];
           return;
         }
         pushCalendarSync(true);
@@ -8045,10 +8077,9 @@
           day: (cfg.weighIn && cfg.weighIn.day) || 1
         }
       };
-      if (calendarSessionPending) {
-        payload.session = calendarSessionPending;
-        calendarSessionPending = null;
-      }
+      if (enabled && calendarSessionPending.length) {
+        payload.session = calendarSessionPending.shift();
+      } else if (!enabled) calendarSessionPending = [];
       function finish(res, err) {
         calendarSyncBusy = false;
         if (err) {
@@ -8076,6 +8107,7 @@
         }
         viewNeedsPaint.settings = true;
         if (view === "settings") render(true);
+        if (calendarSessionPending.length) scheduleCalendarSync();
       }
       if (!navigator.onLine) {
         calendarSyncBusy = false;
@@ -8087,6 +8119,7 @@
         } catch (err) {}
         viewNeedsPaint.settings = true;
         if (view === "settings") render(true);
+        if (calendarSessionPending.length) scheduleCalendarSync();
         return Promise.resolve();
       }
       return rpc("syncCalendar", payload).then(function (res) { finish(res); }).catch(function (err) { finish(null, err); });
@@ -8762,8 +8795,8 @@
         return body ? '<h3 class="settings-group-title">' + esc(title) + "</h3>" + body : "";
       }
       var appCard = paintApkUpdateCard() ||
-        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.52.1. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
-        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.52.1</button></div></article>';
+        '<article class="card"><h3>Aggiornamento app</h3><p class="muted">Versione installata: v3.52.2. Gli aggiornamenti arrivano da soli alla riapertura dell’app.</p>' +
+        '<div class="session-actions"><button class="secondary" type="button" data-action="show-changelog">✦ Novità v3.52.2</button></div></article>';
       var aspettoCard = '<article class="card"><h3>Aspetto</h3><p class="muted">Tema: Automatico segue le impostazioni del telefono.</p>' +
         '<div class="theme-picks" role="radiogroup" aria-label="Tema">' + themeBtn("auto", "Automatico") + themeBtn("light", "Chiaro") + themeBtn("dark", "Scuro") + "</div>" +
         '<div class="session-actions" style="margin-top:8px"><button class="ghost" type="button" data-action="a11y-scale" data-val="normal">Testo Normale</button><button class="ghost" type="button" data-action="a11y-scale" data-val="lg">Grande</button><button class="ghost" type="button" data-action="a11y-scale" data-val="xl">XL</button><button class="ghost" type="button" data-action="a11y-contrast">Alto contrasto</button></div></article>';
@@ -9863,7 +9896,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.52.1", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.52.2", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -9940,7 +9973,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.52.1");
+          window.PalestraEnhancements.openChangelogModal("v3.52.2");
         }
         return;
       }
@@ -10235,7 +10268,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.52.1"
+          version: "v3.52.2"
         });
         return;
       }
@@ -10255,7 +10288,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.52.1"
+          version: "v3.52.2"
         });
         return;
       }
@@ -10406,8 +10439,10 @@
       try { nativePushCoach(); } catch (errPush) {}
     }
 
-    function queueOrThrow(actionName, payload, err) {
-      enqueue({ action: actionName, requestId: payload.requestId, payload: payload, queuedAt: Date.now() });
+    function queueOrThrow(actionName, payload, err, completion) {
+      var item = { action: actionName, requestId: payload.requestId, payload: payload, queuedAt: Date.now() };
+      if (Array.isArray(completion)) item.completion = completion;
+      enqueue(item);
       return "Salvato in attesa di connessione. Lo invio appena sei online.";
     }
 
@@ -10485,6 +10520,7 @@
       });
 
       var sentStats = draftStats(exercisesPayload);
+      var completion = isComplete ? sessionCompletedSnapshot(list, sentSets) : null;
       if (!requestId && sentSets.length === 1 && sentSets[0].logRequestId) requestId = sentSets[0].logRequestId;
       if (!requestId) requestId = newRequestId();
       saving = true;
@@ -10512,7 +10548,7 @@
         sentSets.forEach(function (s) { s.queued = true; s.done = true; s.queuedRequestId = reqUsed; });
         persistDrafts();
         requestId = "";
-        errorText = queueOrThrow("saveSession", payload, err);
+        errorText = queueOrThrow("saveSession", payload, err, completion);
         if (isComplete) { lastHealthWindow=observed; rememberObservedWindow(observed); clearSessionStart(savedCode,payload.date); }
         view = "confirm";
         summary = withCumulativeSummary(null, sentStats, list, savedCode, dateValue, { partial: isPartial, complete: isComplete });
@@ -10570,10 +10606,7 @@
       if (isComplete) {
         lastHealthWindow = observed;
         rememberObservedWindow(observed);
-        if (observed) {
-          queueCalendarSession(calendarEventFromSession(savedCode, payload.date, list, sentStats, observed.start, observed.end, false));
-          nativeWriteExercise(savedCode, payload.date, sentStats, observed);
-        }
+        exportCompletedSession(payload, completion, observed);
         lastSavedExercises = exercisesPayload;
         var hrStart = observed ? observed.start : 0;
         clearSessionStart(savedCode,payload.date);
@@ -11191,7 +11224,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.52.1");
+          window.PalestraEnhancements.maybeShowChangelog("v3.52.2");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
