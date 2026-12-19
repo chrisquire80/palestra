@@ -78,6 +78,14 @@ async function run() {
   });
   const errors = [];
   async function audit(page, label) {
+    // Axe compares steady-state colors, not the momentary opacity/scale of the 240ms card entrance.
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const entrances = document.getAnimations().filter(a => a.playState === 'running' &&
+        ['palCardEnter','palSpringPop','palestraFadeUp'].includes(a.animationName));
+      await Promise.allSettled(entrances.map(a => a.finished));
+    });
     await page.addScriptTag({path: require.resolve('axe-core/axe.min.js')});
     const result = await page.evaluate(async () => await window.axe.run({
       runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}
