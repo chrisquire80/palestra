@@ -100,7 +100,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.4');
+      localStorage.setItem('palestra-seen-version', 'v3.53.5');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -132,6 +132,22 @@ async function run() {
     assert.ok(await page.$eval('[data-coach="personal"]', el=>el.textContent.includes('Nessuna modifica automatica')));
     assert.strictEqual(await page.$$('[data-coach="personal"]').then(x=>x.length),1);
     assert.strictEqual(await page.$$('.m3-insight-card').then(x=>x.length),0);
+    assert.match(await page.$eval('.today-next', el => el.textContent), /Primo esercizio: Panca piana/);
+    assert.ok(await page.$eval('.today-start', el => el.dataset.action === 'start-workout' && el.textContent.includes('Inizia allenamento')));
+    assert.strictEqual(await page.$eval('.pc-health-details', el => el.contains(document.querySelector('.pc-health-grid'))), true);
+    for (const width of [320, 390]) {
+      await page.setViewport({ width, height: 640, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      const mobile = await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        ctaBottom: document.querySelector('.today-start').getBoundingClientRect().bottom,
+        barTop: document.querySelector('.tabbar').getBoundingClientRect().top,
+        tabFits: [...document.querySelectorAll('.tab-btn > span')].every(label =>
+          parseFloat(getComputedStyle(label).fontSize) >= 12 && label.scrollWidth <= label.clientWidth)
+      }));
+      assert.ok(mobile.width <= width && mobile.ctaBottom <= mobile.barTop && mobile.tabFits,
+        'Today keeps its main action and nav labels usable on a narrow phone');
+    }
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await page.click('[data-coach="personal"] .pc-volume-details summary');
     assert.ok(await page.$eval('[data-coach="personal"] .pc-volume-details', el=>el.open));
     await page.click('[data-coach="personal"] .pc-health-details summary');
@@ -332,11 +348,11 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.53.4'));
+    assert.ok(card.version.includes('Web v3.53.5'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.4')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.5')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
@@ -357,7 +373,7 @@ async function run() {
       }
     });
     assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.4'));
+    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.5'));
     assert.strictEqual(nativeStates[0].hasInstall,false);
     assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.50 disponibile'));
     assert.strictEqual(nativeStates[1].hasInstall,true);

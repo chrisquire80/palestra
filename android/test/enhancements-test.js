@@ -309,7 +309,23 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.4");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.5");
+});
+
+test("Today Coach condenses unavailable health and history but keeps observed zero and older signals", () => {
+  const today = "2009-12-17";
+  const data = { today, recent: [] };
+  const blank = pe.renderPersonalCoachHtml(pe.buildPersonalCoach({data}), true);
+  assert.match(blank, /Dati non disponibili<\/summary><div class="pc-health-grid"/);
+  assert.match(blank, /Nessuno storico recente<\/summary><div class="pc-week"/);
+  const known = { steps: 0 };
+  const steps = pe.renderPersonalCoachHtml(pe.buildPersonalCoach({data,health:known}), true, known);
+  assert.match(steps, /Coach personale<\/h3><div class="pc-health-grid"/);
+  assert.match(steps, /Passi<\/span><b>0<\/b>/);
+  const old = { sleep: { last: { date: "2009-12-16", minutes: 360 } } };
+  const sleep = pe.renderPersonalCoachHtml(pe.buildPersonalCoach({data,health:old}), true, old);
+  assert.match(sleep, /Coach personale<\/h3><div class="pc-health-grid"/);
+  assert.match(sleep, /Ultima: 16\/12\/2009/);
 });
 
 test("next incomplete exercise index for list scroll and focus jump", () => {
@@ -383,7 +399,7 @@ test("Palestra app icon and cache use the coordinated Sollevatore design", () =>
     assert.strictEqual(png.readUInt32BE(20),size,file);
   }
   const sw=fs.readFileSync(path.join(root,"sw.js"),"utf8");
-  assert.match(sw, /palestra-shell-v3\.53\.4/);
+  assert.ok(sw.includes("palestra-shell-"+pe.PALESTRA_CHANGELOG[0].version));
   assert.match(sw, /\.\/icons\/icon-192\.png/);
   const adaptive=fs.readFileSync(path.join(root,"android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"),"utf8");
   assert.match(adaptive, /@drawable\/ic_launcher_monochrome/);

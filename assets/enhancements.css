@@ -1469,6 +1469,11 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
 .gm-compact .gm-meta { font-size: .73rem; }
 .today-screen .today-workout { padding: 15px; gap: 5px; }
 .today-screen .today-workout h3 { font-size: 1.55rem; }
+.today-screen .today-workout .today-next { font-size: .875rem; line-height: 1.35; letter-spacing: normal; font-weight: 500; margin: 3px 0 0; overflow-wrap: anywhere; }
+.tabbar .tab-btn { min-width: 0; font-size: max(.75rem, 12px); line-height: 1.2; }
+.tabbar .tab-btn > span { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+.pc-dashboard > .pc-health-details > summary,
+.pc-dashboard > .pc-history-details > summary { min-height: 44px; align-content: center; }
 .pc-dashboard { margin: 0; padding: 14px; }
 .pc-dashboard h3 { font-size: 1.2rem; margin: 0 0 12px; }
 .pc-dashboard h4 { font-size: 1rem; margin: 15px 0 8px; }
