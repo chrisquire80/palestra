@@ -218,13 +218,24 @@ async function run() {
     assert.notEqual(await page.$eval('[data-ex-card="0"] .exercise-rest summary',el=>el.textContent),beforeEx);
     await page.click('[data-ex-card="0"] [data-action="exercise-rest-minus"]');
     await page.click('[data-ex-card="0"] .exercise-rest summary');
-    await page.click('[data-ex-card="0"] [data-action="done"]');
-    assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('1/2 serie confermate')));
+    const doneButton = '[data-ex-card="0"] [data-action="done"]';
+    const clickUnobscured = async selector => {
+      await page.$eval(selector, el => el.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'}));
+      await page.waitForFunction(selector => {
+        const el = document.querySelector(selector);
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      }, {timeout: 3000}, selector);
+      await page.click(selector);
+    };
+    await clickUnobscured(doneButton);
+    await page.waitForFunction(() => document.querySelector('.editor-operational .bar p')?.textContent.includes('1/2 serie confermate'));
     assert.ok(await page.$eval('#timerBar',el=>!el.hidden));
     assert.ok(await page.$eval('.editor-operational .bar',el=>el.classList.contains('training-progress-pulse')));
     await page.click('#timerBar [data-action="rest-skip"]');
-    await page.click('[data-ex-card="0"] [data-action="done"]');
-    assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('0/2 serie confermate')));
+    await clickUnobscured(doneButton);
+    await page.waitForFunction(() => document.querySelector('.editor-operational .bar p')?.textContent.includes('0/2 serie confermate'));
     assert.ok(!(await page.$('.training-progress-pulse')));
     await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
     await page.setViewport({width:320,height:640,deviceScaleFactor:2,isMobile:true,hasTouch:true});
