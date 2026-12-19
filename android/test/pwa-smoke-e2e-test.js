@@ -100,7 +100,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.3');
+      localStorage.setItem('palestra-seen-version', 'v3.53.4');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -332,11 +332,11 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.53.3'));
+    assert.ok(card.version.includes('Web v3.53.4'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.3')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.4')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
@@ -357,7 +357,7 @@ async function run() {
       }
     });
     assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.3'));
+    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.4'));
     assert.strictEqual(nativeStates[0].hasInstall,false);
     assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.50 disponibile'));
     assert.strictEqual(nativeStates[1].hasInstall,true);
