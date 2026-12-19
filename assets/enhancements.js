@@ -1229,6 +1229,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.5",date:"19 dicembre 2026",title:"Oggi, l’allenamento a colpo d’occhio",items:["Il primo esercizio da svolgere è visibile prima di aprire la scheda.","Etichette più leggibili nella barra; il Coach raggruppa i dettagli quando mancano dati."]},
     {version:"v3.53.4",date:"19 dicembre 2026",title:"Palestra web più accessibile",items:["Migliorato il contrasto di etichette e comandi di allenamento nei temi chiaro e scuro.","Controlli più chiari per lettori di schermo e navigazione da tastiera nel calendario. Cronometro e salvataggi invariati."]},
     {version:"v3.53.3",date:"19 dicembre 2026",title:"Cronometro allenamento",items:["Avvio dall’allenamento o dalla modalità guidata, durata visibile durante la sessione.","Durata cronometrata conservata al salvataggio finale, anche in coda offline."]},
     {version:"v3.53.2",date:"18 dicembre 2026",title:"Allenamento guidato più accessibile",items:["Navigazione da tastiera e focus preservato nella modalità guidata.","Comandi più leggibili, controlli con etichette e schermata ottimizzata per display piccoli."]},

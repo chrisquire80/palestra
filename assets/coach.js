@@ -357,9 +357,22 @@
     var proposals=m.suggestions.length?m.suggestions.map(function(s){return coachLine(s.name,s.text||s.chip);}).join(""):'<p class="muted">Apri Allenati per verificare le proposte di carico della scheda e le motivazioni.</p>';
     var energy=coachLine("Bilancio energetico",m.energy.text);
     var record=m.records.length?'<details data-keep-open="records-today"><summary>Record di carico · '+m.records.length+' esercizi</summary>'+m.records.map(function(x){return coachLine(x.name,fmtNum(x.kg)+" kg × "+x.reps+" · "+fmtDay(x.date));}).join("")+'</details>':"";
-    return '<article class="card pc-card pc-dashboard" data-coach="personal"><h3>Coach personale</h3>'+healthStrip(m.recovery,hc)+
-      '<details class="pc-health-details" data-keep-open="health"><summary>Dettagli salute · '+(m.recovery?m.recovery.fresh:0)+'/3 odierni</summary>'+healthDetails(m.recovery,hc)+'</details>'+
-      recap+performance+
+    var hasHealth = (hc && finite(hc.steps) != null) || ["sleep","rhr","hrv"].some(function(key){
+      return m.recovery && m.recovery[key] && m.recovery[key].latest;
+    });
+    var hasHistory = m.activeDays > 0 || m.previousDays > 0 || ranked.length > 0;
+    var healthGrid = healthStrip(m.recovery,hc);
+    var healthSummary = compact && !hasHealth ? "Dettagli salute · Dati non disponibili"
+      : "Dettagli salute · "+(m.recovery?m.recovery.fresh:0)+"/3 odierni";
+    var stats = recap+performance;
+    if (compact && !hasHistory) {
+      stats = '<details class="pc-history-details" data-keep-open="week-history"><summary>Riepilogo · Nessuno storico recente</summary>'+stats+'</details>';
+    }
+    return '<article class="card pc-card pc-dashboard" data-coach="personal"><h3>Coach personale</h3>'+
+      (compact && !hasHealth ? "" : healthGrid)+
+      '<details class="pc-health-details" data-keep-open="health"><summary>'+healthSummary+'</summary>'+
+        (compact && !hasHealth ? healthGrid : "")+healthDetails(m.recovery,hc)+'</details>'+
+      stats+
       '<details class="pc-volume-details" data-keep-open="volume"><summary>Volume, carichi e bilancio</summary>'+group+record+proposals+energy+'</details>'+
       '<p class="muted pc-note">Nessuna modifica automatica del piano.</p></article>';
   }

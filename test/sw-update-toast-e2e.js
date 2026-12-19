@@ -92,11 +92,17 @@ async function run() {
   });
   const pageErrors = [];
   const debugLogs = [];
+  const debugReads = [];
   try {
     const page = await browser.newPage();
     page.on('pageerror', (err) => pageErrors.push(String(err && err.message ? err.message : err)));
     page.on('console', (msg) => {
-      if (msg.type() === 'debug' || msg.type() === 'verbose') debugLogs.push(msg.text());
+      if (msg.type() !== 'debug' && msg.type() !== 'verbose') return;
+      debugLogs.push(msg.text());
+      debugReads.push(Promise.all(msg.args().map(arg =>
+        arg.evaluate(value => value && typeof value.message === 'string' ? value.message : String(value))
+          .catch(() => '')
+      )).then(parts => debugLogs.push(parts.join(' '))));
     });
     await page.setRequestInterception(true);
     page.on('request', (req) => {
@@ -159,6 +165,7 @@ async function run() {
     assert.strictEqual(afterRegister.hidden, true, 'rejected reg.update() must not show the toast: ' + afterRegister.text);
     assert.ok(!/ServiceWorker|sw\.js/.test(afterRegister.text), afterRegister.text);
     assert.strictEqual(afterRegister.ver, ver, 'banner');
+    await Promise.all(debugReads);
     assert.ok(debugLogs.some((line) => /ServiceWorker/.test(line)), 'caught update() must be console.debug only, got: ' + debugLogs.join(' | '));
     assert.ok(!pageErrors.some((msg) => /ServiceWorker|sw\.js/.test(msg)), 'update() rejection leaked as uncaught: ' + pageErrors.join(' | '));
     console.log('PASS rejected reg.update() during register does not show the error toast');

@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.53.4"></script>
-  <script src="./assets/enhancements.js?v=3.53.4"></script>
-  <script src="./assets/calc.js?v=3.53.4"></script>
-  <script src="./assets/data.js?v=3.53.4"></script>
-  <script src="./assets/dashboard.js?v=3.53.4"></script>
-  <script src="./assets/progress.js?v=3.53.4"></script>
-  <script src="./assets/trainer-report.js?v=3.53.4"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.4"></script>
+  <script src="./assets/coach.js?v=3.53.5"></script>
+  <script src="./assets/enhancements.js?v=3.53.5"></script>
+  <script src="./assets/calc.js?v=3.53.5"></script>
+  <script src="./assets/data.js?v=3.53.5"></script>
+  <script src="./assets/dashboard.js?v=3.53.5"></script>
+  <script src="./assets/progress.js?v=3.53.5"></script>
+  <script src="./assets/trainer-report.js?v=3.53.5"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.5"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.4">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.4">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.5">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.5">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.4</span></h1>
+          <h1>Palestra <span class="ver">v3.53.5</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2051,7 +2051,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.4</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.5</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -3692,13 +3692,20 @@
         calendarDetail='<div class="today-calendar-detail"><b>'+esc(itDate(todayCalendarDate))+'</b>'+ (matches.length?matches.map(function(x){return '<p>Scheda '+esc(x.code||"—")+' · '+esc(seriesWord(x.sets||0))+' · '+esc(itNum(x.tonnage||0))+' kg</p>';}).join("")+'<button class="secondary" data-action="today-calendar-history" type="button">Apri diario ›</button>':'<p class="muted">Nessun allenamento registrato.</p>')+'</div>';
       }
       var pe = window.PalestraEnhancements;
+      var nextExerciseIdx = pe ? pe.nextIncompleteExerciseIndex(list, 0) : -1;
+      var nextExercise = nextExerciseIdx < 0 ? null : list[nextExerciseIdx];
+      var hasPending = done < count;
+      var nextHtml = nextExercise && nextExercise.name
+        ? '<p class="today-next">' + (done ? "Prossimo esercizio" : "Primo esercizio") + ': <strong>' + esc(nextExercise.name) + '</strong></p>'
+        : !hasPending ? '<p class="today-next">' + (count ? "Nessuna serie da fare" : "Nessuna serie prevista") + '</p>' : "";
+      var startLabel = hasPending ? (done ? "Continua allenamento" : "Inizia allenamento") : "Apri scheda";
       var volumeCatalog = exerciseCatalog();
       var muscles = pe ? pe.renderMuscleVolumeHtml(pe.computeWeeklyMuscleVolume(data.recent || [], data.today, function(name) { return volumeCatalog[name]; }), true) : "";
       var recovery = pe && pe.computeReadiness ? pe.computeReadiness(healthCache, data.recent || [], data.today, function(name){return volumeCatalog[name];}) : null;
       var personal = personalCoachContext(todayCoachDraft(code,w), recovery);
       var health = pe && pe.renderPersonalCoachHtml ? pe.renderPersonalCoachHtml(personal, true, coachHealthForToday()) : "";
       return '<section class="today-screen"><div class="today-intro"><p class="eyebrow">' + esc(itDate(data.today)) + '</p><h2>Ciao Christian.</h2></div>' +
-        '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div><button type="button" class="today-start" data-action="start-workout">' + (done && done < count ? "Continua allenamento" : "Inizia allenamento") + ' <span aria-hidden="true">→</span></button></article>' +
+        '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div>' + nextHtml + '<button type="button" class="today-start" data-action="' + (hasPending ? "start-workout" : "view-editor") + '">' + startLabel + ' <span aria-hidden="true">→</span></button></article>' +
         (m ? paintGmToday() : "") + health +
         '<article class="card today-card"><div class="today-card-title"><h3>Costanza</h3><button class="ghost" data-action="history" type="button">Diario ›</button></div><p class="muted">Ultimi 28 giorni · giorno e scheda registrata</p><div class="today-heat" role="group" aria-label="Allenamenti degli ultimi 28 giorni">' + heat + '</div>'+calendarDetail+'<div class="today-card-footer"><b>' + model.weekDays + ' giorni · ultimi 7</b><span class="muted">'+heatDays.filter(function(d){return d.sets>0;}).length+' / 28 giorni</span></div></article>' +
         muscles +
@@ -8960,7 +8967,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.4</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.5</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -10120,7 +10127,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.4", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.5", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10197,7 +10204,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.4");
+          window.PalestraEnhancements.openChangelogModal("v3.53.5");
         }
         return;
       }
@@ -10512,7 +10519,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.4"
+          version: "v3.53.5"
         });
         return;
       }
@@ -10532,7 +10539,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.4"
+          version: "v3.53.5"
         });
         return;
       }
@@ -11527,7 +11534,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.4");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.5");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
