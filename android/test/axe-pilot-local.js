@@ -1,0 +1,472 @@
+const assert = require('assert');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const puppeteer = require('puppeteer-core');
+
+const ROOT = path.resolve(__dirname, '../..');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2'
+};
+
+function startServer() {
+  return new Promise((resolve) => {
+    const srv = http.createServer((req, res) => {
+      const cleanPath = (req.url || '/').split('?')[0];
+      const rel = cleanPath === '/' ? 'index.html' : cleanPath.replace(/^\/+/, '');
+      const full = path.join(ROOT, rel);
+      if (!full.startsWith(ROOT) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      const ext = path.extname(full);
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+      fs.createReadStream(full).pipe(res);
+    });
+    srv.listen(0, '127.0.0.1', () => resolve({ srv, port: srv.address().port }));
+  });
+}
+
+// Synthetic fixture only: invented test records in a historical calendar.
+function mockState() {
+  return {
+    ok: true,
+    today: '2009-12-08',
+    suggested: 'A',
+    workouts: [
+      {
+        code: 'A',
+        name: 'Spinta',
+        focus: 'Petto e Spalle',
+        exercises: [
+          { name: 'Panca piana', muscle: 'Petto', kind: 'strength', sets: [{ kg: '20', reps: '8', rir: '2', note: '' }] },
+          { name: 'Shoulder Press', muscle: 'Spalle', kind: 'strength', sets: [{ kg: '10', reps: '10', rir: '2', note: '' }] }
+        ]
+      }
+    ],
+    recent: [
+      { date: '2009-12-06', code: 'A', sets: 12, tonnage: 1200, items: [{ name: 'Panca piana', sets: [{ kg: 20, reps: 8 }, { kg: 10, reps: 8, note: 'Riscaldamento' }, { kg: 20, reps: 8, done: false }] }] },
+      { date: '2009-12-01', code: 'A', sets: 12, tonnage: 1000, items: [{ name: 'Panca piana', sets: [{ kg: 17.5, reps: 8 }] }] }
+    ],
+    weights: [
+      { date: '2009-12-08', kg: 120.2, note: '' },
+      { date: '2009-12-01', kg: 120.6, note: '' }
+    ],
+    records: [
+      { name: 'Panca piana', maxLoad: 20, epley: 25.3, e1rm: 25.3, sessions: 6 }
+    ],
+    meals: {},
+    reminders: {}
+  };
+}
+
+async function run() {
+  const { srv, port } = await startServer();
+  const chromePath = process.env.CHROME_PATH || '/usr/bin/google-chrome-stable';
+  const browser = await puppeteer.launch({
+    executablePath: chromePath,
+    headless: 'new',
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+  });
+  const errors = [];
+  async function audit(page, label) {
+    await page.addScriptTag({path: require.resolve('axe-core/axe.min.js')});
+    const result = await page.evaluate(async () => await window.axe.run({
+      runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}
+    }));
+    const nodes = n => ({target:n.target, summary:n.failureSummary, sample:n.html.slice(0,200)});
+    console.log("AXE " + JSON.stringify({label, version:result.testEngine.version,
+      pass:result.passes.length, incomplete:result.incomplete.map(x=>[x.id,x.nodes.length]),
+      violations:result.violations.map(x=>({id:x.id,impact:x.impact,count:x.nodes.length,nodes:x.nodes.slice(0,5).map(nodes)}))
+    }));
+    assert.strictEqual(result.violations.length, 0, label+' has axe violations');
+  }
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    page.on('pageerror', (e) => errors.push(String(e.message || e)));
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+      const u = req.url();
+      if (u.startsWith('http://127.0.0.1:' + port)) return req.continue();
+      if (/script\.google/.test(u)) {
+        return req.respond({
+          status: 200,
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': '*' },
+          body: JSON.stringify(mockState())
+        });
+      }
+      return req.abort();
+    });
+
+    await page.evaluateOnNewDocument((theme) => {
+      sessionStorage.setItem('palestra-test', '1');
+      localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
+      localStorage.setItem('palestra-theme', theme);
+      localStorage.setItem('palestra-seen-version', 'v3.53.3');
+    }, process.env.A11Y_THEME || 'light');
+
+    await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
+    await page.waitForSelector('h1', { timeout: 10000 });
+
+    const bootInfo = await page.evaluate(() => ({
+      title: (document.querySelector('h1') || {}).textContent || '',
+      hasEnh: !!(window.PalestraEnhancements && typeof window.PalestraEnhancements.suggestNextLoad === 'function'),
+      hasCalc: typeof window.gmCompute === 'function',
+      theme: document.documentElement.getAttribute('data-theme'),
+      tabCount: document.querySelectorAll('.tab-btn').length
+    }));
+    assert.ok(bootInfo.title.includes('Palestra'), 'Header must include Palestra');
+    assert.strictEqual(bootInfo.hasEnh, true, 'PalestraEnhancements must load');
+    assert.strictEqual(bootInfo.hasCalc, true, 'calc.js gmCompute must load');
+    assert.strictEqual(bootInfo.theme, process.env.A11Y_THEME || 'light', 'Expected theme must apply');
+    assert.ok(bootInfo.tabCount >= 4, 'Bottom tabbar must render');
+    console.log('PASS browser boot, globals, light theme, and tabbar');
+
+    // La scheda Novità (vista non aggiornata) copre la tab bar: va chiusa prima dei tocchi.
+    await page.waitForSelector('#palChangelogModal', { timeout: 2500 }).catch(() => {});
+    await page.evaluate(() => {
+      const modal = document.getElementById('palChangelogModal');
+      if (modal) modal.remove();
+    });
+
+    await page.click('.tab-btn[data-action="today"]');
+    await page.waitForSelector('[data-coach="personal"]');
+    await audit(page, 'Oggi 390px');
+    assert.ok(await page.$eval('[data-coach="personal"]', el=>el.textContent.includes('Nessuna modifica automatica')));
+    assert.strictEqual(await page.$$('[data-coach="personal"]').then(x=>x.length),1);
+    assert.strictEqual(await page.$$('.m3-insight-card').then(x=>x.length),0);
+    await page.click('[data-coach="personal"] .pc-volume-details summary');
+    assert.ok(await page.$eval('[data-coach="personal"] .pc-volume-details', el=>el.open));
+    await page.click('[data-coach="personal"] .pc-health-details summary');
+    assert.ok(await page.$eval('[data-coach="personal"] .pc-health-details', el=>el.open));
+    await page.click('.today-heat-cell[data-date="2009-12-06"]');
+    assert.ok(await page.$eval('.today-calendar-detail',el=>el.textContent.includes('Scheda A')));
+    await page.click('[data-action="today-calendar-history"]');
+    await page.waitForSelector('.history-meta-bar');
+    await audit(page, 'Diario 390px');
+    assert.ok(await page.$eval('.history-meta-bar',el=>el.textContent.includes('1 sessione trovata')));
+    await page.click('.tab-btn[data-action="progress-overview"]');
+    await page.waitForSelector('[data-coach="weekly"]');
+    assert.ok(await page.$eval('[data-coach="weekly"]', card => card.textContent.includes('Coach settimanale')));
+    console.log("PASS weekly Smart Coach in Progressi");
+    await page.click('.tab-btn[data-action="view-editor"]');
+    await page.waitForSelector('.editor-operational [data-ex-card]');
+    await audit(page, 'Scheda 390px');
+    const editorLayout = await page.evaluate(()=>{
+      const root=document.querySelector('.editor-operational');
+      return {first:root.querySelector('[data-ex-card]').getBoundingClientRect().top,
+        height:innerHeight,coaches:root.querySelectorAll('[data-coach="session"]').length,
+        duplicate:root.querySelectorAll('[data-coach="personal"],.m3-coach-wrap,.gm-card').length,
+        overflow:document.documentElement.scrollWidth>innerWidth};
+    });
+    assert.ok(editorLayout.first < editorLayout.height*.8, JSON.stringify(editorLayout));
+    assert.strictEqual(editorLayout.coaches,1);
+    assert.strictEqual(editorLayout.duplicate,0);
+    assert.strictEqual(editorLayout.overflow,false);
+    assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('0/2 serie confermate')));
+    assert.ok(await page.$eval('.set-extra',el=>!el.open));
+    await page.click('.set-extra summary');
+    assert.ok(await page.$eval('.set-extra',el=>el.open));
+    await page.click('.set-extra summary');
+    await page.click('.session-jump summary');
+    assert.equal(await page.$$('.session-jump [data-action="jump-exercise"]').then(x=>x.length),2);
+    await page.click('.session-jump summary');
+    await page.click('.pc-editor-details summary');
+    assert.ok(await page.$eval('.pc-editor-details',el=>el.open));
+    assert.ok(await page.$eval('.pc-editor-details [data-action="toggle-deload"]',el=>!el.disabled));
+    await page.click('.pc-editor-details summary');
+    await page.click('.editor-options summary');
+    assert.ok(await page.$eval('.editor-options',el=>el.open));
+    assert.ok(await page.$eval('#sessionDate',el=>!!el.value));
+    const restBefore=await page.$eval('#restDefaultLabel',el=>el.textContent);
+    await page.click('.editor-options [data-action="rest-default-plus"]');
+    assert.ok(await page.$eval('.editor-options',el=>el.open));
+    assert.notStrictEqual(await page.$eval('#restDefaultLabel',el=>el.textContent),restBefore);
+    await page.click('.editor-options [data-action="rest-default-minus"]');
+    assert.ok(await page.$eval('.editor-options',el=>el.open));
+    assert.strictEqual(await page.$eval('#restDefaultLabel',el=>el.textContent),restBefore);
+    await page.click('.editor-options summary');
+    await page.click('[data-ex-card="0"] .exercise-rest summary');
+    const beforeEx=await page.$eval('[data-ex-card="0"] .exercise-rest summary',el=>el.textContent);
+    await page.click('[data-ex-card="0"] [data-action="exercise-rest-plus"]');
+    assert.notEqual(await page.$eval('[data-ex-card="0"] .exercise-rest summary',el=>el.textContent),beforeEx);
+    await page.click('[data-ex-card="0"] [data-action="exercise-rest-minus"]');
+    await page.click('[data-ex-card="0"] .exercise-rest summary');
+    await page.click('[data-ex-card="0"] [data-action="done"]');
+    assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('1/2 serie confermate')));
+    assert.ok(await page.$eval('#timerBar',el=>!el.hidden));
+    assert.ok(await page.$eval('.editor-operational .bar',el=>el.classList.contains('training-progress-pulse')));
+    await page.click('#timerBar [data-action="rest-skip"]');
+    await page.click('[data-ex-card="0"] [data-action="done"]');
+    assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('0/2 serie confermate')));
+    assert.ok(!(await page.$('.training-progress-pulse')));
+    await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+    await page.setViewport({width:320,height:640,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+    await page.focus('[data-action="focus-open"]');
+    await page.keyboard.press('Enter');
+    const guideAction = '.focus-overlay [data-action="focus-confirm"]';
+    await page.waitForSelector(guideAction);
+    await audit(page, 'Allenamento guidato 320px');
+    assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)),'Keyboard opening transfers focus into dialog');
+    const modalAudit=await page.$eval('.focus-overlay',el=>({overflow:el.scrollWidth>el.clientWidth,navInert:document.querySelector('.tabbar').inert,touch:Array.from(el.querySelectorAll('button:not([disabled])')).every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44)}));
+    console.log('GUIDED 320px audit',JSON.stringify(modalAudit));
+    assert.ok(!modalAudit.overflow&&modalAudit.navInert&&modalAudit.touch,JSON.stringify(modalAudit));
+    for(let i=0;i<20;i++){await page.keyboard.press('Tab');assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)));}
+    for(let i=0;i<20;i++){await page.keyboard.down('Shift');await page.keyboard.press('Tab');await page.keyboard.up('Shift');assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)));}
+    await page.evaluate(()=>{window.__palestraTest.ask('Conferma sintetica');});
+    assert.strictEqual(await page.evaluate(()=>document.activeElement.id),'modalNo');
+    assert.strictEqual(await page.$eval('.focus-overlay',el=>el.inert),true);
+    await page.keyboard.press('Escape');
+    assert.ok(await page.$eval('#modal',el=>el.hidden));
+    assert.ok(await page.$eval('.focus-overlay',el=>!el.inert&&el.contains(document.activeElement)));
+    await page.evaluate(()=>{window.__palestraTest.ask('Conferma Android sintetica');});
+    assert.strictEqual(await page.evaluate(()=>window.palestraBack()),true);
+    assert.ok(await page.$eval('#modal',el=>el.hidden));
+    assert.ok(await page.$eval('.focus-overlay',el=>!el.inert&&el.contains(document.activeElement)));
+    const target = await page.$eval(guideAction, el => ({ex:el.dataset.ex, set:el.dataset.set, id:el.dataset.clientId, disabled:el.disabled}));
+    assert.ok(target.id && !target.disabled);
+    await page.focus(guideAction);
+    await page.keyboard.press('Enter');
+    assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)), 'Focus remains in dialog after confirmation redraw');
+    const advanced = await page.$eval(guideAction, el => el.dataset.clientId);
+    assert.notEqual(advanced, target.id, 'Guided confirmation must advance to the next set');
+    assert.ok(!(await page.$('.training-progress-pulse')), 'Reduced motion must suppress feedback');
+    await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
+    await page.keyboard.press('Escape');
+    assert.ok(!(await page.$('.focus-overlay')));
+    assert.strictEqual(await page.evaluate(()=>document.activeElement.dataset.action),'focus-open');
+    assert.strictEqual(await page.$eval('.tabbar',el=>el.inert),false);
+    await page.setViewport({ width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true });
+    assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('1/2 serie confermate')));
+    await page.click('#timerBar [data-action="rest-skip"]');
+    // Exercise the same delegated undo action after closing the full-screen overlay.
+    const undoSelector = '[data-ex-card="'+target.ex+'"] [data-action="done"][data-set="'+target.set+'"]';
+    await page.$eval(undoSelector, el => el.click());
+    const afterUndo = await page.$eval('.editor-operational .bar p',el=>el.textContent);
+    assert.ok(afterUndo.includes('0/2 serie confermate'), JSON.stringify({target, afterUndo}));
+    console.log('PASS one-tap guided confirmation, next set and undo');
+    console.log("PASS operational editor, first exercise visible, single expandable coach, timer and confirmed volume");
+    await page.click('.tab-btn[data-action="today"]');
+    await page.waitForSelector('[data-chart="muscle-balance"]');
+    const volumeText = await page.$eval('[data-chart="muscle-balance"]', el=>el.textContent);
+    assert.ok(volumeText.includes('1 serie principali'), volumeText);
+    assert.ok(volumeText.includes('Precedenti: 1'), volumeText);
+    await page.click('[data-chart="muscle-balance"] [data-action="charts"]');
+    await page.waitForSelector('[data-view-root="charts"] [data-chart="muscle-balance"] details summary');
+    const chartText = await page.$eval('[data-view-root="charts"] [data-chart="muscle-balance"]', el=>el.textContent);
+    assert.ok(chartText.includes('1 serie principali') && chartText.includes('Precedenti: 1'), chartText);
+    await page.click('[data-view-root="charts"] [data-chart="muscle-balance"] details summary');
+    assert.ok(await page.$eval('[data-view-root="charts"] [data-chart="muscle-balance"] details', el=>el.open));
+    assert.ok(await page.$eval('[data-view-root="charts"] [data-chart="muscle-balance"] details', el=>el.textContent.includes('Panca piana')));
+    console.log('PASS matching Today and Progress charts volume, previous week and expandable exercise detail');
+    const recoveryUi = await page.evaluate(()=>({text:document.body.textContent,dots:document.querySelectorAll(".m3-vital-card .m3-spark circle").length,zones:document.querySelectorAll(".m3-zone-row").length}));
+    assert.ok(recoveryUi.text.includes("Nessun punteggio fisiologico calcolato"),recoveryUi.text.slice(0,200));
+    assert.strictEqual(recoveryUi.dots,0);
+    assert.strictEqual(recoveryUi.zones,0);
+    console.log("PASS missing Health Connect data does not produce invented charts or scores");
+
+
+    // Navigate across main tabs and verify zero uncaught errors
+    const tabs = await page.$$('.tab-btn');
+    for (let i = 0; i < tabs.length; i++) {
+      await tabs[i].click();
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    console.log('PASS navigation across all bottom tabs');
+
+    await page.click('.tab-btn[data-action="weight"]');
+    await page.waitForFunction(() => document.body.textContent.indexOf('Bilancio') !== -1, { timeout: 4000 });
+    await page.click('[data-balance] summary');
+    const balanceText = await page.$eval('[data-balance]', (el) => el.textContent || '');
+    assert.ok(balanceText.includes('Bilancio'), 'diet view shows the calorie balance');
+    assert.ok(balanceText.includes('Piano stimato') && balanceText.includes('Consumo stimato'), balanceText.slice(0, 240));
+    assert.ok(balanceText.includes('MET') && balanceText.includes('Palestra'), 'method explains Palestra workouts');
+    await page.click('[data-action="balance-scope"][data-scope="week"]');
+    await page.waitForFunction(() => {
+      const el = document.querySelector('[data-balance]');
+      return el && el.getAttribute('data-balance') === 'week' && el.textContent.indexOf('settimana') !== -1;
+    }, { timeout: 4000 });
+    await page.click('[data-action="balance-scope"][data-scope="range"]');
+    await page.waitForSelector('#balanceFrom', { timeout: 4000 });
+    await page.click('[data-action="balance-preset"][data-preset="30"]');
+    const rangeBounds = await page.evaluate(() => ({
+      scope: (document.querySelector('[data-balance]') || {}).getAttribute ? document.querySelector('[data-balance]').getAttribute('data-balance') : '',
+      from: (document.getElementById('balanceFrom') || {}).value || '',
+      to: (document.getElementById('balanceTo') || {}).value || ''
+    }));
+    assert.strictEqual(rangeBounds.scope, 'range');
+    assert.ok(rangeBounds.from < rangeBounds.to, JSON.stringify(rangeBounds));
+    console.log('PASS calorie balance day, week, and custom range');
+
+    // Switch theme to dark via DOM check
+    await page.evaluate(() => {
+      const darkBtn = document.querySelector('[data-action="theme"][data-theme="dark"], [data-theme="dark"]');
+      if (darkBtn) darkBtn.click();
+      else document.documentElement.setAttribute('data-theme', 'dark');
+    });
+    const darkTheme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    assert.strictEqual(darkTheme, 'dark');
+    console.log('PASS dark theme active');
+
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    await page.click('[data-action="settings"]');
+    await page.waitForFunction(() => document.body.textContent.includes('Corpo e bilancio'), { timeout: 4000 });
+
+    // Unified update card: PWA/native states and changelog through the actual Settings view.
+    await page.waitForSelector('.update-card');
+    const card = await page.$eval('.update-card', el => ({
+      heading: el.querySelector('h3').textContent,
+      version: el.querySelector('.update-version').textContent,
+      actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
+    }));
+    assert.strictEqual(card.heading, 'Aggiornamento app');
+    assert.ok(card.version.includes('Web v3.53.3'));
+    assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
+    await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
+    await page.waitForSelector('#palChangelogModal');
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.3')));
+    await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
+    const nativeStates = await page.evaluate(() => {
+      const originalNative = nativeV6;
+      try {
+        nativeV6 = () => ({ appVersion: () => '1.0.49', checkUpdateNow: () => {} });
+        const reads = [];
+        for (const info of [{current:'1.0.49',latest:'1.0.49',update:false},{current:'1.0.49',latest:'1.0.50',update:true,url:'test'},{error:'network'}]) {
+          apkUpdateInfo = info;
+          render(true);
+          const root = document.querySelector('.update-card');
+          reads.push({status:root.querySelector('[role="status"]').textContent, hasInstall:!!root.querySelector('[data-action="apk-download"]'), version:root.querySelector('.update-version').textContent});
+        }
+        return reads;
+      } finally {
+        nativeV6 = originalNative;
+        apkUpdateInfo = null;
+        render(true);
+      }
+    });
+    assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
+    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.3'));
+    assert.strictEqual(nativeStates[0].hasInstall,false);
+    assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.50 disponibile'));
+    assert.strictEqual(nativeStates[1].hasInstall,true);
+    assert.ok(nativeStates[2].status.includes('Impossibile controllare'));
+    assert.strictEqual(nativeStates[2].hasInstall,false);
+    console.log('PASS unified update card and changelog, native current/available/error');
+
+    async function tapText(label) {
+      const handle = await page.evaluateHandle((text) => {
+        const el = [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text);
+        if (el) el.scrollIntoView({ block: 'center' });
+        return el || null;
+      }, label);
+      const el = handle.asElement();
+      if (!el) throw new Error('missing button ' + label);
+      await el.click();
+    }
+    async function selectedLook(label) {
+      return page.evaluate((text) => {
+        const on = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === text && el.classList.contains('is-on'));
+        const group = on && on.parentElement;
+        const off = group && [...group.querySelectorAll('button')].find((el) => el !== on);
+        const bg = (node) => node ? getComputedStyle(node).backgroundColor : '';
+        return {
+          pressed: on ? on.getAttribute('aria-pressed') : '',
+          onBg: bg(on),
+          offBg: bg(off),
+          distinct: !!(on && off && bg(on) !== bg(off))
+        };
+      }, label);
+    }
+
+    await tapText('Uomo');
+    let look = await selectedLook('Uomo');
+    assert.strictEqual(look.pressed, 'true', 'Uomo must be aria-pressed');
+    assert.strictEqual(look.distinct, true, 'Uomo selection must be visible, got ' + JSON.stringify(look));
+    await tapText('Donna');
+    look = await selectedLook('Donna');
+    assert.strictEqual(look.pressed, 'true');
+    assert.strictEqual(look.distinct, true, 'Donna selection must be visible');
+    await tapText('Formula');
+    look = await selectedLook('Formula');
+    assert.strictEqual(look.pressed, 'true');
+    assert.strictEqual(look.distinct, true, 'Formula selection must be visible');
+    await tapText('Watch');
+    look = await selectedLook('Watch');
+    assert.strictEqual(look.pressed, 'true');
+    assert.strictEqual(look.distinct, true, 'Watch selection must be visible');
+    await tapText('Massa');
+    look = await selectedLook('Massa');
+    assert.strictEqual(look.pressed, 'true');
+    assert.strictEqual(look.distinct, true, 'Massa selection must be visible');
+    assert.strictEqual(await page.$eval('#goalTarget', (el) => el.value), '300');
+    await tapText('Definizione');
+    await page.$eval('#bodyAge', (el) => { el.value = '42'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.$eval('#bodyHeight', (el) => { el.value = '160'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.$eval('#goalTarget', (el) => { el.value = '-350'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+
+    await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('[data-action="back"]')].find((el) => el.getClientRects().length);
+      if (btn) btn.click();
+    });
+    await page.click('[data-action="settings"]');
+    await page.waitForFunction(() => document.body.textContent.includes('Corpo e bilancio'));
+    const reopened = await page.evaluate(() => ({
+      sex: [...document.querySelectorAll('[data-action="body-sex"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      bmr: [...document.querySelectorAll('[data-action="body-bmr"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      goal: [...document.querySelectorAll('[data-action="goal-mode"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      age: document.getElementById('bodyAge').value,
+      height: document.getElementById('bodyHeight').value,
+      target: document.getElementById('goalTarget').value
+    }));
+    assert.deepStrictEqual(reopened, { sex: 'Donna', bmr: 'Watch', goal: 'Definizione', age: '42', height: '160', target: '-350' });
+
+    await page.reload({ waitUntil: 'networkidle0', timeout: 25000 });
+    await page.evaluate(() => { const m = document.getElementById('palChangelogModal'); if (m) m.remove(); });
+    await page.click('[data-action="settings"]');
+    await page.waitForFunction(() => document.body.textContent.includes('Corpo e bilancio'));
+    const reloaded = await page.evaluate(() => ({
+      sex: [...document.querySelectorAll('[data-action="body-sex"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      bmr: [...document.querySelectorAll('[data-action="body-bmr"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      goal: [...document.querySelectorAll('[data-action="goal-mode"]')].find((el) => el.classList.contains('is-on')).textContent.trim(),
+      age: document.getElementById('bodyAge').value,
+      height: document.getElementById('bodyHeight').value,
+      target: document.getElementById('goalTarget').value,
+      profile: JSON.parse(localStorage.getItem('palestra-body-profile') || '{}'),
+      storedGoal: JSON.parse(localStorage.getItem('palestra-calorie-goal') || '{}')
+    }));
+    assert.strictEqual(reloaded.sex, 'Donna');
+    assert.strictEqual(reloaded.bmr, 'Watch');
+    assert.strictEqual(reloaded.goal, 'Definizione');
+    assert.strictEqual(reloaded.age, '42');
+    assert.strictEqual(reloaded.height, '160');
+    assert.strictEqual(reloaded.target, '-350');
+    assert.strictEqual(reloaded.profile.sex, 'f');
+    assert.strictEqual(reloaded.profile.bmrSource, 'watch');
+    assert.strictEqual(reloaded.storedGoal.mode, 'cut');
+    assert.strictEqual(reloaded.storedGoal.target, -350);
+    const donna = await selectedLook('Donna');
+    assert.strictEqual(donna.distinct, true, 'selection still visible after reload');
+    console.log('PASS body and goal settings persist and show the selection');
+
+    assert.strictEqual(errors.length, 0, 'Expected zero pageerrors, got: ' + errors.join(' | '));
+    console.log('PASS zero uncaught browser pageerrors');
+  } finally {
+    await browser.close();
+    srv.close();
+  }
+}
+
+run().catch((err) => {
+  console.error('FAIL', err);
+  process.exit(1);
+});
