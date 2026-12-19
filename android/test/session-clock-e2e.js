@@ -62,10 +62,14 @@ async function run() {
     await page.waitForSelector('.bar [data-session-elapsed]');
     assert.equal(await page.$eval('.bar [data-session-elapsed]',el=>el.textContent),'00:02:05');
     await page.evaluate(()=>{Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});});
-    await page.click('[data-ex-card="0"] [data-action="done"][data-set="0"]');
-    await page.click('#saveBtn');
+    await page.$eval('[data-ex-card="0"] [data-action="done"][data-set="0"]',el=>el.click());
+    const partialBefore=await page.evaluate(()=>({view,stats:draftSaveStats(ensureDraft(selected)),bar:document.querySelector('.bar')?.textContent}));
+    console.log("PARTIAL BEFORE",JSON.stringify(partialBefore),errors);
+    assert.equal(partialBefore.stats.unsavedDone,1);assert.equal(partialBefore.stats.unsavedUndone,1);
+    await page.$eval('#saveBtn',el=>el.click());
+    await page.waitForFunction(()=>view==="confirm" && summary && summary.partial && !summary.complete,{timeout:10000}).catch(async e=>{console.log("PARTIAL ERROR",await page.evaluate(()=>({view,summary,saving,errorText,queue:loadQueue()})),errors);throw e;});
     await page.waitForSelector('[data-action="continue-session"]');
-    await page.click('[data-action="continue-session"]');
+    await page.$eval('[data-action="continue-session"]',el=>el.click());
     assert.equal(await page.evaluate(k=>Number(localStorage.getItem(k)),key),start);
     await setTime(20*60000);
     await page.waitForSelector('[data-ex-card="0"] [data-action="done"][data-set="1"]');
