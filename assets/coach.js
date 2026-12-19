@@ -328,7 +328,7 @@
     function cell(label,value,sub){
       return '<div class="pc-metric"><span>'+escHtml(label)+'</span><b>'+escHtml(value)+'</b><small>'+escHtml(sub)+'</small></div>';
     }
-    return '<div class="pc-health-grid" aria-label="Dati salute">'+cell("Passi",fmtCount(steps),steps==null?"Non disponibili":"Oggi")+
+    return '<div class="pc-health-grid" role="group" aria-label="Dati salute">'+cell("Passi",fmtCount(steps),steps==null?"Non disponibili":"Oggi")+
        rows.map(function(row){return cell(row.label,row.value,row.status);}).join("")+'</div>';
   }
   function healthDetails(r,hc) {
@@ -348,7 +348,7 @@
       return '<div class="pc-volume-row"><span>'+label+'</span><div class="pc-track" aria-hidden="true"><i class="'+cls+'" style="width:'+Math.min(100,Math.max(0,n/max*100))+'%"></i></div><b>'+n+'</b></div>';
     }
     var recap='<div class="pc-week"><h4>Allenamenti · ultimi 7 giorni</h4><div class="pc-kpis"><div><strong>'+m.activeDays+'</strong><span>giorni registrati</span><small>Prima: '+m.previousDays+'</small></div><div><strong>'+ (w.average==null?"—":fmtNum(w.average))+'</strong><span>serie / giorno attivo</span><small>Prima: '+(w.previousAverage==null?"—":fmtNum(w.previousAverage))+'</small></div></div>'+
-      '<div class="pc-volume-chart" aria-label="Serie principali: '+m.primary+' attuali, '+m.previous+' precedenti">'+bar("Attuali",m.primary,"pc-current")+bar("Precedenti",m.previous,"pc-prior")+'</div><p class="pc-insight">'+escHtml(w.text)+'</p></div>';
+      '<div class="pc-volume-chart" role="group" aria-label="Serie principali: '+m.primary+' attuali, '+m.previous+' precedenti">'+bar("Attuali",m.primary,"pc-current")+bar("Precedenti",m.previous,"pc-prior")+'</div><p class="pc-insight">'+escHtml(w.text)+'</p></div>';
     var performance='<h4>Confronti tra esercizi</h4>'+
       (ranked.length?ranked.slice(0,3).map(function(c){return comparisonCard(c);}).join(""):coachLine("Storico insufficiente","Servono due sessioni della stessa scheda, con serie e ripetizioni comparabili."))+
       (ranked.length>3?'<details data-keep-open="comparisons"><summary>'+ (ranked.length===4?'Altro confronto':'Altri '+(ranked.length-3)+' confronti') +'</summary>'+ranked.slice(3).map(function(c){return comparisonCard(c);}).join("")+'</details>':"")+

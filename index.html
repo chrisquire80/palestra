@@ -1099,7 +1099,7 @@
         else if (st.saved && st.saved === st.total) label += " · tutte salvate";
         if (st.queued) label += " · " + st.queued + " in coda";
       }
-      return '<div class="session-progress" aria-label="' + esc(label) + '"><p>' + esc(label) + '</p><div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div></div>';
+      return '<div class="session-progress"><p>' + esc(label) + '</p><div class="progress-track" role="progressbar" aria-label="Completamento scheda" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-valuetext="' + esc(label) + '"><span style="width:' + pct + '%"></span></div></div>';
     }
 
     function emptyState(title, text) {
@@ -3159,11 +3159,11 @@
       if (!m || !m.totals.sessions) return "";
       var lv = m.level;
       var w = m.week;
-      return '<button class="gm-card gm-compact" type="button" data-action="progress" aria-label="Apri Progressi: livello ' + lv.n + " " + esc(lv.name) + '">' +
-        '<div class="gm-top"><span class="gm-lvl">Lv ' + lv.n + '</span><strong>' + esc(lv.name) + '</strong><span class="gm-xp">' + esc(itNum(lv.xp)) + ' XP</span></div>' +
-        gmBarHtml(lv.pct, "Progresso verso il livello " + (lv.n + 1)) +
-        '<div class="gm-meta"><span>' + esc(itNum(lv.toNext)) + ' XP al livello ' + (lv.n + 1) + '</span>' +
-        '<span>' + (m.streak.weeks ? '🔥 ' + m.streak.weeks + (m.streak.weeks === 1 ? ' settimana' : ' settimane') + ' · ' : '') + 'Settimana ' + w.sessions + '/' + w.goal + (w.met ? ' ✓' : '') + '</span></div></button>';
+      return '<button class="gm-card gm-compact" type="button" data-action="progress" aria-description="Apri Progressi">' +
+        '<span class="gm-top"><span class="gm-lvl">Lv ' + lv.n + '</span><strong>' + esc(lv.name) + '</strong><span class="gm-xp">' + esc(itNum(lv.xp)) + ' XP</span></span>' +
+        '<span class="gm-bar" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, Math.round(lv.pct))) + '%"></i></span>' +
+        '<span class="gm-meta"><span>' + esc(itNum(lv.toNext)) + ' XP al livello ' + (lv.n + 1) + '</span>' +
+        '<span>' + (m.streak.weeks ? '🔥 ' + m.streak.weeks + (m.streak.weeks === 1 ? ' settimana' : ' settimane') + ' · ' : '') + 'Settimana ' + w.sessions + '/' + w.goal + (w.met ? ' ✓' : '') + '</span></span></button>';
     }
 
     function paintProgress() {
@@ -3682,8 +3682,9 @@
         var codes=((data&&data.recent)||[]).filter(function(x){return x.date===d.date;}).map(function(x){return x.code;}).filter(Boolean);
         codes=Array.from(new Set(codes));
         var level = d.sets ? Math.min(4, Math.ceil(d.sets / 5)) : 0;
-        var label=itDate(d.date)+": "+d.sets+" serie"+(codes.length?" · "+codes.join("/"): "");
-        return '<button type="button" class="today-heat-cell heat-'+level+(d.date===data.today?' heat-today':'')+'" data-action="today-calendar-day" data-date="'+esc(d.date)+'" aria-label="'+esc(label)+'"><b>'+Number(d.date.slice(-2))+'</b><small>'+esc(codes.join("/")||"–")+'</small></button>';
+        var day = Number(d.date.slice(-2)), tag = codes.join("/") || "–";
+        var label = day + " " + tag + " · " + itDate(d.date) + ": " + seriesWord(d.sets);
+        return '<button type="button" class="today-heat-cell heat-'+level+(d.date===data.today?' heat-today':'')+'" data-action="today-calendar-day" data-date="'+esc(d.date)+'" aria-label="'+esc(label)+'"><b>'+day+'</b> <small>'+esc(tag)+'</small></button>';
       }).join("");
       var calendarDetail="";
       if(todayCalendarDate){
@@ -3837,7 +3838,7 @@
       var sets = ex.sets.map(function (set, setIndex) {
         var locked = !!(set.saved || set.queued);
         var disAttr = locked ? " disabled" : "";
-        var kg = cardio ? "" : '<div class="field"><span>Kg</span><div class="stepper"><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="kg" data-delta="-1" aria-label="Diminuisci il carico, serie ' + (setIndex + 1) + '"' + disAttr + '>−</button><input name="kg-' + index + "-" + setIndex + '" inputmode="decimal" data-ex="' + index + '" data-set="' + setIndex + '" data-field="kg" value="' + esc(set.kg) + '" aria-label="Chilogrammi serie ' + (setIndex + 1) + '"' + disAttr + '><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="kg" data-delta="1" aria-label="Aumenta il carico, serie ' + (setIndex + 1) + '"' + disAttr + '>+</button></div><div class="kg-quick-row"><button class="kg-quick-btn" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="kg" data-delta="-2.5"' + disAttr + '>−2,5</button><button class="kg-quick-btn" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="kg" data-delta="2.5"' + disAttr + '>+2,5</button></div></div>';
+        var kg = cardio ? "" : '<div class="field"><span>Kg</span><div class="stepper"><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="kg" data-delta="-1" aria-label="− Diminuisci il carico, serie ' + (setIndex + 1) + '"' + disAttr + '>−</button><input name="kg-' + index + "-" + setIndex + '" inputmode="decimal" data-ex="' + index + '" data-set="' + setIndex + '" data-field="kg" value="' + esc(set.kg) + '" aria-label="Chilogrammi serie ' + (setIndex + 1) + '"' + disAttr + '><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="kg" data-delta="1" aria-label="+ Aumenta il carico, serie ' + (setIndex + 1) + '"' + disAttr + '>+</button></div><div class="kg-quick-row"><button class="kg-quick-btn" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="kg" data-delta="-2.5" aria-label="−2,5 kg, diminuisci il carico, serie ' + (setIndex + 1) + '"' + disAttr + '>−2,5</button><button class="kg-quick-btn" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="kg" data-delta="2.5" aria-label="+2,5 kg, aumenta il carico, serie ' + (setIndex + 1) + '"' + disAttr + '>+2,5</button></div></div>';
         var lastSet = (ex.lastSets || [])[setIndex];
         var lastBtn = "";
         var lastLabel = formatLastTime(lastSet, ex.kind);
@@ -3856,7 +3857,7 @@
         return '<div class="set' + ((set.done || set.saved) ? " is-done" : "") + (locked ? " is-saved" : "") + '"><div class="set-top"><div class="set-head"><span>Serie ' + (setIndex + 1) + statusSuffix + "</span>" + liveCmpHtml + lastBtn + "</div>" +
           '<div>' + rightCtrl +
           "</div></div><div class=\"grids" + (cardio ? " one" : "") + "\">" +
-          '<div class="field"><span>' + (cardio ? "Minuti" : "Rip") + '</span><div class="stepper"><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="-1" aria-label="Diminuisci, serie ' + (setIndex + 1) + '"' + disAttr + '>−</button><input name="rip-' + index + "-" + setIndex + '" inputmode="decimal" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" value="' + esc(set.reps) + '" aria-label="' + (cardio ? "Minuti" : "Ripetizioni") + " serie " + (setIndex + 1) + '"' + disAttr + '><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="1" aria-label="Aumenta, serie ' + (setIndex + 1) + '"' + disAttr + '>+</button></div></div>' +
+          '<div class="field"><span>' + (cardio ? "Minuti" : "Rip") + '</span><div class="stepper"><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="-1" aria-label="− Diminuisci ' + (cardio ? "i minuti" : "le ripetizioni") + ', serie ' + (setIndex + 1) + '"' + disAttr + '>−</button><input name="rip-' + index + "-" + setIndex + '" inputmode="decimal" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" value="' + esc(set.reps) + '" aria-label="' + (cardio ? "Minuti" : "Ripetizioni") + " serie " + (setIndex + 1) + '"' + disAttr + '><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="1" aria-label="+ Aumenta ' + (cardio ? "i minuti" : "le ripetizioni") + ', serie ' + (setIndex + 1) + '"' + disAttr + '>+</button></div></div>' +
           kg + '</div><details class="set-extra" data-keep-open="extra-'+esc(set.clientId||index+'-'+setIndex)+'"><summary>RIR e nota'+(set.rir!==''&&set.rir!=null?' · RIR '+esc(set.rir):'')+(set.note?' · nota presente':'')+'</summary><p class="muted pc-note">RIR: ripetizioni che ritieni di poter ancora eseguire.</p><div class="extra"><input name="rir-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="rir" value="' + esc(set.rir) + '" placeholder="RIR" aria-label="RIR serie ' + (setIndex + 1) + '" maxlength="24"' + disAttr + '><input name="nota-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="note" value="' + esc(set.note) + '" placeholder="' + (cardio ? "Velocità, pendenza…" : "Nota") + '" aria-label="Nota serie ' + (setIndex + 1) + '" maxlength="300"' + disAttr + '></div></details></div>';
       }).join("");
       var source = ex.source === "log" ? "Come l’ultima volta" : "Dalla scheda: nel diario non c’è ancora";
@@ -9777,7 +9778,16 @@
         detailReturnView = "history"; view = "record-detail"; viewNeedsPaint["record-detail"] = true;
         haptic(10); render(); return;
       }
-      if (action === "today-calendar-day") { todayCalendarDate=button.dataset.date; render(true); return; }
+      if (action === "today-calendar-day") {
+        var restoreCalendarFocus = document.activeElement === button;
+        todayCalendarDate=button.dataset.date;
+        render(true);
+        if (restoreCalendarFocus) {
+          var activeDay = Array.from(document.querySelectorAll('.today-heat-cell')).find(function(el){return el.dataset.date===todayCalendarDate;});
+          focusGuidedElement(activeDay);
+        }
+        return;
+      }
       if (action === "today-calendar-history") { historyQuery=""; historyCode="all"; historyPeriod="all"; historyExercise="all"; historyExactDate=todayCalendarDate; view="history"; viewNeedsPaint.history=true; render(); return; }
       if (action === "progress-coach-open") { if(!data)return; view="overview"; viewNeedsPaint.overview=true; errorText=""; render(); var pc=document.querySelector('[data-view-root="overview"] [data-coach="progress"]'); if(pc)pc.scrollIntoView({block:"start"}); return; }
       if (action === "progress-coach-filter") { progressCoachCode=button.getAttribute("data-code")||"all"; viewNeedsPaint.overview=true; render(true); return; }

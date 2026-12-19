@@ -136,7 +136,15 @@ async function run() {
     assert.ok(await page.$eval('[data-coach="personal"] .pc-volume-details', el=>el.open));
     await page.click('[data-coach="personal"] .pc-health-details summary');
     assert.ok(await page.$eval('[data-coach="personal"] .pc-health-details', el=>el.open));
-    await page.click('.today-heat-cell[data-date="2009-12-06"]');
+    const calendarDay = '.today-heat-cell[data-date="2009-12-06"]';
+    assert.ok(await page.$eval(calendarDay, el => el.getAttribute('aria-label').startsWith('6 A · ') &&
+      el.getAttribute('aria-label').includes('2 serie')), 'Heat-map name includes the visible day and routine plus activity');
+    assert.ok(await page.$eval('.gm-card', el => !el.hasAttribute('aria-label') &&
+      el.getAttribute('aria-description') === 'Apri Progressi' &&
+      el.querySelector('.gm-bar').getAttribute('aria-hidden') === 'true'), 'Progress card uses visible text and a decorative bar');
+    await page.focus(calendarDay);
+    await page.keyboard.press('Enter');
+    assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.date), '2009-12-06');
     assert.ok(await page.$eval('.today-calendar-detail',el=>el.textContent.includes('Scheda A')));
     await page.click('[data-action="today-calendar-history"]');
     await page.waitForSelector('.history-meta-bar');
@@ -159,6 +167,13 @@ async function run() {
     assert.strictEqual(editorLayout.duplicate,0);
     assert.strictEqual(editorLayout.overflow,false);
     assert.ok(await page.$eval('.editor-operational .bar p',el=>el.textContent.includes('0/2 serie confermate')));
+    assert.ok(await page.$eval('.progress-track', el =>
+      el.getAttribute('aria-label') === 'Completamento scheda' &&
+      el.getAttribute('aria-valuetext').includes('0 di 2 serie fatte')));
+    assert.ok(await page.$eval('.editor-operational .last-time', el => el.offsetHeight >= 44 && el.offsetWidth >= 44));
+    assert.ok(await page.$eval('.editor-operational .set', el =>
+      Array.from(el.querySelectorAll('button[data-action="step"]')).every(btn =>
+        btn.getAttribute('aria-label').startsWith(btn.textContent.trim()))));
     assert.ok(await page.$eval('.set-extra',el=>!el.open));
     await page.click('.set-extra summary');
     assert.ok(await page.$eval('.set-extra',el=>el.open));
@@ -205,6 +220,9 @@ async function run() {
     const modalAudit=await page.$eval('.focus-overlay',el=>({overflow:el.scrollWidth>el.clientWidth,navInert:document.querySelector('.tabbar').inert,touch:Array.from(el.querySelectorAll('button:not([disabled])')).every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44)}));
     console.log('GUIDED 320px audit',JSON.stringify(modalAudit));
     assert.ok(!modalAudit.overflow&&modalAudit.navInert&&modalAudit.touch,JSON.stringify(modalAudit));
+    assert.ok(await page.$eval('.focus-overlay', el =>
+      Array.from(el.querySelectorAll('.focus-step')).every(btn =>
+        btn.getAttribute('aria-label').startsWith(btn.textContent.trim()))), 'Guided step names begin with visible deltas');
     for(let i=0;i<20;i++){await page.keyboard.press('Tab');assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)));}
     for(let i=0;i<20;i++){await page.keyboard.down('Shift');await page.keyboard.press('Tab');await page.keyboard.up('Shift');assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)));}
     await page.evaluate(()=>{window.__palestraTest.ask('Conferma sintetica');});

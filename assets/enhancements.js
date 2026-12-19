@@ -656,9 +656,9 @@
     var kgBlock = cardio ? "" :
       '<div class="focus-metric"><span class="focus-lbl">Chilogrammi</span>' +
       '<div class="focus-ctrl">' +
-      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" aria-label="Diminuisci il carico di 2,5 kg" data-delta="-2.5"' + dis + '>−2,5</button>' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" aria-label="−2,5 kg, diminuisci il carico" data-delta="-2.5"' + dis + '>−2,5</button>' +
       '<b class="focus-num tabular-nums">' + escHtml(set.kg || "0") + '</b>' +
-      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" aria-label="Aumenta il carico di 2,5 kg" data-delta="2.5"' + dis + '>+2,5</button>' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" aria-label="+2,5 kg, aumenta il carico" data-delta="2.5"' + dis + '>+2,5</button>' +
       '</div></div>';
 
     var voiceHtml = voiceMsg ? ('<p class="focus-voice-msg">' + escHtml(voiceMsg) + '</p>') : "";
@@ -689,15 +689,15 @@
       kgBlock +
       '<div class="focus-metric"><span class="focus-lbl">' + (cardio ? 'Minuti' : 'Ripetizioni') + '</span>' +
       '<div class="focus-ctrl">' +
-      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" aria-label="Diminuisci di uno" data-delta="-1"' + dis + '>−1</button>' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" aria-label="−1, diminuisci ' + (cardio ? 'i minuti' : 'le ripetizioni') + '" data-delta="-1"' + dis + '>−1</button>' +
       '<b class="focus-num tabular-nums">' + escHtml(set.reps || "0") + '</b>' +
-      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" aria-label="Aumenta di uno" data-delta="1"' + dis + '>+1</button>' +
+      '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" aria-label="+1, aumenta ' + (cardio ? 'i minuti' : 'le ripetizioni') + '" data-delta="1"' + dis + '>+1</button>' +
       '</div></div>' +
       '</div>' + nextHtml +
       '<div class="focus-bottom">' +
-      '<button class="secondary focus-nav" type="button" aria-label="Esercizio precedente" data-action="focus-prev"' + (idx <= 0 ? ' disabled' : '') + '>‹</button>' +
+      '<button class="secondary focus-nav" type="button" aria-label="‹ Esercizio precedente" data-action="focus-prev"' + (idx <= 0 ? ' disabled' : '') + '>‹</button>' +
       '<button class="primary focus-done-btn" type="button" data-action="focus-confirm" data-ex="' + idx + '" data-set="' + setIdx + '" data-client-id="' + escHtml(set.clientId || "") + '"' + (locked || !set.clientId ? " disabled" : "") + '>' + escHtml(doneLabel) + '</button>' +
-      '<button class="secondary focus-nav" type="button" aria-label="Esercizio successivo" data-action="focus-next"' + (idx >= list.length - 1 ? ' disabled' : '') + '>›</button>' +
+      '<button class="secondary focus-nav" type="button" aria-label="› Esercizio successivo" data-action="focus-next"' + (idx >= list.length - 1 ? ' disabled' : '') + '>›</button>' +
       '</div></div>';
   }
 

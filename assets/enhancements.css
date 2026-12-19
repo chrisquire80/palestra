@@ -210,6 +210,7 @@
 .editor .set:not(.is-done) .set-top [data-action="done"] {
   background: rgba(212, 240, 90, 0.16);
   border: 1px solid rgba(212, 240, 90, 0.45);
+  color: var(--ink);
 }
 .kg-quick-row {
   display: flex;
@@ -790,7 +791,7 @@ html[data-theme="light"] .choice.is-on {
   font-weight: 800;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  opacity: 0.72;
+  color: var(--muted);
 }
 .set {
   background: rgba(0, 0, 0, 0.24);
@@ -1464,7 +1465,7 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
 .today-screen .gm-compact { margin: 0; padding: 9px 12px; }
 .gm-compact .gm-top { gap: 6px; flex-wrap: wrap; }
 .gm-compact .gm-top strong { font-size: 1rem; }
-.gm-compact .gm-bar { height: 5px; margin: 5px 0; }
+.gm-compact .gm-bar { display: block; height: 5px; margin: 5px 0; }
 .gm-compact .gm-meta { font-size: .73rem; }
 .today-screen .today-workout { padding: 15px; gap: 5px; }
 .today-screen .today-workout h3 { font-size: 1.55rem; }
@@ -1544,14 +1545,14 @@ html[data-theme="light"] .vol-track { background: #e2e8f0; }
 .editor-operational .set {padding:10px;margin:8px 0;border-radius:14px;}
 .editor-operational .set-top {margin-bottom:5px;gap:4px;}
 .editor-operational .set-head {display:flex; flex-wrap:wrap;align-items:center;gap:3px 6px;}
-.editor-operational .set-head .last-time {flex-basis:100%;margin:0;padding:2px 0;min-height:28px;}
+.editor-operational .set-head .last-time {flex-basis:100%;margin:0;padding:2px 0;min-height:44px;opacity:1;}
 .editor-operational .set-top .text-btn {min-height:44px;padding:6px 12px;}
 .editor-operational .set .field > span {font-size:.73rem;margin-bottom:3px;}
 .editor-operational .set .stepper {min-height:44px;}
 .editor-operational .set .stepper input {min-height:44px;}
 .editor-operational .set .stepper .step {min-height:44px;}
 .editor-operational .set .kg-quick-row {gap:5px;margin-top:3px;}
-.editor-operational .set .kg-quick-btn {min-height:34px;padding:3px 6px;}
+.editor-operational .set .kg-quick-btn {min-height:44px;padding:3px 6px;color:var(--ink);}
 .editor-operational .set-extra summary,.exercise-rest summary,.session-jump summary {cursor:pointer;font-size:.8rem;color:var(--muted);padding:8px 0;}
 .editor-operational .set-extra .extra {margin-top:4px;}
 .editor-operational .session-jump {margin-bottom:6px;}
