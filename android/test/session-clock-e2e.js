@@ -69,8 +69,13 @@ async function run() {
     assert.equal(await page.evaluate(k=>Number(localStorage.getItem(k)),key),start);
     await setTime(20*60000);
     await page.waitForSelector('[data-ex-card="0"] [data-action="done"][data-set="1"]');
-    await page.click('[data-ex-card="0"] [data-action="done"][data-set="1"]');
-    await page.click('#saveBtn');
+    await page.$eval('[data-ex-card="0"] [data-action="done"][data-set="1"]',el=>el.click());
+    const beforeFinal=await page.evaluate(()=>({view,stats:draftSaveStats(ensureDraft(selected)),bar:document.querySelector('.bar')?.textContent,queued:loadQueue().map(q=>({complete:q.payload.complete,date:q.payload.date}))}));
+    console.log("SESSION CLOCK FINAL BEFORE",JSON.stringify(beforeFinal),errors);
+    assert.equal(beforeFinal.stats.unsavedDone,1);assert.equal(beforeFinal.stats.unsavedUndone,0);
+    await page.$eval('#saveBtn',el=>el.click());
+    await page.waitForFunction(()=>view==="confirm" && summary && summary.complete,{timeout:10000}).catch(async e=>{console.log("FINAL ERROR",await page.evaluate(()=>({view,summary,saving,errorText,modal:document.getElementById("modal")?.textContent,queue:loadQueue()})),errors);throw e;});
+    console.log("SESSION CLOCK FINAL AFTER",await page.evaluate(()=>({summary,text:document.querySelector('[data-view-root="confirm"]')?.textContent})),errors);
     await page.waitForSelector('.session-duration-confirm');
     assert.match(await page.$eval('.session-duration-confirm',el=>el.textContent),/00:20:00/);
     const final=await page.evaluate(()=>loadQueue().find(q=>q.payload.complete));

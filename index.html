@@ -2090,7 +2090,7 @@
       if(saved>0 && saved<=now && now-saved<6*3600000)return;
       if(saved>0 && source!=="explicit")return;
       sessionStartedAt=now;
-      try { localStorage.setItem(key,String(now)); localStorage.setItem(key+":source",source||"series"); } catch(err2) { sessionStartedAt=0; }
+      try { localStorage.setItem(key,String(now)); localStorage.setItem(key+":source",saved>0?"restart":source||"series"); } catch(err2) { sessionStartedAt=0; }
     }
     function clearSessionStart(code,date,expectedStart) {
       sessionStartedAt=0;
@@ -2114,7 +2114,7 @@
     }
     function sessionClockText(win) {
       if(!validClock(win))return "Durata non registrata";
-      var from=win.source==="series" ? "Dalla prima serie confermata" : win.source==="legacy" ? "Cronometro registrato" : "Durata cronometrata";
+      var from=win.source==="series" ? "Dalla prima serie confermata" : win.source==="legacy" ? "Cronometro registrato" : win.source==="restart" ? "Dal riavvio del cronometro" : "Durata cronometrata";
       return from+" · "+formatSessionClock(win.end-win.start);
     }
     function rememberSessionClock(win,code,date,savedMap,removedRows) {
@@ -3706,7 +3706,7 @@
 
     function sessionClockLabel() {
       var now=Date.now(), win=clockWindow(selected,dateValue,now,0),start=win&&win.start;
-      var pending=pendingSessionClock(selected,dateValue), frozen=sessionClockSaving || (pending && pending.sessionClock);
+      var pending=pendingSessionClock(selected,dateValue), frozen=(sessionClockSaving && sessionClockSaving.code===selected && sessionClockSaving.date===dateValue ? sessionClockSaving:null) || (pending && pending.sessionClock);
       if(validClock(frozen))return '<span class="session-elapsed">Sessione · <b class="tabular-nums">'+formatSessionClock(frozen.end-frozen.start)+'</b></span>';
       if(pending)return '<span class="muted">Sessione in attesa di sincronizzazione</span>';
       if(start)return '<span class="session-elapsed">Sessione · <b class="tabular-nums" data-session-elapsed="'+start+'">'+formatSessionClock(now-start)+'</b></span>';
@@ -10809,6 +10809,7 @@
         summary = withCumulativeSummary(null, sentStats, list, savedCode, dateValue, { partial: isPartial, complete: isComplete });
         summary.queued = true;
         summary.sessionClock=stopwatch;
+        viewNeedsPaint.confirm=true;
         viewNeedsPaint.history=true;
         prs = [];
         render();
@@ -10905,6 +10906,7 @@
       }
       requestId = "";
       view = "confirm";
+      viewNeedsPaint.confirm=true;
       render();
       if (!summary.replayed) {
         pulseTrainingProgress(".confirm .stat");
