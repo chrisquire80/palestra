@@ -1,0 +1,69 @@
+name: Verify session clock candidate
+
+on:
+  push:
+    branches: [verify/session-clock-1.0.50]
+
+jobs:
+  js-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Syntax check core JS files
+        run: |
+          node --check assets/calc.js
+          node --check assets/enhancements.js
+          node --check assets/coach.js
+          node --check assets/data.js
+          node --check assets/dashboard.js
+          node --check assets/progress.js
+          node --check assets/trainer-report.js
+          node --check assets/calorie-balance.js
+          node --check sw.js
+          node --check test/sw-update-toast-e2e.js
+      - name: Run portable JS unit tests
+        run: |
+          node android/test/calc-test.js
+          node android/test/progress-overview-test.js
+          node android/test/enhancements-test.js
+          node android/test/recovery-calendar-test.js
+          node android/test/session-snapshot-test.js
+          node android/test/trainer-report-test.js
+          node android/test/calorie-balance-test.js
+          node android/test/dashboard-test.js
+          node android/test/duration-regression-test.js
+          node android/test/offline-completion-regression-test.js
+          node android/test/sync-durable-regression-test.js
+          node android/test/progression-regression-test.js
+          node android/test/muscle-volume-test.js
+          node android/test/recovery-observations-test.js
+          node android/test/energy-attribution-test.js
+          node android/test/balance-history-test.js
+          node android/test/balance-history-test.js
+          node android/test/energy-attribution-test.js
+      - name: Install puppeteer-core for browser E2E
+        run: npm install --no-save puppeteer-core
+      - name: Run browser E2E smoke & chart export tests
+        run: |
+          CHROME_PATH=$(which google-chrome-stable || which google-chrome)
+          CHROME_PATH="$CHROME_PATH" node android/test/session-clock-e2e.js
+          CHROME_PATH="$CHROME_PATH" node android/test/pwa-smoke-e2e-test.js
+          CHROME_PATH="$CHROME_PATH" node android/test/pwa-export-chart-test.js
+          CHROME_PATH="$CHROME_PATH" node test/sw-update-toast-e2e.js
+          CHROME_PATH="$CHROME_PATH" node android/test/queue-regression-e2e.js
+
+  android-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Debug build and unit tests
+        working-directory: android
+        run: ./gradlew testReleaseUnitTest assembleRelease --no-daemon
