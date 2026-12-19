@@ -98,7 +98,7 @@ async function run() {
     const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('palestra-session-duration-v1'))['2026-12-19|A'][0]);
     assert.equal(record.end,start+20*60000);
     await page.waitForSelector('.session-duration');
-    assert.deepEqual(await page.$eval('.session-duration',els=>els.map(el=>el.textContent)).then(x=>x.sort()),['Durata cronometrata · 00:20:00','Durata non registrata'].sort());
+    assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll('.session-duration'),el=>el.textContent).sort()),['Durata cronometrata · 00:20:00','Durata non registrata'].sort());
     assert.deepEqual(errors,[]);
     console.log('PASS real entrypoint, no browse start, guide clock, reload, partial offline, final snapshot, delayed replay and diary');
   } finally { if(browser) await browser.close(); await new Promise(r=>server.close(r)); }
