@@ -1,0 +1,33 @@
+name: Palestra public deployment smoke
+on:
+  push:
+    branches: ['verify/palestra-web-3.53.4']
+permissions:
+  contents: read
+jobs:
+  public-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '85b44560f784662e57bdb9ad981a625d7d261e31'
+      - name: Confirm HTTPS, cache version, and exact published assets
+        run: |
+          set -euo pipefail
+          BASE=https://chrisquire80.github.io/palestra
+          for attempt in $(seq 1 12); do
+            if curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "$BASE/?version=3.53.4&attempt=$attempt" -o "$RUNNER_TEMP/palestra-landing.html" &&
+               grep -Fq 'v3.53.4</span>' "$RUNNER_TEMP/palestra-landing.html"; then break; fi
+            sleep 10
+          done
+          grep -Fq 'v3.53.4</span>' "$RUNNER_TEMP/palestra-landing.html"
+          grep -Fq 'assets/enhancements.css?v=3.53.4' "$RUNNER_TEMP/palestra-landing.html"
+          grep -Fq 'assets/enhancements.js?v=3.53.4' "$RUNNER_TEMP/palestra-landing.html"
+          grep -Fq 'assets/coach.js?v=3.53.4' "$RUNNER_TEMP/palestra-landing.html"
+          for file in sw.js assets/enhancements.css assets/enhancements.js assets/coach.js; do
+            curl -fsSL --max-time 25 -H 'Cache-Control: no-cache' "$BASE/$file?v=3.53.4" -o "$RUNNER_TEMP/served"
+            cmp "$file" "$RUNNER_TEMP/served"
+            echo "Exact published bytes: $file"
+          done
+          grep -Fq 'palestra-shell-v3.53.4' sw.js
+          echo "Public HTTPS landing, changed assets and service worker at 3.53.4"
