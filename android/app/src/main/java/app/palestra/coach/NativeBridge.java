@@ -147,7 +147,19 @@ final class NativeBridge {
      * che la pagina rilegge. Non viene scritto nei log.
      */
     @JavascriptInterface
-    public void armSet(String json, String token) { SetLog.arm(app, json, token); }
+    public void armSet(String json, String token) {
+        // Cached versions of the Web called this only after «Fatto». Do not revive that offer.
+        SetLog.clearLegacyAction(app);
+    }
+
+    @JavascriptInterface
+    public boolean armReadySet(String json, String token) { return SetLog.armReady(app, json, token); }
+
+    @JavascriptInterface
+    public void syncReadySet() { RestNotifier.refreshSetDone(app); }
+
+    @JavascriptInterface
+    public void clearReadySet() { SetLog.clearReady(app); }
 
     @JavascriptInterface
     public void releaseSet(String clientId) { SetLog.release(app, clientId); }

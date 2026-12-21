@@ -22,6 +22,13 @@ public final class SetDoneCopy {
         return restRunning && endAt > now && visible(status);
     }
 
+    /** Same guard for posting and tapping. Never act on a yesterday/legacy/in-flight set. */
+    static boolean canOfferReady(String status, boolean readyMode, String date, String today,
+                                 boolean restRunning, long endAt, long now) {
+        return readyMode && SetLogMachine.ARMED.equals(status) && today.equals(date)
+                && !(restRunning && endAt > now);
+    }
+
     /** Su «ok» il tasto non c'e': la serie e' gia' registrata. Un tocco durante l'invio non parte una seconda richiesta. */
     public static boolean tappable(String status) {
         return SetLogMachine.ARMED.equals(status) || SetLogMachine.SENDING.equals(status)

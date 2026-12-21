@@ -15,11 +15,12 @@ import org.json.JSONObject;
 final class SetLog {
     private static final String PREFS = "setlog";
     private static final Object LOCK = new Object();
+    private static String executingRequest = ""; // guarded by LOCK, independent of persisted crash state
 
     private SetLog() {}
 
-    static void arm(Context ctx, String json, String token) {
-        if (json == null || token == null || token.isEmpty()) return;
+    static boolean armReady(Context ctx, String json, String token) {
+        if (json == null || token == null || token.isEmpty()) return false;
         try {
             JSONObject o = new JSONObject(json);
             String requestId = o.optString("requestId", "");
@@ -28,16 +29,16 @@ final class SetLog {
             String workout = o.optString("workout", "");
             String name = clip(o.optString("name", ""), 80);
             int serie = o.optInt("serie", 0);
-            if (!requestId.matches("[A-Za-z0-9._:-]{8,80}")) return;
-            if (!clientId.matches("[A-Za-z0-9._:-]{4,40}")) return;
-            if (!date.matches("\\d{4}-\\d{2}-\\d{2}")) return;
-            if (workout.isEmpty() || workout.length() > 8 || serie < 1 || serie > 99) return;
-            if (name.isEmpty()) return;
+            if (!requestId.matches("[A-Za-z0-9._:-]{8,80}")) return false;
+            if (!clientId.matches("[A-Za-z0-9._:-]{4,40}")) return false;
+            if (!date.matches("\\d{4}-\\d{2}-\\d{2}")) return false;
+            if (workout.isEmpty() || workout.length() > 8 || serie < 1 || serie > 99) return false;
+            if (name.isEmpty() || o.optBoolean("done", false) || !today().equals(date)) return false;
             synchronized (LOCK) {
                 SharedPreferences p = prefs(ctx);
-                if (SENDING(p) && System.currentTimeMillis() - p.getLong("p_sending", 0) < SetLogMachine.SENDING_STALE_MS) {
-                    return;
-                }
+                reapInterrupted(p);
+                if (SENDING(p)) return false;
+                if (isAlreadyLogged(p, clientId)) return false;
                 p.edit()
                         .putString("p_request", requestId)
                         .putString("p_client", clientId)
@@ -50,13 +51,60 @@ final class SetLog {
                         .putString("p_rir", clip(o.optString("rir", ""), 24))
                         .putString("p_note", clip(o.optString("note", ""), 300))
                         .putInt("p_goal", Math.max(0, Math.min(7, o.optInt("weeklyGoal", 0))))
+                        .putBoolean("p_ready", true)
                         .putString("p_status", SetLogMachine.ARMED)
                         .putLong("p_sending", 0)
                         .putString("p_token", token)
                         .apply();
             }
-            RestNotifier.refresh(ctx);
+            RestNotifier.refreshSetDone(ctx);
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+
+    static void clearLegacyAction(Context ctx) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(ctx);
+            if (p.getBoolean("p_ready", false)) return;
+            if (SetLogMachine.ARMED.equals(p.getString("p_status", ""))) clearPending(p);
+            RestNotifier.cancelSetDone(ctx);
+        }
+    }
+
+    static void clearReady(Context ctx) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(ctx);
+            if (p.getBoolean("p_ready", false) && SetLogMachine.ARMED.equals(p.getString("p_status", ""))) {
+                clearPending(p);
+            }
+            RestNotifier.cancelSetDone(ctx);
+        }
+    }
+
+    private static boolean isAlreadyLogged(SharedPreferences p, String clientId) {
+        // Keep a receipt until Web consumes it. Do not let a stale render overwrite it.
+        try {
+            JSONArray done = new JSONArray(p.getString("done", "[]"));
+            for (int i = 0; i < done.length(); i++) {
+                JSONObject item = done.optJSONObject(i);
+                if (item != null && clientId.equals(item.optString("clientId"))) return true;
+            }
         } catch (Exception ignored) {}
+        return false;
+    }
+
+    private static void reapInterrupted(SharedPreferences p) {
+        if (SENDING(p) && executingRequest.isEmpty()
+                && System.currentTimeMillis() - p.getLong("p_sending", 0) >= SetLogMachine.SENDING_STALE_MS) {
+            movePendingToDone(p, "error", false, "Invio interrotto");
+            clearPending(p);
+        }
+    }
+
+    static String today() {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("Europe/Rome"));
+        return f.format(new java.util.Date());
     }
 
     /** Toglie la serie armata se non c'e' gia' una scrittura in corso. */
@@ -70,7 +118,7 @@ final class SetLog {
                 return true;
             }
             if (!armedClient.equals(clientId)) return true;
-            if (!machine(p).canRelease(System.currentTimeMillis())) return false;
+            if (!executingRequest.isEmpty() || !machine(p).canRelease(System.currentTimeMillis())) return false;
             clearPending(p);
             // Do not rely on refreshing the countdown: it may be changing on another thread.
             RestNotifier.cancelSetDone(ctx);
@@ -83,7 +131,8 @@ final class SetLog {
         synchronized (LOCK) {
             SharedPreferences p = prefs(ctx);
             String st = p.getString("p_status", SetLogMachine.NONE);
-            if (SetLogMachine.SENDING.equals(st)) return;
+            if (SetLogMachine.SENDING.equals(st)
+                    || (p.getBoolean("p_ready", false) && SetLogMachine.ARMED.equals(st))) return;
             if (SetLogMachine.ERROR.equals(st)) {
                 movePendingToDone(p, "error", false, p.getString("p_error", "Registrazione non riuscita"));
                 tell = true;
@@ -111,7 +160,8 @@ final class SetLog {
 
     private static Face readFace(SharedPreferences p) {
         return new Face(p.getString("p_status", SetLogMachine.NONE), p.getString("p_name", ""),
-                p.getInt("p_serie", 0), p.getString("p_reps", ""), p.getString("p_kg", ""), p.getString("p_rir", ""), p.getString("p_request", ""));
+                p.getInt("p_serie", 0), p.getString("p_reps", ""), p.getString("p_kg", ""), p.getString("p_rir", ""),
+                p.getString("p_request", ""), p.getBoolean("p_ready", false), p.getString("p_date", ""));
     }
 
     static final class Face {
@@ -123,7 +173,11 @@ final class SetLog {
         final String rir;
         final String requestId;
 
-        Face(String status, String name, int serie, String reps, String kg, String rir, String requestId) {
+        final boolean readyMode;
+        final String date;
+
+        Face(String status, String name, int serie, String reps, String kg, String rir, String requestId,
+             boolean readyMode, String date) {
             this.status = status == null || status.isEmpty() ? SetLogMachine.NONE : status;
             this.name = name == null ? "" : name;
             this.serie = serie;
@@ -131,6 +185,8 @@ final class SetLog {
             this.kg = kg == null ? "" : kg;
             this.rir = rir == null ? "" : rir;
             this.requestId = requestId == null ? "" : requestId;
+            this.readyMode = readyMode;
+            this.date = date;
         }
     }
 
@@ -138,6 +194,7 @@ final class SetLog {
         synchronized (LOCK) {
             try {
                 SharedPreferences p = prefs(ctx);
+                reapInterrupted(p);
                 JSONObject root = new JSONObject();
                 String st = p.getString("p_status", SetLogMachine.NONE);
                 if (!SetLogMachine.NONE.equals(st) && !p.getString("p_client", "").isEmpty()) {
@@ -181,19 +238,17 @@ final class SetLog {
             SharedPreferences p = prefs(app);
             SetLogMachine m = machine(p);
             RestState rest = RestState.load(app);
-            if (!rest.running || rest.endAt <= System.currentTimeMillis()) return;
-            String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
-            if (!today.equals(p.getString("p_date", ""))) return;
-            if (!m.onNotificationTap(expectedRequest, System.currentTimeMillis())) {
-                RestNotifier.refresh(app);
-                return;
-            }
+            long now = System.currentTimeMillis();
+            if (!SetDoneCopy.canOfferReady(m.status, p.getBoolean("p_ready", false),
+                    p.getString("p_date", ""), today(), rest.running, rest.endAt, now)) return;
+            if (!executingRequest.isEmpty() || !m.onNotificationTap(expectedRequest, now)) return;
             p.edit().putString("p_status", SetLogMachine.SENDING).putLong("p_sending", m.sendingAt).apply();
             token = p.getString("p_token", "");
             if (token == null || token.isEmpty()) {
                 p.edit().putString("p_status", SetLogMachine.ERROR).apply();
                 movePendingToDone(p, "error", false, "Manca la configurazione");
-                RestNotifier.refresh(app);
+                clearPending(p);
+                RestNotifier.refreshSetDone(app);
                 MainActivity.notifyJs("palestraSetLogged", null);
                 return;
             }
@@ -201,13 +256,19 @@ final class SetLog {
                     p.getString("p_workout", ""), p.getString("p_name", ""), p.getString("p_client", ""),
                     p.getInt("p_serie", 1), p.getString("p_reps", ""), p.getString("p_kg", ""),
                     p.getString("p_rir", ""), p.getString("p_note", ""), p.getInt("p_goal", 0), false);
+            executingRequest = expectedRequest;
         }
-        RestNotifier.refresh(app);
-        PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
-        PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "palestra:setlog");
-        wl.setReferenceCounted(false);
-        wl.acquire(45000L);
+        RestNotifier.refreshSetDone(app);
+        PowerManager.WakeLock wl = null;
         try {
+            PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                try {
+                    wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "palestra:setlog");
+                    wl.setReferenceCounted(false);
+                    wl.acquire(45000L);
+                } catch (RuntimeException ignored) {}
+            }
             GasClient.Reply reply = GasClient.post(body);
             synchronized (LOCK) {
                 SharedPreferences p = prefs(app);
@@ -217,15 +278,17 @@ final class SetLog {
                     movePendingToDone(p, "ok", reply.replayed, "");
                 } else {
                     String err = reply.needsConfirm ? "Conferma nell’app" : (reply.error.isEmpty() ? "Registrazione non riuscita" : reply.error);
-                    // Resta in pending (stesso requestId) finche' il recupero e' aperto: un altro tocco riprova.
-                    // A recupero finito, clearArmed sposta l'errore nella coda che la PWA reinvia.
-                    p.edit().putString("p_status", SetLogMachine.ERROR).apply();
-                    p.edit().putString("p_error", strip(err, p.getString("p_token", ""))).apply();
+                    // On failure the Web can durably accept the same request; no stale retry action.
+                    movePendingToDone(p, "error", false, strip(err, p.getString("p_token", "")));
+                    clearPending(p);
                 }
             }
         } finally {
-            try { wl.release(); } catch (Exception ignored) {}
-            RestNotifier.refresh(app);
+            synchronized (LOCK) {
+                if (expectedRequest.equals(executingRequest)) executingRequest = "";
+            }
+            if (wl != null) try { wl.release(); } catch (Exception ignored) {}
+            RestNotifier.refreshSetDone(app);
             MainActivity.notifyJs("palestraSetLogged", null);
         }
     }
@@ -283,7 +346,7 @@ final class SetLog {
                 .remove("p_name").remove("p_serie").remove("p_reps").remove("p_kg")
                 .remove("p_rir").remove("p_note").remove("p_goal").remove("p_token")
                 .putString("p_status", SetLogMachine.NONE).putLong("p_sending", 0)
-                .remove("p_error")
+                .remove("p_error").remove("p_ready")
                 .apply();
     }
 

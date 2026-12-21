@@ -135,7 +135,7 @@ final class RestNotifier {
     static Notification buildCountdown(Context ctx, RestState s) {
         long now = System.currentTimeMillis();
         SetLog.Face face = SetLog.face(ctx);
-        boolean showLoad = SetDoneCopy.visible(face.status);
+        boolean showLoad = !face.readyMode && SetDoneCopy.visible(face.status);
         int barTotal = RestProgress.barTotal(s.totalSec, s.endAt, now);
         int elapsed = RestProgress.elapsed(s.totalSec, s.endAt, now);
         Notification.Builder b = new Notification.Builder(ctx, CH_COUNT)
@@ -181,7 +181,7 @@ final class RestNotifier {
     static void refresh(Context ctx) {
         RestState snap = snapshot(ctx);
         if (snap == null || !snap.running) {
-            cancelSetDone(ctx);
+            refreshSetDone(ctx);
             return;
         }
         boolean still;
@@ -194,7 +194,7 @@ final class RestNotifier {
         if (!still) return;
         ensureChannels(ctx);
         publish(ctx, snap, buildCountdown(ctx, snap));
-        postSetDone(ctx);
+        refreshSetDone(ctx);
     }
 
     /**
@@ -219,14 +219,15 @@ final class RestNotifier {
      * finche' non e' gia' registrata: allora apre l'app. Importanza DEFAULT, senza promozione,
      * cosi' non ruba il chip del cronometro. Non e' ongoing: un ongoing non promosso su Android 16 resta nella tendina.
      */
-    private static void postSetDone(Context ctx) {
+    static void refreshSetDone(Context ctx) {
         // Keep the SetLog lock through notify/cancel, not just through Face creation.
         SetLog.withNotificationFace(ctx, face -> postSetDone(ctx, face));
     }
 
     private static void postSetDone(Context ctx, SetLog.Face face) {
         RestState currentRest = snapshot(ctx);
-        if (!SetDoneCopy.canPost(face.status, currentRest.running, currentRest.endAt, System.currentTimeMillis())) {
+        if (face.requestId.isEmpty() || !SetDoneCopy.canOfferReady(face.status, face.readyMode, face.date,
+                SetLog.today(), currentRest.running, currentRest.endAt, System.currentTimeMillis())) {
             cancelSetDone(ctx);
             return;
         }
@@ -348,7 +349,8 @@ final class RestNotifier {
             snap = s.copy();
         }
         publish(ctx, snap, buildCountdown(ctx, snap));
-        if (syncSet) postSetDone(ctx);
+        // Even manual realignment can put the session back into recovery after expiry.
+        if (syncSet || endAt > System.currentTimeMillis()) cancelSetDone(ctx);
         touchSurfaces(ctx);
         SessionNotifier.onRestBoundary(ctx);
     }
@@ -387,7 +389,7 @@ final class RestNotifier {
             nm.cancel(ID_DONE);
         }
         SetLog.clearArmed(ctx);
-        cancelSetDone(ctx);
+        refreshSetDone(ctx);
         touchSurfaces(ctx);
         SessionNotifier.onRestBoundary(ctx);
     }
@@ -424,14 +426,14 @@ final class RestNotifier {
         }
         if (!ended) { whenFinished.run(); return; }
         SetLog.Face face = SetLog.face(ctx);
-        String watchDetail = SetDoneCopy.visible(face.status)
+        String watchDetail = !face.readyMode && SetDoneCopy.visible(face.status)
                 ? CountdownDetail.load(face.reps, face.kg, face.rir) : "";
         SetLog.clearArmed(ctx);
         ensureChannels(ctx);
         touchSurfaces(ctx);
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.cancel(ID_COUNT);
-        cancelSetDone(ctx);
+        refreshSetDone(ctx);
         IslandOverlay.showDoneFlash(ctx);
         boolean notifOn = nm.areNotificationsEnabled();
         boolean watchOnly = RestPrefs.isWatchOnly(ctx);

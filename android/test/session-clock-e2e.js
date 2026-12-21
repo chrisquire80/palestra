@@ -135,8 +135,45 @@ async function run() {
     assert.equal(record.end,start+20*60000);
     await page.waitForSelector('.session-duration');
     assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll('.session-duration'),el=>el.textContent).sort()),['Durata cronometrata · 00:20:00','Durata non registrata'].sort());
+    await page.evaluate(()=>{
+      // Native bridge double: unit tests cover Android notification policy, this tests the actual web call sequence.
+      const mock = window.readyProbe = {pending:null, resting:false, actions:[]};
+      window.PalestraNative = {
+        version:()=>6,
+        getSetLog:()=>JSON.stringify({pending:mock.pending,done:[]}),
+        startRest(){mock.resting=true;mock.actions.push('rest');},
+        stopRest(){mock.resting=false;mock.actions.push('stop-rest');},
+        armReadySet(raw){
+          mock.pending={...JSON.parse(raw),status:'armed'};
+          mock.actions.push('arm:'+mock.pending.clientId);return true;
+        },
+        clearReadySet(){mock.pending=null;mock.actions.push('clear');},
+        releaseSet(id){if(mock.pending?.clientId===id){mock.pending=null;mock.actions.push('release:'+id);}},
+        setSession(){}
+      };
+      selected='A';dateValue=todayIso();drafts={A:[{name:'Panca',muscle:'Petto',sets:[
+        {clientId:'ready-first-1',reps:'8',kg:'40',done:false},
+        {clientId:'ready-second-2',reps:'8',kg:'40',done:false}
+      ]}]};
+      view='today';render(true);
+    });
+    await page.$eval('.today-start[data-action="start-workout"]',el=>el.click());
+    const beforeReady=await page.evaluate(()=>({id:readyProbe.pending?.clientId,request:readyProbe.pending?.requestId,resting:readyProbe.resting}));
+    assert.equal(beforeReady.id,'ready-first-1');
+    assert.ok(beforeReady.request);assert.equal(beforeReady.resting,false);
+    await page.$eval('[data-ex-card="0"] [data-action="done"][data-set="0"]',el=>el.click());
+    const afterReady=await page.evaluate(()=>({id:readyProbe.pending?.clientId,request:readyProbe.pending?.requestId,resting:readyProbe.resting,actions:readyProbe.actions}));
+    assert.equal(afterReady.id,'ready-second-2');
+    assert.notEqual(afterReady.request,beforeReady.request);
+    assert.equal(afterReady.resting,true);
+    assert.ok(afterReady.actions.indexOf('release:ready-first-1') < afterReady.actions.indexOf('rest'));
+    await page.$eval('#timerBar [data-action="rest-skip"]',el=>el.click());
+    assert.equal(await page.evaluate(()=>readyProbe.resting),false);
+    assert.equal(await page.evaluate(()=>readyProbe.pending?.clientId),'ready-second-2');
+    await page.$eval('[data-ex-card="0"] [data-action="done"][data-set="1"]',el=>el.click());
+    assert.deepEqual(await page.evaluate(()=>({pending:readyProbe.pending,resting:readyProbe.resting})),{pending:null,resting:true});
     assert.deepEqual(errors,[]);
-    console.log('PASS real entrypoint, no browse start, guide clock, reload, partial offline, final snapshot, delayed replay and diary');
+    console.log('PASS real entrypoint, guide clock, resume offline, delayed replay, ready-series notification and rest');
   } finally { if(browser) await browser.close(); await new Promise(r=>server.close(r)); }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

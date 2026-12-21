@@ -2340,34 +2340,63 @@
       return out;
     }
 
-    function nativeArmSet(exIndex, setIndex) {
+    function nativeReleaseSet(clientId) {
       var n = nativeV3();
-      if (!n || typeof n.armSet !== "function") return;
-      var list = ensureDraft(selected);
-      var ex = list[exIndex];
-      var set = ex && ex.sets ? ex.sets[setIndex] : null;
-      if (!ex || !set || set.saved || set.queued || !set.done) {
-        try { if (n.releaseSet) n.releaseSet(set && set.clientId || ""); } catch (err) {}
-        return;
+      if (!n || !clientId || typeof n.releaseSet !== "function") return;
+      try { n.releaseSet(clientId); } catch (err) {}
+    }
+
+    var readySetSignature = null;
+    function nativeSyncReadySet() {
+      var n = nativeV3();
+      if (!n || !queueHydrated || !data) return false;
+      var packet = {};
+      try { if (typeof n.getSetLog === "function") packet = JSON.parse(n.getSetLog() || "{}") || {}; } catch (err) {}
+      var pending = packet.pending;
+      if (typeof n.armReadySet !== "function" || typeof n.clearReadySet !== "function") {
+        // Old Android: don't offer the obsolete action after «Fatto». Keep native writes/results intact.
+        if (pending && pending.status === "armed") nativeReleaseSet(pending.clientId);
+        return false;
       }
-      if (dateValue !== todayIso() || !getToken()) return;
+
+      var clock = dateValue === todayIso() && clockWindow(selected, dateValue, Date.now(), 0);
+      var list = clock && !saving && view !== "confirm" && !pendingSessionClock(selected,dateValue) ? drafts[selected] : null;
+      var pe = window.PalestraEnhancements;
+      var idx = -1;
+      if (list && pe && typeof pe.nextIncompleteExerciseIndex === "function") {
+        idx = pe.nextIncompleteExerciseIndex(list, focusModeOpen ? focusExIndex : 0);
+      }
+      var ex = idx < 0 ? null : list[idx];
+      var token = getToken();
+      if (!ex || !token) {
+        if (pending || readySetSignature !== null) {
+          try { n.clearReadySet(); } catch (err2) {}
+        }
+        readySetSignature = null;
+        return false;
+      }
+      // Consume/hand off previous writes before arming another action or reusing its ID.
+      if ((pending && ["sending","ok","error"].indexOf(pending.status) >= 0) || (packet.done || []).length) return false;
+      var ix = ex.sets.findIndex(function (st) { return st && !st.done && !st.saved && !st.queued; });
+      if (ix < 0) return false;
+      var set = ex.sets[ix];
       if (!set.clientId) set.clientId = newSetId();
-      if (!set.logRequestId) set.logRequestId = newRequestId();
-      persistDrafts();
-      var body = {
-        requestId: set.logRequestId,
-        clientId: set.clientId,
-        date: dateValue,
-        workout: selected,
-        name: ex.name,
-        serie: setIndex + 1,
-        reps: set.reps == null ? "" : String(set.reps),
-        kg: set.kg == null ? "" : String(set.kg),
-        rir: set.rir || "",
-        note: set.note || "",
+      if (!set.logRequestId) {
+        set.logRequestId = newRequestId();
+        if (!persistDrafts()) { set.logRequestId = ""; return false; }
+      }
+      var body = JSON.stringify({
+        requestId: set.logRequestId, clientId: set.clientId, date: dateValue, workout: selected,
+        name: ex.name, serie: ix + 1, reps: set.reps == null ? "" : String(set.reps),
+        kg: set.kg == null ? "" : String(set.kg), rir: set.rir || "", note: set.note || "",
         weeklyGoal: gmCfg.goal || 0
-      };
-      try { n.armSet(JSON.stringify(body), getToken()); } catch (err2) {}
+      });
+      if (readySetSignature === body && pending && pending.status === "armed" && pending.requestId === set.logRequestId) return true;
+      try {
+        if (!n.armReadySet(body, token)) return false;
+        readySetSignature = body;
+        return true;
+      } catch (err3) { return false; }
     }
 
     function nativeInflightIds() {
@@ -2469,11 +2498,13 @@
             enqueueSetLog(failed).then(function (durable) {
               if (durable && n.ackSetLog) n.ackSetLog(failed.clientId);
               if (durable && (view === "editor" || view === "settings")) render(true);
+              else if (durable) nativeSyncSession();
             }).catch(function () {}).finally(function () { delete nativeHandoffPending[failed.clientId]; });
           })(item);
         }
       }
       if (changed && (view === "editor" || view === "settings")) render(true);
+      else if (changed || items.length) nativeSyncSession();
     }
 
     function latestBodyWeightKg() {
@@ -2628,10 +2659,12 @@
 
     var sessionSnapSent = "";
     function nativeSyncSession() {
+      var hasSetAction = nativeSyncReadySet();
       var n = nativeV5();
       if (!n || typeof n.setSession !== "function" || !data) return;
       var raw = "";
-      try { raw = JSON.stringify(sessionSnapshot()); } catch (err) { return; }
+      // Don't duplicate the active series in two separate notifications. Keep the final save prompt.
+      try { raw = JSON.stringify(hasSetAction ? { active:false } : sessionSnapshot()); } catch (err) { return; }
       if (raw === sessionSnapSent) return;
       sessionSnapSent = raw;
       try { n.setSession(raw); } catch (err2) { sessionSnapSent = ""; }
@@ -2838,6 +2871,7 @@
     function restoreRest(source) {
       restSyncNative();
       nativeConsumeSetLog();
+      nativeSyncSession();
       var st = readRestState();
       var now = Date.now();
       if (!st) {
@@ -8809,7 +8843,7 @@
         var nInfo = nativeNotifInfo();
         var nProblem = nativeNotifProblem(nInfo);
         lockHtml = '<p class="muted rest-note">App Android: il conto alla rovescia del recupero è nativo, sul blocco schermo, con −15s/+15s/Ferma. Suono e vibrazione partono a fine recupero e non abbassano la musica.</p>' +
-          (nativeV3() ? '<p class="muted rest-note">Se hai appena toccato «Fatto», sul blocco schermo c’è anche «Serie fatta»: scrive quella serie nel foglio. Un secondo tocco non la duplica.</p>' : '') +
+          (nativeV3() && typeof nativeV3().armReadySet === "function" ? '<p class="muted rest-note">«Serie fatta» appare per la serie ancora da fare. Si chiude appena tocchi «Fatto» nell’app; durante il recupero resta il timer. Se usi la notifica, quella serie viene registrata dal blocco schermo.</p>' : '') +
           (nativeV5() ? '<p class="muted rest-note">Mentre la sessione è aperta, una notifica dice l’esercizio e la serie, per esempio «Panca piana, serie 3 di 4». Durante il recupero quella notifica si toglie e resta il conto alla rovescia, con −15s, +15s e Ferma. Si chiude quando salvi o finisci.</p>' : '') +
           (nInfo ? '<p class="muted rest-note">' + esc(nProblem || "Notifiche del conto alla rovescia: attive.") + "</p>" +
             '<div class="remind-notify"><button class="secondary" type="button" data-action="native-test-countdown">Prova sul blocco schermo (20 s)</button>' +
@@ -9647,7 +9681,7 @@
       if (!set || set.saved || set.queued) return;
       set[input.dataset.field] = input.value;
       persistDrafts();
-      if (set.done && !set.saved && !set.queued) nativeArmSet(Number(input.dataset.ex), Number(input.dataset.set));
+      if (!set.done && !set.saved && !set.queued) nativeSyncSession();
     }
 
     function onClick(event) {
@@ -10117,6 +10151,7 @@
         doneSet.done = !doneSet.done;
         var scrollToExIdx = -1;
         if (doneSet.done) {
+          nativeReleaseSet(doneSet.clientId);
           var doneEx = curList[exIdxDone];
           haptic(24);
           var peDone = window.PalestraEnhancements;
@@ -10128,7 +10163,6 @@
           }
           markSessionStart("series");
           recordSeriesTime(savedSessionKey(),doneEx.name,doneSet.clientId);
-          nativeArmSet(exIdxDone, setIdxDone);
         } else {
           var tm=loadJsonPref("palestra-set-times")||{};if(tm[savedSessionKey()]){tm[savedSessionKey()]=tm[savedSessionKey()].filter(function(r){return r.id!==doneSet.clientId;});try{localStorage.setItem("palestra-set-times",JSON.stringify(tm));}catch(e){}}
           haptic(10);
@@ -11202,6 +11236,8 @@
         render(true);
       }
       updateConnectionUi();
+      nativeConsumeSetLog();
+      nativeSyncSession();
       flushQueue();
       startReminderClock();
       ensureFlushTimer();

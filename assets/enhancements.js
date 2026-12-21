@@ -1242,7 +1242,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
-    {version:"v3.53.7",date:"21 dicembre 2026",title:"Riprendi da dove eri rimasto",items:["Dopo la riapertura, Riprendi allenamento va alla prima serie ancora da fare, saltando esercizi completati, saltati e in coda.","Apri Diario e Continua la sessione sono subito sotto l’esito del salvataggio."]},
+    {version:"v3.53.7",date:"21 dicembre 2026",title:"Riprendi da dove eri rimasto",items:["Dopo la riapertura, Riprendi allenamento va alla prima serie ancora da fare, saltando esercizi completati, saltati e in coda.","Apri Diario e Continua la sessione sono subito sotto l’esito del salvataggio.","Su Android 1.0.53, Serie fatta è disponibile prima della conferma; durante il recupero resta il timer."]},
     {version:"v3.53.6",date:"21 dicembre 2026",title:"Allenamento guidato più leggibile",items:["Serie in corso e timer di recupero più visibili, con indicazione della prossima serie.","Oggi mostra l’azione utile: inizia, riprendi, concludi o apri il Diario.","Riepilogo con stato di sincronizzazione distinto e sezioni Progressi, Dieta e Altro più semplici."]},
     {version:"v3.53.5",date:"19 dicembre 2026",title:"Oggi, l’allenamento a colpo d’occhio",items:["Il primo esercizio da svolgere è visibile prima di aprire la scheda.","Etichette più leggibili nella barra; il Coach raggruppa i dettagli quando mancano dati."]},
     {version:"v3.53.4",date:"19 dicembre 2026",title:"Palestra web più accessibile",items:["Migliorato il contrasto di etichette e comandi di allenamento nei temi chiaro e scuro.","Controlli più chiari per lettori di schermo e navigazione da tastiera nel calendario. Cronometro e salvataggi invariati."]},
