@@ -1979,3 +1979,34 @@
 .bar .session-clock-group{flex:1;min-width:0}
 .bar .session-clock button{max-width:100%;padding:0 6px;white-space:normal}
 .session-elapsed{font-variant-numeric:tabular-nums;white-space:normal}
+
+/* UX: progressi, dieta e impostazioni */
+.progress-focus-card { display: grid; justify-items: start; gap: .5rem; }
+.progress-focus-card :is(h3,p) { margin: 0; overflow-wrap: anywhere; }
+.progress-focus-result { font-size: clamp(1.3rem, 5vw, 2rem); font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.progress-diary-entry { margin-top: .25rem; min-height: 44px; }
+.weight-flow :is(.subnav button,.meal-check) { min-height: 44px; }
+.weight-flow .meal-check { margin-block: .5rem; text-align: start; }
+.weight-flow :is(.diet-week,.diet-balance), .settings-disclosure { margin-block: .75rem; }
+:is(.diet-week,.diet-balance) > summary, .settings-disclosure > summary {
+  min-height: 44px; box-sizing: border-box; padding: .7rem .75rem; cursor: pointer;
+  border: 1px solid var(--line); border-radius: .75rem; font-weight: 650; color: var(--ink);
+  overflow-wrap: anywhere;
+}
+:is(.diet-week,.diet-balance) > summary:focus-visible, .settings-disclosure > summary:focus-visible {
+  outline: 2px solid var(--chalk-text); outline-offset: 2px;
+}
+.diet-week > .day-picks, .diet-balance > summary, .settings-disclosure-body { margin-block-end: .5rem; }
+.diet-week > .day-picks, .settings-disclosure-body { margin-block-start: .5rem; }
+.settings-disclosure > summary > small { display: block; color: var(--muted); font-weight: 500; margin-inline-start: .75rem; margin-block-start: .2rem; }
+
+/* Session workflow: direct Diary and a status distinct from a server receipt. */
+.today-diary { display:flex; justify-content:flex-end; margin-top:.15rem; }
+.today-diary button, .session-share summary { min-height:44px; }
+.session-result { text-align:center; margin:0 auto .85rem; overflow-wrap:anywhere; }
+.session-result h2 { margin:.35rem 0; }
+.session-result p { margin:.35rem 0; }
+.session-result-status { color:var(--ink); font-weight:750; }
+.session-result.is-pending { border:1px dashed currentColor; border-radius:14px; padding:.75rem; }
+.session-share { margin:.55rem 0; }
+.session-share summary { cursor:pointer; padding:.65rem .5rem; font-weight:700; }

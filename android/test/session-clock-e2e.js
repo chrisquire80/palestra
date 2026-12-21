@@ -30,7 +30,7 @@ async function run() {
       Date.now=()=>Date.parse('2026-12-19T08:00:00Z')+Number(sessionStorage.getItem('test-elapsed')||0);
       sessionStorage.setItem('palestra-test','1');
       localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');
-      localStorage.setItem('palestra-seen-version','v3.53.5');
+      localStorage.setItem('palestra-seen-version','v3.53.6');
     });
     const url='http://127.0.0.1:'+server.address().port+'/index.html';
     await page.goto(url,{waitUntil:'networkidle0'});
@@ -58,6 +58,7 @@ async function run() {
     await page.keyboard.press('Escape');
     await page.reload({waitUntil:'networkidle0'});
     await page.waitForFunction(()=>window.queueHydrated && document.querySelector('.today-screen'));
+    assert.match(await page.$eval('.today-start', el=>el.textContent), /Riprendi allenamento/);
     await page.click('.tab-btn[data-action="view-editor"]');
     await page.waitForSelector('.bar [data-session-elapsed]');
     assert.equal(await page.$eval('.bar [data-session-elapsed]',el=>el.textContent),'00:02:05');
@@ -77,11 +78,19 @@ async function run() {
     const beforeFinal=await page.evaluate(()=>({view,stats:draftSaveStats(ensureDraft(selected)),bar:document.querySelector('.bar')?.textContent,queued:loadQueue().map(q=>({complete:q.payload.complete,date:q.payload.date}))}));
     console.log("SESSION CLOCK FINAL BEFORE",JSON.stringify(beforeFinal),errors);
     assert.equal(beforeFinal.stats.unsavedDone,1);assert.equal(beforeFinal.stats.unsavedUndone,0);
+    await page.click('.tab-btn[data-action="today"]');
+    assert.match(await page.$eval('.today-start', el=>el.textContent), /Concludi allenamento/);
+    await page.$eval('.today-start', el=>el.click());
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'saveBtn');
     await page.$eval('#saveBtn',el=>el.click());
     await page.waitForFunction(()=>view==="confirm" && summary && summary.complete,{timeout:10000}).catch(async e=>{console.log("FINAL ERROR",await page.evaluate(()=>({view,summary,saving,errorText,modal:document.getElementById("modal")?.textContent,queue:loadQueue()})),errors);throw e;});
     console.log("SESSION CLOCK FINAL AFTER",await page.evaluate(()=>({summary,text:document.querySelector('[data-view-root="confirm"]')?.textContent})),errors);
     await page.waitForSelector('.session-duration-confirm');
     assert.match(await page.$eval('.session-duration-confirm',el=>el.textContent),/00:20:00/);
+    assert.match(await page.$eval('.session-result-status',el=>el.textContent),/in attesa di sincronizzazione/);
+    assert.equal(await page.$('.session-share'),null);
+    await page.click('.tab-btn[data-action="today"]');
+    assert.match(await page.$eval('.today-start',el=>el.textContent),/Vedi nel Diario/);
     const final=await page.evaluate(()=>loadQueue().find(q=>q.payload.complete));
     assert.equal(final.sessionClock.start,start);assert.equal(final.sessionClock.end,start+20*60000);
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null);
@@ -93,7 +102,11 @@ async function run() {
       const nextState=payload.complete ? Object.assign({},data,{recent:[{date:'2026-12-19',code:'A',sets:2,tonnage:640,rowIds:Object.values(savedMap),items:[]},{date:'2026-12-19',code:'A',sets:2,tonnage:640,rowIds:['unrelated'],items:[]}]}) : null;
       return {ok:true,savedMap,state:nextState};
     };});
+    await page.evaluate(()=>{view='confirm';render();});
     await page.evaluate(()=>flushQueue(true));
+    assert.equal(await page.$eval('.session-result-status',el=>el.textContent),'Registrato');
+    assert.ok(await page.$('.session-share'));
+    await page.$eval('[data-view-root="confirm"] [data-action="history"]',el=>el.click());
     assert.equal(await page.evaluate(()=>loadQueue().filter(q=>q.action==='saveSession').length),0);
     const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('palestra-session-duration-v1'))['2026-12-19|A'][0]);
     assert.equal(record.end,start+20*60000);

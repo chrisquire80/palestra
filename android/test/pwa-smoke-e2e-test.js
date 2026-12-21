@@ -100,7 +100,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.5');
+      localStorage.setItem('palestra-seen-version', 'v3.53.6');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -269,6 +269,12 @@ async function run() {
     assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)), 'Focus remains in dialog after confirmation redraw');
     const advanced = await page.$eval(guideAction, el => el.dataset.clientId);
     assert.notEqual(advanced, target.id, 'Guided confirmation must advance to the next set');
+    await page.waitForSelector('.focus-rest-clock [data-focus-rest-value]');
+    assert.match(await page.$eval('.focus-rest-next',el=>el.textContent), /Prossima serie:/);
+    assert.ok(await page.$eval('.focus-overlay',el=>el.scrollWidth<=el.clientWidth),
+      'Rest view must fit a 320px screen');
+    assert.ok(await page.$eval('.focus-rest-clock [data-focus-rest-value]',el=>parseFloat(getComputedStyle(el).fontSize)>=40),
+      'Rest countdown remains visually dominant');
     assert.ok(!(await page.$('.training-progress-pulse')), 'Reduced motion must suppress feedback');
     await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
     await page.keyboard.press('Escape');
@@ -359,11 +365,11 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.53.5'));
+    assert.ok(card.version.includes('Web v3.53.6'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.5')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.6')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
@@ -384,7 +390,7 @@ async function run() {
       }
     });
     assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.5'));
+    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.6'));
     assert.strictEqual(nativeStates[0].hasInstall,false);
     assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.50 disponibile'));
     assert.strictEqual(nativeStates[1].hasInstall,true);
@@ -417,9 +423,14 @@ async function run() {
       }, label);
     }
 
+    const bodySection = '[data-keep-open="settings-body"]';
+    assert.equal(await page.$eval(bodySection,el=>el.open),false);
+    await page.click(bodySection+' summary');
+    assert.equal(await page.$eval(bodySection,el=>el.open),true);
     await tapText('Uomo');
     let look = await selectedLook('Uomo');
     assert.strictEqual(look.pressed, 'true', 'Uomo must be aria-pressed');
+    assert.equal(await page.$eval(bodySection,el=>el.open),true,'Section stays open on re-render');
     assert.strictEqual(look.distinct, true, 'Uomo selection must be visible, got ' + JSON.stringify(look));
     await tapText('Donna');
     look = await selectedLook('Donna');
