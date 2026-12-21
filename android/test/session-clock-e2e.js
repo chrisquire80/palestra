@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const puppeteer = require('puppeteer-core');
 const root = path.resolve(__dirname, '../..');
-const state = {ok:true,today:'2026-12-19',suggested:'A',workouts:[{code:'A',focus:'Petto',exercises:[{name:'Panca',muscle:'Petto',sets:[{reps:8,kg:40},{reps:8,kg:40}]}]}],recent:[],weights:[],records:[]};
+const state = {ok:true,today:'2026-12-19',suggested:'A',workouts:[{code:'A',focus:'Petto',exercises:[{name:'Panca',muscle:'Petto',sets:[{reps:8,kg:40}]},{name:'Croci',muscle:'Petto',sets:[{reps:8,kg:25}]},{name:'Rematore',muscle:'Dorso',sets:[{reps:8,kg:40}]}]}],recent:[],weights:[],records:[]};
 async function run() {
   const server = http.createServer((req,res)=>{
     const rel=new URL(req.url,'http://localhost').pathname.replace(/^\//,'')||'index.html';
@@ -30,7 +30,8 @@ async function run() {
       Date.now=()=>Date.parse('2026-12-19T08:00:00Z')+Number(sessionStorage.getItem('test-elapsed')||0);
       sessionStorage.setItem('palestra-test','1');
       localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');
-      localStorage.setItem('palestra-seen-version','v3.53.6');
+      localStorage.setItem('palestra-seen-version','v3.53.7');
+      Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>!sessionStorage.getItem('test-offline')});
     });
     const url='http://127.0.0.1:'+server.address().port+'/index.html';
     await page.goto(url,{waitUntil:'networkidle0'});
@@ -62,7 +63,8 @@ async function run() {
     await page.click('.tab-btn[data-action="view-editor"]');
     await page.waitForSelector('.bar [data-session-elapsed]');
     assert.equal(await page.$eval('.bar [data-session-elapsed]',el=>el.textContent),'00:02:05');
-    await page.evaluate(()=>{Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});});
+    await page.evaluate(()=>sessionStorage.setItem('test-offline','1'));
+    await page.$eval('[data-ex-card="1"] [data-action="skip"]',el=>el.click());
     await page.$eval('[data-ex-card="0"] [data-action="done"][data-set="0"]',el=>el.click());
     const partialBefore=await page.evaluate(()=>({view,stats:draftSaveStats(ensureDraft(selected)),bar:document.querySelector('.bar')?.textContent}));
     console.log("PARTIAL BEFORE",JSON.stringify(partialBefore),errors);
@@ -71,10 +73,29 @@ async function run() {
     await page.waitForFunction(()=>view==="confirm" && summary && summary.partial && !summary.complete,{timeout:10000}).catch(async e=>{console.log("PARTIAL ERROR",await page.evaluate(()=>({view,summary,saving,errorText,queue:loadQueue()})),errors);throw e;});
     await page.waitForSelector('[data-action="continue-session"]');
     await page.$eval('[data-action="continue-session"]',el=>el.click());
+    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Rematore, serie 1 da fare');
     assert.equal(await page.evaluate(k=>Number(localStorage.getItem(k)),key),start);
+    await page.reload({waitUntil:'networkidle0'});
+    await page.waitForFunction(()=>window.queueHydrated && document.querySelector('.today-screen'));
+    assert.match(await page.$eval('.today-next',el=>el.textContent),/Rematore/);
+    await page.setViewport({width:320,height:640,isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    await page.evaluate(()=>{localStorage.setItem('palestra-text-scale','xl');window.PalestraEnhancements.applyA11yPrefs();});
+    await page.$eval('.today-start[data-action="resume-workout"]',el=>el.click());
+    const resumed=await page.evaluate(()=>{
+      const row=document.activeElement, r=row.getBoundingClientRect();
+      return {exercise:row.closest('[data-ex-card]')?.dataset.exCard,label:row.getAttribute('aria-label'),
+        y:window.scrollY,top:r.top,bar:document.querySelector('.editor-operational .bar').getBoundingClientRect().top,
+        running:document.querySelector('.bar [data-session-elapsed]')?.textContent,
+        next:row.querySelector('[data-action="done"]')?.textContent,
+        queued:loadQueue().filter(x=>x.action==='saveSession').length};
+    });
+    assert.equal(resumed.exercise,'2');assert.equal(resumed.label,'Rematore, serie 1 da fare');
+    assert.ok(resumed.y>0&&resumed.top>=0&&resumed.top<resumed.bar,JSON.stringify(resumed));
+    assert.equal(resumed.running,'00:02:05');assert.equal(resumed.next,'Fatto');assert.equal(resumed.queued,1);
+    await page.evaluate(()=>render(true));
+    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Rematore, serie 1 da fare');
     await setTime(20*60000);
-    await page.waitForSelector('[data-ex-card="0"] [data-action="done"][data-set="1"]');
-    await page.$eval('[data-ex-card="0"] [data-action="done"][data-set="1"]',el=>el.click());
+    await page.$eval('[data-ex-card="2"] [data-action="done"][data-set="0"]',el=>el.click());
     const beforeFinal=await page.evaluate(()=>({view,stats:draftSaveStats(ensureDraft(selected)),bar:document.querySelector('.bar')?.textContent,queued:loadQueue().map(q=>({complete:q.payload.complete,date:q.payload.date}))}));
     console.log("SESSION CLOCK FINAL BEFORE",JSON.stringify(beforeFinal),errors);
     assert.equal(beforeFinal.stats.unsavedDone,1);assert.equal(beforeFinal.stats.unsavedUndone,0);
@@ -89,6 +110,8 @@ async function run() {
     assert.match(await page.$eval('.session-duration-confirm',el=>el.textContent),/00:20:00/);
     assert.match(await page.$eval('.session-result-status',el=>el.textContent),/in attesa di sincronizzazione/);
     assert.equal(await page.$('.session-share'),null);
+    assert.ok(await page.$eval('.session-primary', el=>el.previousElementSibling.classList.contains('session-result')));
+    assert.equal(await page.$eval('.session-primary [data-action="history"]', el=>el.textContent),'Apri Diario');
     await page.click('.tab-btn[data-action="today"]');
     assert.match(await page.$eval('.today-start',el=>el.textContent),/Vedi nel Diario/);
     const final=await page.evaluate(()=>loadQueue().find(q=>q.payload.complete));

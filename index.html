@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.53.6"></script>
-  <script src="./assets/enhancements.js?v=3.53.6"></script>
-  <script src="./assets/calc.js?v=3.53.6"></script>
-  <script src="./assets/data.js?v=3.53.6"></script>
-  <script src="./assets/dashboard.js?v=3.53.6"></script>
-  <script src="./assets/progress.js?v=3.53.6"></script>
-  <script src="./assets/trainer-report.js?v=3.53.6"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.6"></script>
+  <script src="./assets/coach.js?v=3.53.7"></script>
+  <script src="./assets/enhancements.js?v=3.53.7"></script>
+  <script src="./assets/calc.js?v=3.53.7"></script>
+  <script src="./assets/data.js?v=3.53.7"></script>
+  <script src="./assets/dashboard.js?v=3.53.7"></script>
+  <script src="./assets/progress.js?v=3.53.7"></script>
+  <script src="./assets/trainer-report.js?v=3.53.7"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.7"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.6">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.6">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.7">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.7">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.6</span></h1>
+          <h1>Palestra <span class="ver">v3.53.7</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -410,6 +410,32 @@
         if (el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
         setTimeout(function () { el.classList.remove("is-next-up"); }, 2600);
       }, 60);
+    }
+
+    function focusResumeSet(row, label) {
+      row.classList.add("resume-set-target");
+      row.tabIndex = -1;
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", label);
+      focusGuidedElement(row);
+    }
+
+    function resumeAtPendingSet() {
+      var pe = window.PalestraEnhancements;
+      if (!pe || typeof pe.nextIncompleteExerciseIndex !== "function") return;
+      var list = ensureDraft(selected);
+      var exIndex = pe.nextIncompleteExerciseIndex(list, 0);
+      if (exIndex < 0) return;
+      var exercise = list[exIndex];
+      var setIndex = exercise.sets.findIndex(function (set) { return set && !set.done && !set.saved && !set.queued; });
+      if (setIndex < 0) return;
+      var root = viewRoots.editor;
+      var card = root && root.querySelector('[data-ex-card="' + exIndex + '"]');
+      var target = card && card.querySelector('[data-action="done"][data-set="' + setIndex + '"]');
+      var row = target && target.closest(".set");
+      if (!row) return;
+      focusResumeSet(row, exercise.name + ", serie " + (setIndex + 1) + " da fare");
+      row.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
     }
 
     var reportReturnView = "history";
@@ -2060,7 +2086,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.6</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.7</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -3498,7 +3524,16 @@
           // A sync/health repaint must not steal keyboard focus or cursor from the diary search.
           var activeSearch = view === "history" && root.contains(document.activeElement) && document.activeElement.id === "historySearch" ? document.activeElement : null;
           var searchStart = activeSearch ? activeSearch.selectionStart : null, searchEnd = activeSearch ? activeSearch.selectionEnd : null;
+          var activeResume = view === "editor" && root.contains(document.activeElement) &&
+            document.activeElement.matches(".resume-set-target") ? document.activeElement : null;
+          var resumeId = activeResume && activeResume.dataset.clientSet;
+          var resumeLabel = activeResume && activeResume.getAttribute("aria-label");
           root.innerHTML = html;
+          if (resumeId && resumeLabel) {
+            var resumeRow = Array.from(root.querySelectorAll(".set[data-client-set]:not(.is-done):not(.is-saved)"))
+              .find(function (el) { return el.dataset.clientSet === resumeId; });
+            if (resumeRow) focusResumeSet(resumeRow, resumeLabel);
+          }
           if (activeSearch) {
             var replacementSearch = root.querySelector("#historySearch");
             if (replacementSearch) {
@@ -3735,7 +3770,7 @@
         ? '<p class="today-next">' + (done ? "Prossimo esercizio" : "Primo esercizio") + ': <strong>' + esc(nextExercise.name) + '</strong></p>'
         : !hasPending ? '<p class="today-next">' + (count ? "Nessuna serie da fare" : "Nessuna serie prevista") + '</p>' : "";
       var startLabel = finishedPending ? "Vedi nel Diario" : finishing ? "Concludi allenamento" : hasPending ? (inProgress ? "Riprendi allenamento" : "Inizia allenamento") : "Apri scheda";
-      var startAction = finishedPending ? "history" : finishing ? "today-finish" : hasPending ? "start-workout" : "view-editor";
+      var startAction = finishedPending ? "history" : finishing ? "today-finish" : hasPending ? (inProgress ? "resume-workout" : "start-workout") : "view-editor";
       if (finishedPending) nextHtml = '<p class="today-next">Sessione sul dispositivo · in attesa di sincronizzazione</p>';
       var volumeCatalog = exerciseCatalog();
       var muscles = pe ? pe.renderMuscleVolumeHtml(pe.computeWeeklyMuscleVolume(data.recent || [], data.today, function(name) { return volumeCatalog[name]; }), true) : "";
@@ -3900,7 +3935,7 @@
             ? '<span class="set-saved-tag">In coda</span>'
             : '<button class="text-btn" type="button" data-action="done" data-ex="' + index + '" data-set="' + setIndex + '">' + (set.done ? "Annulla" : "Fatto") + "</button>" +
               (ex.sets.length > 1 ? '<button class="icon-btn" type="button" data-action="remove" data-ex="' + index + '" data-set="' + setIndex + '" aria-label="Togli serie ' + (setIndex + 1) + '">×</button>' : ""));
-        return '<div class="set' + ((set.done || set.saved) ? " is-done" : "") + (locked ? " is-saved" : "") + '"><div class="set-top"><div class="set-head"><span>Serie ' + (setIndex + 1) + statusSuffix + "</span>" + liveCmpHtml + lastBtn + "</div>" +
+        return '<div class="set' + ((set.done || set.saved) ? " is-done" : "") + (locked ? " is-saved" : "") + '" data-client-set="' + esc(set.clientId || "") + '"><div class="set-top"><div class="set-head"><span>Serie ' + (setIndex + 1) + statusSuffix + "</span>" + liveCmpHtml + lastBtn + "</div>" +
           '<div>' + rightCtrl +
           "</div></div><div class=\"grids" + (cardio ? " one" : "") + "\">" +
           '<div class="field"><span>' + (cardio ? "Minuti" : "Rip") + '</span><div class="stepper"><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="-1" aria-label="− Diminuisci ' + (cardio ? "i minuti" : "le ripetizioni") + ', serie ' + (setIndex + 1) + '"' + disAttr + '>−</button><input name="rip-' + index + "-" + setIndex + '" inputmode="decimal" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" value="' + esc(set.reps) + '" aria-label="' + (cardio ? "Minuti" : "Ripetizioni") + " serie " + (setIndex + 1) + '"' + disAttr + '><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="1" aria-label="+ Aumenta ' + (cardio ? "i minuti" : "le ripetizioni") + ', serie ' + (setIndex + 1) + '"' + disAttr + '>+</button></div></div>' +
@@ -3962,6 +3997,7 @@
         : "";
       return '<section class="confirm"><div class="session-result' + statusClass + '"><p class="eyebrow session-result-status" role="status">' + eyebrow + '</p><h2>' + esc(summary.code) + " · " + esc(itDate(summary.date)) + "</h2>" +
         '<p><strong>' + esc(seriesWord(summary.sets)) + '</strong>' + (summary.complete ? ' · <span class="session-duration-confirm">' + esc(sessionClockText(summary.sessionClock)) + '</span>' : "") + '</p></div>' +
+        '<div class="confirm-actions session-primary">' + mainBtn + '</div>' +
         celebrate +
         gmConfirmHtml +
         sessionGridHtml + intervalNote +
@@ -3971,7 +4007,6 @@
         (summary.queued ? "" : '<p class="' + cls + '">' + esc(deltaSentence(summary)) + "</p>") +
         (summary.replayed ? '<p class="muted">Questo salvataggio era già nel diario: non ho aggiunto righe doppie.</p>' : "") +
         (errorText ? '<p class="muted">' + esc(errorText) + "</p>" : '<p class="muted">' + defaultMsg + "</p>") +
-        '<div class="confirm-actions">' + mainBtn + '</div>' +
         (summary.queued ? "" : '<details class="session-share" data-keep-open="session-share"><summary>Condividi</summary>' +
           '<div class="confirm-actions"><button class="secondary" type="button" data-action="share-card-session">Condividi card PNG</button></div>' +
           tgDirectBtn + '</details>' +
@@ -9012,7 +9047,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.6</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.7</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9623,17 +9658,18 @@
         haptic(10);
       }
       if (action === "today") { if (!data) return; view = "today"; viewNeedsPaint.today = true; errorText = ""; render(); nativeHealthKick(); return; }
-      if (action === "start-workout" || action === "today-finish" || action === "view-editor" || action === "back" || action === "again" || action === "continue-session") {
+      if (action === "start-workout" || action === "resume-workout" || action === "today-finish" || action === "view-editor" || action === "back" || action === "again" || action === "continue-session") {
         if (action === "back") { goBackFromView(); return; }
         if (!data) { view = "error"; render(); return; }
         view = "editor"; errorText = ""; prs = [];
-        if (action === "start-workout" || action === "today-finish") {
+        if (action === "start-workout" || action === "resume-workout" || action === "today-finish") {
           if (dateValue !== todayIso()) { persistDrafts(); dateValue=todayIso(); drafts=loadPersistedDrafts(dateValue); reconcileDraftsWithState(data); }
           if (action === "start-workout") markSessionStart("explicit");
         }
         if (action === "again" || action === "continue-session") requestId = "";
         viewNeedsPaint.editor=true;
         render();
+        if (action === "resume-workout" || action === "continue-session") resumeAtPendingSet();
         if (action === "today-finish") {
           var saveTarget = document.querySelector('[data-view-root="editor"] #saveBtn:not([disabled])');
           if (saveTarget) {
@@ -10187,7 +10223,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.6", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.7", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10264,7 +10300,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.6");
+          window.PalestraEnhancements.openChangelogModal("v3.53.7");
         }
         return;
       }
@@ -10579,7 +10615,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.6"
+          version: "v3.53.7"
         });
         return;
       }
@@ -10599,7 +10635,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.6"
+          version: "v3.53.7"
         });
         return;
       }
@@ -11595,7 +11631,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.6");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.7");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
