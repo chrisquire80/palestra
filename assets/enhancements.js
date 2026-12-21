@@ -638,15 +638,27 @@
       : "";
     var cmp = liveSetComparison(ex, set, setIdx);
     var cmpHtml = cmp ? ('<span class="set-live-delta ' + cmp.cls + '">' + escHtml(cmp.text) + '</span>') : "";
+    var targetIdx = exerciseHasPendingSet(ex) ? idx : nextIncompleteExerciseIndex(list, idx + 1);
+    var target = targetIdx >= 0 ? list[targetIdx] : null;
+    var targetSetIdx = target ? activeSetIndexOf(target) : -1;
+    var targetSet = target && target.sets[targetSetIdx];
+    var targetDose = !targetSet ? "" : [
+      targetSet.reps !== "" && targetSet.reps != null ? targetSet.reps + (target.kind === "cardio" ? " min" : " rip.") : "",
+      target.kind !== "cardio" && targetSet.kg !== "" && targetSet.kg != null ? targetSet.kg + " kg" : ""
+    ].filter(Boolean).join(" × ");
+    var restNext = target
+      ? '<b>Prossima serie:</b> ' + escHtml(target.name + " · serie " + (targetSetIdx + 1) + " di " + target.sets.length + (targetDose ? " · " + targetDose : ""))
+      : "Tutte le serie previste sono confermate. Torna alla scheda per concludere.";
     var restHtml = "";
     if (restInfo && restInfo.running && restInfo.left > 0) {
       var mm = Math.floor(restInfo.left / 60);
       var ss = restInfo.left % 60;
       var formatted = (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
       restHtml = '<div class="focus-rest-pill">' +
-        '<span>⏱ Recupero <b class="tabular-nums" data-focus-rest-value>' + formatted + '</b>' +
+        '<p class="focus-rest-clock"><span>Recupero</span><b class="tabular-nums" data-focus-rest-value>' + formatted + '</b>' +
         (restInfo.volumeHint ? '<small style="display:block;font-size:0.7rem;opacity:0.75">Tasti Volume ± = ±15s</small>' : '') +
-        '</span>' +
+        '</p>' +
+        '<p class="focus-rest-next">' + restNext + '</p>' +
         '<div class="focus-rest-acts">' +
         '<button type="button" data-action="rest-minus">−15s</button>' + '<button type="button" data-action="rest-minus-30">−30s</button>' +
         '<button type="button" data-action="rest-plus">+15s</button>' + '<button type="button" data-action="rest-plus-30">+30s</button>' +
@@ -680,11 +692,11 @@
       (restInfo && restInfo.sessionClockHtml ? '<div class="focus-session-clock">'+restInfo.sessionClockHtml+'</div>' : '') +
       '<div class="focus-session-progress" role="progressbar" aria-label="Serie confermate" aria-valuemin="0" aria-valuemax="' + Math.max(1,progress.total) + '" aria-valuenow="' + progress.confirmed + '"><i style="width:' + Math.round(progress.total ? progress.confirmed/progress.total*100 : 0) + '%"></i></div>' + '<p class="focus-last muted" aria-live="polite">' + progress.confirmed + '/' + progress.total + ' serie confermate · ' + escHtml(nextText) + '</p>' +
       '<div class="focus-card" data-focus-swipe="1">' +
+      restHtml +
       '<p class="muscle">' + escHtml(ex.muscle || "Esercizio") + (ex.superset ? (' · Superset ' + escHtml(ex.superset)) : '') + '</p>' +
       '<h2 class="focus-title" tabindex="-1">' + escHtml(ex.name) + '</h2>' +
       '<div class="focus-set-row"><span class="focus-set-badge tabular-nums">Serie ' + (setIdx + 1) + ' di ' + (ex.sets ? ex.sets.length : 1) + '</span>' + cmpHtml + '</div>' +
       (lastTxt ? ('<p class="focus-last muted">' + escHtml(lastTxt) + '</p>') : '') +
-      restHtml +
       voiceHtml +
       kgBlock +
       '<div class="focus-metric"><span class="focus-lbl">' + (cardio ? 'Minuti' : 'Ripetizioni') + '</span>' +
@@ -931,18 +943,19 @@
   function renderSessionSummaryGridHtml(summary, prs, durationMin, syncFlags) {
     var durText = durationMin && durationMin > 0 ? (durationMin + " min") : "—";
     var prCount = Array.isArray(prs) ? prs.length : 0;
-    var deltaText = summary && summary.delta > 0 ? ("+" + Math.round(summary.delta) + " kg") : (summary && summary.delta < 0 ? (Math.round(summary.delta) + " kg") : "=");
+    var hasDelta = summary && Number.isFinite(summary.delta);
+    var deltaText = hasDelta ? (summary.delta > 0 ? "+" : "") + Math.round(summary.delta) + " kg" : "";
     var flags = syncFlags || {};
     var chips = '<div class="sync-chips">' +
       '<span class="sync-chip' + (flags.queued ? ' is-pending' : '') + '">' + (flags.queued ? 'Foglio in coda' : 'Foglio Log ✓') + '</span>' +
-      (flags.calendar ? '<span class="sync-chip">Calendar ✓</span>' : '') +
-      (flags.health ? '<span class="sync-chip">Health Connect ✓</span>' : '') +
+      (flags.calendar ? '<span class="sync-chip">Calendario configurato</span>' : '') +
+      (flags.health ? '<span class="sync-chip">Health Connect disponibile</span>' : '') +
       '</div>';
     return '<div class="session-summary-grid">' +
       '<div class="session-kpi"><span>Durata</span><b>' + escHtml(durText) + '</b></div>' +
-      '<div class="session-kpi"><span>Tonnellaggio</span><b>' + escHtml(String(Math.round((summary && summary.tonnage) || 0))) + ' kg (' + escHtml(deltaText) + ')</b></div>' +
+      '<div class="session-kpi"><span>Tonnellaggio</span><b>' + escHtml(String(Math.round((summary && summary.tonnage) || 0))) + ' kg' + (!flags.queued && deltaText ? ' (' + escHtml(deltaText) + ')' : '') + '</b></div>' +
       '<div class="session-kpi"><span>Serie completate</span><b>' + escHtml(String((summary && summary.sets) || 0)) + '</b></div>' +
-      '<div class="session-kpi"><span>Nuovi PR</span><b>' + (prCount > 0 ? ('🏆 ' + prCount) : '0') + '</b></div>' +
+      '<div class="session-kpi"><span>Nuovi PR</span><b>' + (flags.queued ? 'In attesa' : prCount > 0 ? ('🏆 ' + prCount) : '0') + '</b></div>' +
       '</div>' + chips;
   }
 
@@ -1229,6 +1242,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.6",date:"21 dicembre 2026",title:"Allenamento guidato più leggibile",items:["Serie in corso e timer di recupero più visibili, con indicazione della prossima serie.","Oggi mostra l’azione utile: inizia, riprendi, concludi o apri il Diario.","Riepilogo con stato di sincronizzazione distinto e sezioni Progressi, Dieta e Altro più semplici."]},
     {version:"v3.53.5",date:"19 dicembre 2026",title:"Oggi, l’allenamento a colpo d’occhio",items:["Il primo esercizio da svolgere è visibile prima di aprire la scheda.","Etichette più leggibili nella barra; il Coach raggruppa i dettagli quando mancano dati."]},
     {version:"v3.53.4",date:"19 dicembre 2026",title:"Palestra web più accessibile",items:["Migliorato il contrasto di etichette e comandi di allenamento nei temi chiaro e scuro.","Controlli più chiari per lettori di schermo e navigazione da tastiera nel calendario. Cronometro e salvataggi invariati."]},
     {version:"v3.53.3",date:"19 dicembre 2026",title:"Cronometro allenamento",items:["Avvio dall’allenamento o dalla modalità guidata, durata visibile durante la sessione.","Durata cronometrata conservata al salvataggio finale, anche in coda offline."]},

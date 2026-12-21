@@ -309,7 +309,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.5");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.6");
 });
 
 test("Today Coach condenses unavailable health and history but keeps observed zero and older signals", () => {
@@ -370,7 +370,7 @@ test("settings menu order: app update first, then grouped sections", () => {
   const fs = require("fs");
   const html = fs.readFileSync(__dirname + "/../../index.html", "utf8");
   const paint = html.slice(html.indexOf("function paintSettings()"));
-  const order = ['settingsGroup("App"', 'settingsGroup("Allenamento"', 'settingsGroup("Promemoria"', 'settingsGroup("Collegamenti"', 'settingsGroup("Telefono"', 'settingsGroup("Aspetto e accessibilità"'];
+  const order = ['app', 'training', 'body', 'reminders', 'connections', 'device', 'appearance'].map(key => 'settingsGroup("' + key + '",');
   let last = -1;
   order.forEach((needle) => {
     const idx = paint.indexOf(needle);
