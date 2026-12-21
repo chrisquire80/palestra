@@ -66,6 +66,13 @@ const server = http.createServer((req, res) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message || e)));
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  // This suite checks data, navigation and focus, not entrance animation.
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await page.setRequestInterception(true);
+  page.on('request', request => {
+    if (new URL(request.url()).origin === 'http://127.0.0.1:' + PORT) return request.continue();
+    return request.abort();
+  });
   const swVerInit = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/APP_VERSION\s*=\s*['"](v[\d.]+)['"]/) || [])[1] || '';
   await page.evaluateOnNewDocument((pack, ver) => {
     sessionStorage.setItem('palestra-test', '1');
@@ -147,8 +154,10 @@ const server = http.createServer((req, res) => {
 
   await page.evaluate(() => { applyTheme('light'); render(true); });
   await page.evaluate(() => document.querySelector('.tab-btn[data-action="progress-overview"]').click());
-  await page.waitForSelector('[data-view-root="overview"]:not([hidden])');
-  check('new overview is the primary progress view', (await page.evaluate(() => document.body.innerText)).includes('Ultima settimana conclusa'));
+  const visibleOverview = '[data-view-root="overview"]:not([hidden])';
+  await page.waitForSelector(visibleOverview + ' .progress-hero', { visible: true });
+  check('new overview is the primary progress view',
+    await page.$eval(visibleOverview + ' .progress-hero', el => el.textContent.includes('Ultima settimana conclusa')));
   check('overview has no horizontal overflow on mobile', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const coachSelector='[data-view-root="overview"] [data-coach="progress"]';
   await page.waitForSelector(coachSelector);
@@ -174,8 +183,11 @@ const server = http.createServer((req, res) => {
   await page.evaluate(() => document.querySelector('[data-view-root="overview"] .progress-switch [data-action="history"]').click());
   await page.waitForSelector('[data-view-root="history"]:not([hidden])');
   check('one search box and no duplicate global search', await page.$$eval('[data-view-root="history"] input[type="search"]', nodes => nodes.length===1));
-  await page.focus('#historySearch');
-  await page.keyboard.type('inex');
+  const currentSearch = '[data-view-root="history"]:not([hidden]) #historySearch';
+  await page.waitForSelector(currentSearch, { visible: true });
+  await page.focus(currentSearch);
+  await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, currentSearch);
+  await page.keyboard.type('inex', { delay: 35 });
   await page.waitForFunction(() => document.querySelector('#historySearch')?.value==='inex');
   await page.evaluate(() => window.__palestraTest.refreshHistoryForTest());
   check('diary search focus and caret survive background redraw', await page.evaluate(() => document.activeElement.id==='historySearch' && document.activeElement.selectionStart===4 && document.activeElement.selectionEnd===4));
