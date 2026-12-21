@@ -220,8 +220,13 @@ final class RestNotifier {
      * cosi' non ruba il chip del cronometro. Non e' ongoing: un ongoing non promosso su Android 16 resta nella tendina.
      */
     private static void postSetDone(Context ctx) {
-        SetLog.Face face = SetLog.face(ctx);
-        if (!SetDoneCopy.visible(face.status)) {
+        // Keep the SetLog lock through notify/cancel, not just through Face creation.
+        SetLog.withNotificationFace(ctx, face -> postSetDone(ctx, face));
+    }
+
+    private static void postSetDone(Context ctx, SetLog.Face face) {
+        RestState currentRest = snapshot(ctx);
+        if (!SetDoneCopy.canPost(face.status, currentRest.running, currentRest.endAt, System.currentTimeMillis())) {
             cancelSetDone(ctx);
             return;
         }
@@ -253,7 +258,8 @@ final class RestNotifier {
         } catch (SecurityException ignored) {}
     }
 
-    private static void cancelSetDone(Context ctx) {
+    /** Cancels only the set action; the rest countdown and alarm remain untouched. */
+    static void cancelSetDone(Context ctx) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         try {
             if (nm != null) nm.cancel(ID_SET);

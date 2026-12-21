@@ -18,6 +18,10 @@ public final class SetDoneCopy {
                 || SetLogMachine.OK.equals(status) || SetLogMachine.ERROR.equals(status);
     }
 
+    static boolean canPost(String status, boolean restRunning, long endAt, long now) {
+        return restRunning && endAt > now && visible(status);
+    }
+
     /** Su «ok» il tasto non c'e': la serie e' gia' registrata. Un tocco durante l'invio non parte una seconda richiesta. */
     public static boolean tappable(String status) {
         return SetLogMachine.ARMED.equals(status) || SetLogMachine.SENDING.equals(status)
