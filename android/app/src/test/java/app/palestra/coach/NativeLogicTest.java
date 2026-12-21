@@ -30,6 +30,25 @@ public class NativeLogicTest {
         assertFalse(m.onNotificationTap("current-request", 25000));
     }
 
+    @Test public void onlyPendingSetsCanBeOfferedDuringAValidRest() {
+        assertTrue(SetDoneCopy.canPost(SetLogMachine.ARMED, true, 2_000, 1_000));
+        assertFalse(SetDoneCopy.canPost(SetLogMachine.NONE, true, 2_000, 1_000));
+        assertFalse(SetDoneCopy.canPost(SetLogMachine.ARMED, false, 2_000, 1_000));
+        assertFalse(SetDoneCopy.canPost(SetLogMachine.ARMED, true, 2_000, 2_000));
+    }
+
+    @Test public void releaseDoesNotEraseANativeWriteInFlight() {
+        SetLogMachine m = new SetLogMachine();
+        m.requestId = "pending-request";
+        m.status = SetLogMachine.ARMED;
+        assertTrue(m.canRelease(1_000));
+        assertTrue(m.onNotificationTap("pending-request", 1_000));
+        assertFalse(m.canRelease(1_001));
+        assertTrue(m.canRelease(1_000 + SetLogMachine.SENDING_STALE_MS));
+        m.onSuccess();
+        assertTrue(m.canRelease(1_001));
+    }
+
     @Test
     public void secondTapDoesNotSend() {
         SetLogMachine m = new SetLogMachine();

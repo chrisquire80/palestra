@@ -63,12 +63,17 @@ final class SetLog {
     static boolean release(Context ctx, String clientId) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(ctx);
-            if (clientId == null || !clientId.equals(p.getString("p_client", ""))) return true;
-            if (SENDING(p) && System.currentTimeMillis() - p.getLong("p_sending", 0) < SetLogMachine.SENDING_STALE_MS) {
-                return false;
+            String armedClient = p.getString("p_client", "");
+            if (armedClient.isEmpty()) {
+                // Older versions could leave a visible action with no armed series.
+                RestNotifier.cancelSetDone(ctx);
+                return true;
             }
+            if (!armedClient.equals(clientId)) return true;
+            if (!machine(p).canRelease(System.currentTimeMillis())) return false;
             clearPending(p);
-            RestNotifier.refresh(ctx);
+            // Do not rely on refreshing the countdown: it may be changing on another thread.
+            RestNotifier.cancelSetDone(ctx);
             return true;
         }
     }
@@ -93,10 +98,20 @@ final class SetLog {
     /** Nome, serie e carico per le notifiche. Il token non esce da queste preferenze. */
     static Face face(Context ctx) {
         synchronized (LOCK) {
-            SharedPreferences p = prefs(ctx);
-            return new Face(p.getString("p_status", SetLogMachine.NONE), p.getString("p_name", ""),
-                    p.getInt("p_serie", 0), p.getString("p_reps", ""), p.getString("p_kg", ""), p.getString("p_rir", ""), p.getString("p_request", ""));
+            return readFace(prefs(ctx));
         }
+    }
+
+    /** Serializes notify with release/ack, so an old face cannot be posted after cancellation. */
+    static void withNotificationFace(Context ctx, java.util.function.Consumer<Face> publish) {
+        synchronized (LOCK) {
+            publish.accept(readFace(prefs(ctx)));
+        }
+    }
+
+    private static Face readFace(SharedPreferences p) {
+        return new Face(p.getString("p_status", SetLogMachine.NONE), p.getString("p_name", ""),
+                p.getInt("p_serie", 0), p.getString("p_reps", ""), p.getString("p_kg", ""), p.getString("p_rir", ""), p.getString("p_request", ""));
     }
 
     static final class Face {
@@ -151,6 +166,7 @@ final class SetLog {
                 p.edit().putString("done", next.toString()).apply();
                 if (clientId.equals(p.getString("p_client", "")) && SetLogMachine.OK.equals(p.getString("p_status", ""))) {
                     clearPending(p);
+                    RestNotifier.cancelSetDone(ctx);
                 }
             } catch (Exception ignored) {}
         }

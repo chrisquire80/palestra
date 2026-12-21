@@ -31,6 +31,10 @@ final class SetLogMachine {
         return true;
     }
 
+    boolean canRelease(long now) {
+        return !SENDING.equals(status) || now - sendingAt >= SENDING_STALE_MS;
+    }
+
     void onSuccess() { status = OK; }
 
     void onFailure() {
