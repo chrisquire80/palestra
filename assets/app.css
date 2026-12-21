@@ -2010,3 +2010,6 @@
 .session-result.is-pending { border:1px dashed currentColor; border-radius:14px; padding:.75rem; }
 .session-share { margin:.55rem 0; }
 .session-share summary { cursor:pointer; padding:.65rem .5rem; font-weight:700; }
+
+/* Focus visibile quando una sessione viene ripresa dalla card Oggi. */
+.editor-operational .resume-set-target:focus { outline:2px solid var(--chalk-text); outline-offset:3px; }

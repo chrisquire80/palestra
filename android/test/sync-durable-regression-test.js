@@ -84,9 +84,9 @@ async function run(){
   let acknowledged=0, complete;
   const n={getSetLog:()=>JSON.stringify({done:[{status:"error",clientId:"c1",requestId:"req-1"}]}),ackSetLog:()=>acknowledged++};
   let calls=0;
-  const consume=new Function("nativeV3","enqueueSetLog","markClientSaved","view","render",
+  const consume=new Function("nativeV3","enqueueSetLog","markClientSaved","view","render","nativeSyncSession",
     "var nativeHandoffPending=Object.create(null);"+html.slice(begin,end+6)+"; return nativeConsumeSetLog;")(
-    ()=>n,()=>{calls++;return new Promise(r=>complete=r)},()=>false,"editor",()=>{});
+    ()=>n,()=>{calls++;return new Promise(r=>complete=r)},()=>false,"editor",()=>{},()=>{});
   consume();consume();assert.equal(calls,1);assert.equal(acknowledged,0);
   complete(false);await new Promise(r=>setImmediate(r));assert.equal(acknowledged,0);
   consume();assert.equal(calls,2);complete(true);await new Promise(r=>setImmediate(r));assert.equal(acknowledged,1);

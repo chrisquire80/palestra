@@ -37,6 +37,18 @@ public class NativeLogicTest {
         assertFalse(SetDoneCopy.canPost(SetLogMachine.ARMED, true, 2_000, 2_000));
     }
 
+    @Test public void readyActionRequiresAnUnconfirmedCurrentDaySetOutsideRecovery() {
+        String today = "2026-12-22";
+        assertTrue(SetDoneCopy.canOfferReady(SetLogMachine.ARMED, true, today, today, false, 0, 1000));
+        assertFalse(SetDoneCopy.canOfferReady(SetLogMachine.ARMED, false, today, today, false, 0, 1000));
+        assertFalse(SetDoneCopy.canOfferReady(SetLogMachine.ARMED, true, "2026-12-21", today, false, 0, 1000));
+        assertFalse(SetDoneCopy.canOfferReady(SetLogMachine.ARMED, true, today, today, true, 2000, 1000));
+        assertTrue(SetDoneCopy.canOfferReady(SetLogMachine.ARMED, true, today, today, true, 2000, 2000));
+        for (String status : new String[]{SetLogMachine.NONE, SetLogMachine.SENDING, SetLogMachine.ERROR, SetLogMachine.OK}) {
+            assertFalse(SetDoneCopy.canOfferReady(status, true, today, today, false, 0, 1000));
+        }
+    }
+
     @Test public void releaseDoesNotEraseANativeWriteInFlight() {
         SetLogMachine m = new SetLogMachine();
         m.requestId = "pending-request";
