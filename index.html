@@ -9753,6 +9753,14 @@
 
     function onInput(event) {
       var input = event.target;
+      if(input.hasAttribute&&input.hasAttribute("data-plate-confirm")){
+        var panelConfirm=input.closest(".plate-calculator");
+        if(panelConfirm){
+          panelConfirm.querySelector('[data-action="calculate-plates"]').disabled=!input.checked;
+          panelConfirm.querySelector(".plate-result").textContent="";
+        }
+        return;
+      }
       if(input.dataset&&input.dataset.plateValue){
         var platePanel=input.closest(".plate-calculator");
         if(platePanel)platePanel.querySelector(".plate-result").textContent="";
@@ -10459,7 +10467,9 @@
         var calcPanel=button.closest(".plate-calculator"), calcPe=window.PalestraEnhancements;
         if(!calcPanel||!calcPe||view!=="editor")return;
         var calcEx=ensureDraft(selected)[Number(button.dataset.ex)], calcSet=calcEx&&calcEx.sets[Number(button.dataset.set)];
-        if(!calcPe.canCalculateBarbell(calcEx)||!calcSet||calcSet.clientId!==button.dataset.clientId||calcSet.done||calcSet.saved||calcSet.queued)return;
+        var calcMode=calcPe.barbellCalculatorMode(calcEx), calcConfirm=calcPanel.querySelector("[data-plate-confirm]");
+        if(calcMode==="none"||(calcMode==="confirm"&&(!calcConfirm||!calcConfirm.checked))||
+          !calcSet||calcSet.clientId!==button.dataset.clientId||calcSet.done||calcSet.saved||calcSet.queued)return;
         var calcBar=calcPanel.querySelector('[data-plate-value="bar"]').value.trim();
         var calcStock=calcPanel.querySelector('[data-plate-value="stock"]').value.trim();
         var calcResult=calcPe.calculateBarbellPlates(calcSet.kg,calcBar,calcStock), calcOut=calcPanel.querySelector(".plate-result");

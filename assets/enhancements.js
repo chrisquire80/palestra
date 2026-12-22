@@ -1245,7 +1245,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
-    {version:"v3.53.11",date:"23 dicembre 2026",title:"Piano B e dischi del bilanciere",items:["Salva un’alternativa per scheda ed esercizio: resta una scelta locale e puoi usarla con un tocco senza ereditare i carichi precedenti.","Calcola i dischi per lato sui soli esercizi con bilanciere esplicito, usando il peso della barra e i dischi realmente disponibili. Il risultato non cambia i kg della serie.","Opzioni secondarie raggruppate e alternative in righe leggibili; accesso anche dall’allenamento guidato."]},
+    {version:"v3.53.11",date:"23 dicembre 2026",title:"Piano B e dischi del bilanciere",items:["Salva un’alternativa per scheda ed esercizio: resta una scelta locale e puoi usarla con un tocco senza ereditare i carichi precedenti.","Calcola i dischi per lato solo per bilanciere libero: per nomi ambigui (come Panca piana) conferma tu l’attrezzo, poi indica barra e dischi disponibili. Il risultato non cambia i kg della serie.","Opzioni secondarie raggruppate e alternative in righe leggibili; accesso anche dall’allenamento guidato."]},
     {version:"v3.53.10",date:"22 dicembre 2026",title:"Carichi interattivi in Progressi",items:["Scegli esercizio e scheda e tocca una colonna per leggere i carichi e le serie realmente registrate.","Il confronto riguarda solo sessioni complete della stessa variante, scheda e ripetizioni, senza riscaldamento o date ambigue.","Apri la sessione selezionata direttamente nel Diario; controlli utilizzabili da tastiera e animazione disattivata con movimento ridotto."]},
     {version:"v3.53.9",date:"22 dicembre 2026",title:"Varianti e progressi per esercizio",items:["Sostituzioni limitate a movimenti riconoscibili, con carichi da impostare e serie confermate protette.","Storico dal singolo esercizio: confronto serie per serie solo con la stessa variante, scheda e ripetizioni.","Etichette attrezzo e muscoli coinvolti quando riconoscibili, senza dipendenze da Hevy.","Statistiche PostHog facoltative: disattivate inizialmente, attivabili in Altro e senza dati degli allenamenti."]},
     {version:"v3.53.8",date:"22 dicembre 2026",title:"Conferme sicure e grafica uniforme",items:["Le conferme dal blocco schermo restano disponibili fino al salvataggio verificato della bozza, anche quando si riapre offline.","Palette lime coerente per navigazione, azioni e impostazioni; Progressi e Diario più leggibili anche con testo grande."]},
@@ -1655,6 +1655,15 @@
       !/smith|guidat|multipower|manubr|dumbbell|macchin|machine|cav[io]|cable|corpo libero|bodyweight/i.test(name));
   }
 
+  function barbellCalculatorMode(ex) {
+    if(canCalculateBarbell(ex))return "explicit";
+    if(!ex||ex.skipped||/^(cardio|bodyweight|circuit)$/i.test(ex.kind||""))return "none";
+    // Existing plans may name the movement but omit its equipment. Offer a
+    // confirmation only for recognizable names; never classify their equipment.
+    var n=exactExerciseName(ex.name);
+    return /^(panca (piana|inclinata|declinata)|bench[ -]press|incline bench[ -]press|decline bench[ -]press|squat|back squat|front squat|stacco( da terra| rumeno)?|deadlift|romanian deadlift|military press|lento avanti)$/.test(n)?"confirm":"none";
+  }
+
   function plateKgCents(value, max) {
     var raw=String(value==null?"":value).trim();
     if(!/^\d+(?:[.,]\d{1,2})?$/.test(raw))return null;
@@ -1686,15 +1695,18 @@
   }
 
   function renderBarbellCalculatorHtml(ex,set,idx,setIdx,prefix,prefs) {
-    if(!canCalculateBarbell(ex)||!set||set.done||set.saved||set.queued)return "";
+    var mode=barbellCalculatorMode(ex);
+    if(mode==="none"||!set||set.done||set.saved||set.queued)return "";
     prefs=prefs||{};
     var id=prefix+"-plates-"+idx+"-"+setIdx;
-    return '<details class="plate-calculator" data-keep-open="'+escHtml(id)+'"><summary>Dischi · serie '+(setIdx+1)+'</summary>'+
+    var confirm=mode==="confirm";
+    return '<details class="plate-calculator" data-keep-open="'+escHtml(id)+'"><summary>Dischi'+(confirm?' (bilanciere libero)':'')+' · serie '+(setIdx+1)+'</summary>'+
       '<div class="plate-calculator-body"><p class="muted">Solo bilanciere libero: il carico della serie deve comprendere la barra. Usa dischi disponibili in coppia.</p>'+
+      (confirm?'<label class="plate-confirm" for="'+id+'-confirm"><input type="checkbox" id="'+id+'-confirm" data-plate-confirm>Sto usando un bilanciere libero; i kg della serie comprendono la barra.</label>':'')+
       '<label for="'+id+'-bar">Peso bilanciere (kg)</label><input id="'+id+'-bar" data-plate-value="bar" inputmode="decimal" maxlength="6" placeholder="Es. 20" value="'+escHtml(prefs.bar||"")+'">'+
       '<label for="'+id+'-stock">Dischi disponibili per lato (kg)</label><input id="'+id+'-stock" data-plate-value="stock" maxlength="180" placeholder="20; 10; 5; 2,5" value="'+escHtml(prefs.stock||"")+'">'+
       '<p class="muted">Separali con ; e ripeti i pesi se hai più dischi. 0 se hai solo la barra.</p>'+
-      '<button class="secondary" type="button" data-action="calculate-plates" data-ex="'+idx+'" data-set="'+setIdx+'" data-client-id="'+escHtml(set.clientId||"")+'">Calcola dischi</button>'+
+      '<button class="secondary" type="button" data-action="calculate-plates" data-ex="'+idx+'" data-set="'+setIdx+'" data-client-id="'+escHtml(set.clientId||"")+'"'+(confirm?' disabled':'')+'>Calcola dischi</button>'+
       '<p class="plate-result" role="status" aria-live="polite"></p></div></details>';
   }
 
@@ -1920,6 +1932,7 @@
     exerciseProfile: exerciseProfile,
     canSubstituteExercise: canSubstituteExercise,
     canCalculateBarbell: canCalculateBarbell,
+    barbellCalculatorMode: barbellCalculatorMode,
     renderBarbellCalculatorHtml: renderBarbellCalculatorHtml,
     renderPreferredExerciseBackupHtml: renderPreferredExerciseBackupHtml,
     calculateBarbellPlates: calculateBarbellPlates,

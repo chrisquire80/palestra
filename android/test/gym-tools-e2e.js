@@ -48,7 +48,8 @@ function mockState() {
         focus: 'Petto e Spalle',
         exercises: [
           { name: 'Panca piana bilanciere', muscle: 'Petto', kind: 'strength', sets: [{ kg: '62.5', reps: '8', rir: '2', note: '' }] },
-          { name: 'Shoulder Press', muscle: 'Spalle', kind: 'strength', sets: [{ kg: '10', reps: '10', rir: '2', note: '' }] }
+          { name: 'Shoulder Press', muscle: 'Spalle', kind: 'strength', sets: [{ kg: '10', reps: '10', rir: '2', note: '' }] },
+          { name: 'Panca piana', muscle: 'Petto', kind: 'strength', sets: [{ kg: '60', reps: '8', rir: '2', note: '' }] }
         ]
       }
     ],
@@ -149,6 +150,25 @@ async function run() {
     const panel=card+' .plate-calculator';
     await page.waitForSelector(panel,{timeout:3000});
     assert.equal(await page.$('[data-ex-card="1"] .plate-calculator'),null,'no plate calculator on machine');
+    const ambiguous='[data-ex-card="2"] .plate-calculator';
+    await page.waitForSelector(ambiguous,{timeout:3000});
+    await page.$eval(ambiguous+' summary',el=>el.click());
+    assert.match(await page.$eval(ambiguous+' summary',el=>el.textContent),/bilanciere libero/i);
+    assert.equal(await page.$eval(ambiguous+' [data-plate-confirm]',el=>el.checked),false);
+    assert.equal(await page.$eval(ambiguous+' [data-action="calculate-plates"]',el=>el.disabled),true);
+    await page.$eval('[data-ex-card="2"] input[data-field="kg"]',el=>{el.value="60";el.dispatchEvent(new Event('input',{bubbles:true}));});
+    await page.$eval(ambiguous+' [data-plate-value="bar"]',el=>{el.value="20";el.dispatchEvent(new Event('input',{bubbles:true}));});
+    await page.$eval(ambiguous+' [data-plate-value="stock"]',el=>{el.value="20";el.dispatchEvent(new Event('input',{bubbles:true}));});
+    await page.$eval(ambiguous+' [data-plate-confirm]',el=>el.click());
+    assert.equal(await page.$eval(ambiguous+' [data-action="calculate-plates"]',el=>el.disabled),false);
+    await page.$eval(ambiguous+' [data-action="calculate-plates"]',el=>el.click());
+    assert.match(await page.$eval(ambiguous+' .plate-result',el=>el.textContent),/60 kg totali/);
+    assert.equal(await page.evaluate(()=>ensureDraft(selected)[2].name),"Panca piana");
+    await page.$eval(ambiguous+' [data-plate-confirm]',el=>el.click());
+    assert.equal(await page.$eval(ambiguous+' .plate-result',el=>el.textContent),"");
+    assert.equal(await page.$eval(ambiguous+' [data-action="calculate-plates"]',el=>el.disabled),true);
+    await page.$eval(ambiguous+' summary',el=>el.click());
+
     await page.$eval(panel+' summary',el=>el.click());
     await page.$eval(panel+' [data-plate-value="bar"]',el=>{el.value="20";el.dispatchEvent(new Event('input',{bubbles:true}));});
     await page.$eval(panel+' [data-plate-value="stock"]',el=>{el.value="20; 10; 5; 1,25";el.dispatchEvent(new Event('input',{bubbles:true}));});
@@ -178,6 +198,9 @@ async function run() {
     await page.waitForSelector('.tab-btn[data-action="view-editor"]');
     await page.click('.tab-btn[data-action="view-editor"]');
     await page.waitForSelector(card+' [data-action="apply-backup"]');
+    assert.equal(await page.$eval(ambiguous+' [data-plate-confirm]',el=>el.checked),false,'confirmation is never persisted');
+    assert.equal(await page.$eval(ambiguous+' [data-action="calculate-plates"]',el=>el.disabled),true);
+
     assert.equal(await page.evaluate(()=>ensureDraft(selected)[0].name),"Panca piana bilanciere");
     assert.equal(await page.$eval(card+' [data-action="apply-backup"]',el=>el.dataset.name),reserve);
     // Guided view exposes the same local option and calculator without altering locked sets.

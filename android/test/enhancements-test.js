@@ -508,3 +508,18 @@ test("piano B è legato alla scheda e identità esatta; sempre rivalidato prima 
   const next=pe.prepareExerciseSubstitution(ex,option,()=>"new");
   assert.equal(next.sets[0].kg,"");assert.equal(next.sets[0].reps,"8");assert.equal(next.sets[0].clientId,"new");
 });
+
+
+test("dischi: movimento ambiguo richiede conferma esplicita, senza presumere attrezzatura", () => {
+  for(const name of ["Panca piana","Panca inclinata","Squat","Stacco rumeno","Bench Press"]){
+    const ex={name,kind:"strength",sets:[{kg:"60",clientId:"x"}]};
+    assert.strictEqual(pe.barbellCalculatorMode(ex),"confirm",name);
+    assert.match(pe.renderBarbellCalculatorHtml(ex,ex.sets[0],0,0,"editor",{}),/data-plate-confirm/);
+    assert.match(pe.renderBarbellCalculatorHtml(ex,ex.sets[0],0,0,"editor",{}),/data-action="calculate-plates"[^>]*disabled/);
+  }
+  for(const name of ["Panca piana manubri","Panca piana Smith","Panca piana macchina","Air squat","Squat corpo libero","Leg Press","Rematore macchina","Panca ai cavi"]){
+    assert.strictEqual(pe.barbellCalculatorMode({name,kind:"strength"}),"none",name);
+  }
+  assert.strictEqual(pe.barbellCalculatorMode({name:"Panca piana",kind:"cardio"}),"none");
+  assert.strictEqual(pe.barbellCalculatorMode({name:"Panca piana bilanciere",kind:"strength"}),"explicit");
+});
