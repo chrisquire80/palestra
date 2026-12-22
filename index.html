@@ -3574,6 +3574,7 @@
       }
     });
     function render(keepScroll) {
+      usageTrack(view);
       var previousGuided = document.querySelector(".focus-overlay:not([hidden])");
       var activeGuided = document.activeElement;
       var guidedKey = previousGuided && previousGuided.contains(activeGuided) && activeGuided.dataset.action ? [activeGuided.dataset.action,activeGuided.dataset.field,activeGuided.dataset.delta].join("|") : null;
@@ -9137,6 +9138,41 @@
         '<button class="ghost" type="button" data-action="show-changelog">Novità</button></div></article>';
     }
 
+    // Explicit opt-in. Never include URLs, account IDs or workout data.
+    var usageKey = "palestra.analytics.enabled";
+    var usageSession = "", usagePrevious = "";
+    function usageEnabled() {
+      try { return localStorage.getItem(usageKey) === "1"; }
+      catch (_) { return false; }
+    }
+    function usageTrack(screen, activating) {
+      try {
+        if (!usageEnabled() || screen === "loading" || screen === usagePrevious) return;
+        usagePrevious = screen;
+        function send(event, extra) {
+          fetch("https://eu.i.posthog.com/i/v0/e/", {
+            method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
+            headers: { "Content-Type": "text/plain;charset=UTF-8" },
+            body: JSON.stringify({
+              api_key: "phc_ASLBKYjyANrvsfTzpo77mheoxfUbY3QnSGv8SXG2BaDz", event: event,
+              properties: Object.assign({ distinct_id: usageSession, $process_person_profile: false, $ip: null, app: "palestra" }, extra)
+            })
+          }).catch(function () {});
+        }
+        if (!usageSession) {
+          usageSession = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+          if (!activating) send("palestra_opened", {});
+        }
+        if (["today","overview","settings","history","charts","progress","records","report"].indexOf(screen) >= 0)
+          send("palestra_screen_viewed", { screen: screen });
+      } catch (_) { /* Analytics must never interrupt rendering. */ }
+    }
+    function usageCard() {
+      var on = usageEnabled();
+      return '<article class="card"><h3>Statistiche di utilizzo</h3><p class="muted">PostHog (UE) riceve aperture e sezioni visitate con un ID temporaneo. Nessun dato dagli allenamenti. Puoi disattivare la raccolta in qualsiasi momento.</p>' +
+        '<button type="button" class="ghost" data-action="usage-toggle" aria-pressed="' + on + '">' +
+        (on ? "Disattiva statistiche" : "Attiva statistiche") + '</button></article>';
+    }
     function paintSettings() {
       var cfg = loadReminders();
       var perm = typeof Notification === "undefined" ? "non supportate" : Notification.permission;
@@ -9182,6 +9218,7 @@
         settingsGroup("reminders", "Promemoria", promemoriaCard, "Notifiche: " + permLabel) +
         settingsGroup("connections", "Collegamenti", paintCalendarCard(cfg) + paintTelegramCard(cfg) + paintHealthCard(), "Calendario " + calendarState + " · Telegram " + telegramState) +
         settingsGroup("device", "Telefono", paintNativeExtras()) +
+        usageCard() +
         settingsGroup("appearance", "Aspetto e accessibilità", aspettoCard) +
         "</section>";
     }
@@ -9736,6 +9773,15 @@
       var button = event.target.closest("[data-action]");
       if (!button) return;
       var action = button.getAttribute("data-action");
+      if (action === "usage-toggle") {
+        try { localStorage.setItem(usageKey, usageEnabled() ? "0" : "1"); }
+        catch (_) { alert("Impossibile salvare la preferenza."); return; }
+        usageSession = usagePrevious = "";
+        usageTrack(view, true);
+        viewNeedsPaint.settings = true;
+        render(true);
+        return;
+      }
       if (action === "view-editor" || action === "history" || action === "charts" || action === "weight" || action === "records" || action === "settings" || action === "theme" || action === "pick" || action === "step" || action === "meal-day" || action === "view-piano" || action === "view-peso" || action === "rest-default-minus" || action === "rest-default-plus" || action === "apply-progress" || action === "copy-last") {
         haptic(10);
       }
