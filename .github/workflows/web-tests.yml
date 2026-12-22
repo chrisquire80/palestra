@@ -53,6 +53,7 @@ jobs:
           CHROME_PATH=$(which google-chrome-stable || which google-chrome)
           CHROME_PATH="$CHROME_PATH" node android/test/pwa-smoke-e2e-test.js
           CHROME_PATH="$CHROME_PATH" node android/test/progress-load-e2e.js
+          CHROME_PATH="$CHROME_PATH" node android/test/gym-tools-e2e.js
           CHROME_PATH="$CHROME_PATH" node android/test/pwa-export-chart-test.js
           CHROME_PATH="$CHROME_PATH" node test/sw-update-toast-e2e.js
           CHROME_PATH="$CHROME_PATH" node android/test/queue-regression-e2e.js

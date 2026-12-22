@@ -1696,3 +1696,41 @@ html[data-text-scale="xl"] .progress-switch {grid-template-columns:repeat(3,minm
 .exercise-series-row .down {color:var(--down);}
 .records-detail .history-top {flex-wrap:wrap;gap:8px;}
 .records-detail .history-top h2 {max-width:100%;min-width:0;overflow-wrap:anywhere;}
+
+/* Workout utility disclosures: compact, secondary to the active set. */
+.plate-calculator,.exercise-backup,.sub-picker-row {
+  border:1px solid var(--line); background:var(--card-2); color:var(--ink);
+  border-radius:12px; min-width:0; max-width:100%; overflow-wrap:anywhere;
+}
+.plate-calculator {margin:8px 0;}
+.plate-calculator summary {min-height:44px; padding:10px 12px; cursor:pointer; font-weight:700; color:var(--chalk-text);}
+.plate-calculator-body {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:0 12px 12px;}
+.plate-calculator-body p,.exercise-backup p {margin:0;}
+.plate-calculator-body label {font-weight:700;}
+.plate-calculator-body input {box-sizing:border-box;min-width:0;width:100%;min-height:44px;}
+.plate-calculator-body button,.exercise-backup button,.sub-picker-row button {min-height:44px;white-space:normal;}
+.plate-result {line-height:1.5;font-weight:650;}
+.plate-result:empty {display:none;}
+.exercise-backup {display:grid;gap:8px;padding:12px;margin:8px 0;border-inline-start:3px solid var(--chalk-text);}
+.exercise-backup p {display:grid;gap:4px;}
+.backup-tag {font-size:var(--fs-xs);color:var(--muted);}
+.sub-picker {display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px;margin:8px 0;}
+.sub-picker-row {padding:10px;display:grid;gap:4px;}
+.sub-picker-actions {display:flex;gap:8px;flex-wrap:wrap;}
+.sub-picker-actions button {flex:1 1 100px;min-width:0;}
+.focus-overlay .plate-calculator,.focus-overlay .exercise-backup {margin:0;}
+.focus-overlay .focus-backup-notice {margin:0;overflow-wrap:anywhere;}
+.exercise-primary-tools {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-block:6px;}
+.exercise-primary-tools button {margin:0;white-space:normal;min-height:44px;max-width:100%;}
+.exercise-tools {margin-block:4px 8px;min-width:0;}
+.exercise-tools summary {min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--ink);font-weight:650;}
+.exercise-tools summary::before {content:"▸";flex-shrink:0;}
+.exercise-tools[open] summary::before {content:"▾";}
+.exercise-tools-body {display:grid;min-width:0;gap:6px;}
+.exercise-tools-body input {min-height:44px;min-width:0;width:100%;box-sizing:border-box;}
+.editor-operational .card-top > div:first-child {min-width:0;flex:1;overflow-wrap:anywhere;}
+.plate-calculator-body .secondary,.exercise-backup .secondary {background:var(--surface);color:var(--chalk-text);border:1px solid var(--line);}
+.plate-result {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;font-weight:450;}
+.plate-result strong {font-weight:750;color:var(--chalk-text);font-size:var(--fs-lg);line-height:1.16;}
+.plate-result-tag,.plate-result .muted {font-size:var(--fs-xs);color:var(--muted);}
+.plate-result .plate-side {font-weight:650;}

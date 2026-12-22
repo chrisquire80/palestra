@@ -669,7 +669,7 @@
       '<div class="focus-metric"><span class="focus-lbl">Chilogrammi</span>' +
       '<div class="focus-ctrl">' +
       '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" aria-label="−2,5 kg, diminuisci il carico" data-delta="-2.5"' + dis + '>−2,5</button>' +
-      '<b class="focus-num tabular-nums">' + escHtml(set.kg || "0") + '</b>' +
+      '<b class="focus-num tabular-nums">' + escHtml(set.kg === "" || set.kg == null ? "—" : set.kg) + '</b>' +
       '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="kg" aria-label="+2,5 kg, aumenta il carico" data-delta="2.5"' + dis + '>+2,5</button>' +
       '</div></div>';
 
@@ -699,6 +699,9 @@
       (lastTxt ? ('<p class="focus-last muted">' + escHtml(lastTxt) + '</p>') : '') +
       voiceHtml +
       kgBlock +
+      (!locked ? renderBarbellCalculatorHtml(ex,set,idx,setIdx,"guide",restInfo&&restInfo.platePrefs) : "") +
+      (restInfo&&restInfo.backupNotice ? '<p class="focus-backup-notice muted" role="status">'+escHtml(restInfo.backupNotice)+'</p>' : "")+
+      renderPreferredExerciseBackupHtml(ex,idx,restInfo&&restInfo.backupName) +
       '<div class="focus-metric"><span class="focus-lbl">' + (cardio ? 'Minuti' : 'Ripetizioni') + '</span>' +
       '<div class="focus-ctrl">' +
       '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" aria-label="−1, diminuisci ' + (cardio ? 'i minuti' : 'le ripetizioni') + '" data-delta="-1"' + dis + '>−1</button>' +
@@ -1242,6 +1245,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.11",date:"23 dicembre 2026",title:"Piano B e dischi del bilanciere",items:["Salva un’alternativa per scheda ed esercizio: resta una scelta locale e puoi usarla con un tocco senza ereditare i carichi precedenti.","Calcola i dischi per lato sui soli esercizi con bilanciere esplicito, usando il peso della barra e i dischi realmente disponibili. Il risultato non cambia i kg della serie.","Opzioni secondarie raggruppate e alternative in righe leggibili; accesso anche dall’allenamento guidato."]},
     {version:"v3.53.10",date:"22 dicembre 2026",title:"Carichi interattivi in Progressi",items:["Scegli esercizio e scheda e tocca una colonna per leggere i carichi e le serie realmente registrate.","Il confronto riguarda solo sessioni complete della stessa variante, scheda e ripetizioni, senza riscaldamento o date ambigue.","Apri la sessione selezionata direttamente nel Diario; controlli utilizzabili da tastiera e animazione disattivata con movimento ridotto."]},
     {version:"v3.53.9",date:"22 dicembre 2026",title:"Varianti e progressi per esercizio",items:["Sostituzioni limitate a movimenti riconoscibili, con carichi da impostare e serie confermate protette.","Storico dal singolo esercizio: confronto serie per serie solo con la stessa variante, scheda e ripetizioni.","Etichette attrezzo e muscoli coinvolti quando riconoscibili, senza dipendenze da Hevy.","Statistiche PostHog facoltative: disattivate inizialmente, attivabili in Altro e senza dati degli allenamenti."]},
     {version:"v3.53.8",date:"22 dicembre 2026",title:"Conferme sicure e grafica uniforme",items:["Le conferme dal blocco schermo restano disponibili fino al salvataggio verificato della bozza, anche quando si riapre offline.","Palette lime coerente per navigazione, azioni e impostazioni; Progressi e Diario più leggibili anche con testo grande."]},
@@ -1642,6 +1646,74 @@
       Array.isArray(ex.sets) && ex.sets.length && !ex.sets.some(function(s){return !s||s.done||s.saved||s.queued;}));
   }
 
+  // Explicit, local equipment only. A title such as "Panca piana" is
+  // ambiguous; never assume a bar, machine counterweight or load convention.
+  function canCalculateBarbell(ex) {
+    var name=String(ex&&ex.name||"");
+    return !!(ex && !ex.skipped && !/^(cardio|bodyweight|circuit)$/i.test(ex.kind||"") &&
+      /bilanciere|barbell/i.test(name) &&
+      !/smith|guidat|multipower|manubr|dumbbell|macchin|machine|cav[io]|cable|corpo libero|bodyweight/i.test(name));
+  }
+
+  function plateKgCents(value, max) {
+    var raw=String(value==null?"":value).trim();
+    if(!/^\d+(?:[.,]\d{1,2})?$/.test(raw))return null;
+    var n=Number(raw.replace(",","."));
+    return n>0&&n<=max?Math.round(n*100):null;
+  }
+
+  // Bounded subset sum over the actual declared inventory for ONE side.
+  // All arithmetic is integer hundredths of kg; each disk is used once.
+  function calculateBarbellPlates(target, bar, inventory) {
+    var t=plateKgCents(target,1000), b=plateKgCents(bar,100), raw=String(inventory==null?"":inventory).trim();
+    if(t==null||b==null||t<b||!raw)return {status:"invalid"};
+    var items=raw==="0"?[]:raw.split(";").map(function(v){return plateKgCents(v,50);});
+    if(items.length>24||items.some(function(v){return v==null;}))return {status:"invalid"};
+    items.sort(function(a,b){return b-a;});
+    var reachable=new Map([[0,[]]]);
+    items.forEach(function(weight){
+      Array.from(reachable.entries()).forEach(function(entry){
+        var sum=entry[0]+weight, choice=entry[1], prev=reachable.get(sum);
+        if(!prev||prev.length>choice.length+1)reachable.set(sum,choice.concat(weight));
+      });
+    });
+    var best=0;
+    reachable.forEach(function(_,sum){
+      var delta=Math.abs(b+sum*2-t), current=Math.abs(b+best*2-t);
+      if(delta<current||(delta===current&&sum<best))best=sum;
+    });
+    return {status:b+best*2===t?"exact":"nearest",totalKg:(b+best*2)/100,plates:reachable.get(best).map(function(v){return v/100;})};
+  }
+
+  function renderBarbellCalculatorHtml(ex,set,idx,setIdx,prefix,prefs) {
+    if(!canCalculateBarbell(ex)||!set||set.done||set.saved||set.queued)return "";
+    prefs=prefs||{};
+    var id=prefix+"-plates-"+idx+"-"+setIdx;
+    return '<details class="plate-calculator" data-keep-open="'+escHtml(id)+'"><summary>Dischi · serie '+(setIdx+1)+'</summary>'+
+      '<div class="plate-calculator-body"><p class="muted">Solo bilanciere libero: il carico della serie deve comprendere la barra. Usa dischi disponibili in coppia.</p>'+
+      '<label for="'+id+'-bar">Peso bilanciere (kg)</label><input id="'+id+'-bar" data-plate-value="bar" inputmode="decimal" maxlength="6" placeholder="Es. 20" value="'+escHtml(prefs.bar||"")+'">'+
+      '<label for="'+id+'-stock">Dischi disponibili per lato (kg)</label><input id="'+id+'-stock" data-plate-value="stock" maxlength="180" placeholder="20; 10; 5; 2,5" value="'+escHtml(prefs.stock||"")+'">'+
+      '<p class="muted">Separali con ; e ripeti i pesi se hai più dischi. 0 se hai solo la barra.</p>'+
+      '<button class="secondary" type="button" data-action="calculate-plates" data-ex="'+idx+'" data-set="'+setIdx+'" data-client-id="'+escHtml(set.clientId||"")+'">Calcola dischi</button>'+
+      '<p class="plate-result" role="status" aria-live="polite"></p></div></details>';
+  }
+
+  function renderPreferredExerciseBackupHtml(ex,idx,name) {
+    if(!name||!canSubstituteExercise(ex))return "";
+    return '<div class="exercise-backup"><p><span class="backup-tag">Piano B salvato</span><strong>'+escHtml(name)+'</strong></p>'+
+      '<button class="secondary" type="button" data-action="apply-backup" data-ex="'+idx+'" data-name="'+escHtml(name)+'" data-original="'+escHtml(ex.name)+'" data-client-id="'+escHtml(ex.sets[0].clientId||"")+'" aria-label="Usa alternativa: '+escHtml(name)+'">Usa alternativa</button></div>';
+  }
+
+  function exerciseBackupKey(code,ex) {
+    return JSON.stringify([String(code||""),exactExerciseName(ex&&ex.name),exactExerciseName(ex&&ex.muscle),String(ex&&ex.kind||"")]);
+  }
+
+  function preferredExerciseBackup(prefs,code,ex) {
+    if(!prefs||!canSubstituteExercise(ex))return "";
+    var candidate=prefs[exerciseBackupKey(code,ex)];
+    return suggestExerciseSubstitutes(ex.name,ex.muscle).indexOf(candidate)>=0?candidate:"";
+  }
+
   function prepareExerciseSubstitution(ex, name, createId) {
     if(!canSubstituteExercise(ex)||typeof createId!=="function"||
        suggestExerciseSubstitutes(ex.name,ex.muscle).indexOf(name)<0) return null;
@@ -1847,6 +1919,12 @@
     suggestExerciseSubstitutes: suggestExerciseSubstitutes,
     exerciseProfile: exerciseProfile,
     canSubstituteExercise: canSubstituteExercise,
+    canCalculateBarbell: canCalculateBarbell,
+    renderBarbellCalculatorHtml: renderBarbellCalculatorHtml,
+    renderPreferredExerciseBackupHtml: renderPreferredExerciseBackupHtml,
+    calculateBarbellPlates: calculateBarbellPlates,
+    exerciseBackupKey: exerciseBackupKey,
+    preferredExerciseBackup: preferredExerciseBackup,
     prepareExerciseSubstitution: prepareExerciseSubstitution,
     compareExerciseSeries: compareExerciseSeries,
     renderExerciseSeriesComparisonHtml: renderExerciseSeriesComparisonHtml,
