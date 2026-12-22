@@ -76,7 +76,7 @@ async function run() {
     headless: 'new',
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
   });
-  const errors = [];
+  const errors = [], analyticsEvents=[];
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -85,6 +85,12 @@ async function run() {
     page.on('request', (req) => {
       const u = req.url();
       if (u.startsWith('http://127.0.0.1:' + port)) return req.continue();
+      // Intercept all analytics network traffic: never post test events to the real project.
+      if(u==="https://eu.i.posthog.com/i/v0/e/"&&req.method()==="POST"){
+        const body=JSON.parse(req.postData()||"{}");
+        analyticsEvents.push({event:body.event,properties:body.properties,headers:req.headers()});
+        return req.respond({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:'{"status":1}'});
+      }
       if (/script\.google/.test(u)) {
         return req.respond({
           status: 200,
@@ -583,6 +589,44 @@ async function run() {
     const donna = await selectedLook('Donna');
     assert.strictEqual(donna.distinct, true, 'selection still visible after reload');
     console.log('PASS body and goal settings persist and show the selection');
+
+    // Explicit consent, minimised payload, temporary session ID and opt-out.
+    assert.equal(analyticsEvents.length,0,"analytics must never run by default");
+    assert.equal(await page.$eval('[data-action="usage-toggle"]',el=>el.getAttribute("aria-pressed")),"false");
+    await page.$eval('[data-action="usage-toggle"]',el=>el.click());
+    await page.waitForNetworkIdle({idleTime:100});
+    assert.equal(await page.$eval('[data-action="usage-toggle"]',el=>el.getAttribute("aria-pressed")),"true");
+    for(const action of ["today","view-editor","progress-overview"]){
+      await page.$eval('.tab-btn[data-action="'+action+'"]',el=>el.click());
+      await page.waitForNetworkIdle({idleTime:100});
+    }
+    assert.ok(analyticsEvents.length>=3);
+    const firstId=analyticsEvents[0].properties.distinct_id;
+    for(const event of analyticsEvents){
+      assert.ok(["palestra_opened","palestra_screen_viewed"].includes(event.event));
+      assert.ok(event.properties.distinct_id===firstId&&firstId);
+      assert.equal(event.properties.$process_person_profile,false);
+      assert.equal(event.properties.$geoip_disable,true);
+      assert.equal(event.properties.$ip,null);
+      assert.ok(!event.headers.referer,"no referrer is transmitted");
+      assert.ok(!event.headers.cookie,"no cookie is transmitted");
+      assert.deepEqual(Object.keys(event.properties).sort(),
+        ["$geoip_disable","$ip","$process_person_profile","app","distinct_id",...(event.event==="palestra_screen_viewed"?["screen"]:[])].sort());
+      if(event.properties.screen)assert.ok(["today","overview","settings","history","charts","progress","records","report"].includes(event.properties.screen));
+    }
+    const beforeReload=analyticsEvents.length;
+    await page.reload({waitUntil:"networkidle0"});
+    assert.ok(analyticsEvents.slice(beforeReload).some(e=>e.event==="palestra_opened"&&e.properties.distinct_id!==firstId));
+    await page.$eval('.tab-btn[data-action="settings"]',el=>el.click());
+    await page.waitForNetworkIdle({idleTime:200});
+    await page.$eval('[data-action="usage-toggle"]',el=>el.click());
+    assert.equal(await page.$eval('[data-action="usage-toggle"]',el=>el.getAttribute("aria-pressed")),"false");
+    await page.waitForNetworkIdle({idleTime:200});
+    const afterDisable=analyticsEvents.length;
+    await page.$eval('.tab-btn[data-action="today"]',el=>el.click());
+    await page.reload({waitUntil:"networkidle0"});
+    assert.equal(analyticsEvents.length,afterDisable,"no further events after disabling or reopening");
+    console.log("PASS PostHog off by default, opt-in, minimal payload, session rotation, and opt-out");
 
     assert.strictEqual(errors.length, 0, 'Expected zero pageerrors, got: ' + errors.join(' | '));
     console.log('PASS zero uncaught browser pageerrors');
