@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.53.10"></script>
-  <script src="./assets/enhancements.js?v=3.53.10"></script>
-  <script src="./assets/calc.js?v=3.53.10"></script>
-  <script src="./assets/data.js?v=3.53.10"></script>
-  <script src="./assets/dashboard.js?v=3.53.10"></script>
-  <script src="./assets/progress.js?v=3.53.10"></script>
-  <script src="./assets/trainer-report.js?v=3.53.10"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.10"></script>
+  <script src="./assets/coach.js?v=3.53.11"></script>
+  <script src="./assets/enhancements.js?v=3.53.11"></script>
+  <script src="./assets/calc.js?v=3.53.11"></script>
+  <script src="./assets/data.js?v=3.53.11"></script>
+  <script src="./assets/dashboard.js?v=3.53.11"></script>
+  <script src="./assets/progress.js?v=3.53.11"></script>
+  <script src="./assets/trainer-report.js?v=3.53.11"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.11"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.10">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.10">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.11">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.11">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.10</span></h1>
+          <h1>Palestra <span class="ver">v3.53.11</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2088,7 +2088,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.10</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.11</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -3528,7 +3528,7 @@
     var guidedInert = [];
     function guidedDialog() { return view === "editor" && focusModeOpen ? document.querySelector(".focus-overlay") : null; }
     function guidedFocusable(dialog) {
-      return Array.prototype.slice.call(dialog.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]")).filter(function(el){return el.getClientRects().length > 0 && !el.closest("[hidden]");});
+      return Array.prototype.slice.call(dialog.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], summary")).filter(function(el){return el.getClientRects().length > 0 && !el.closest("[hidden]");});
     }
     function focusGuidedElement(el) { if (el) { try { el.focus({preventScroll:true}); } catch (e) { el.focus(); } } }
     function clearGuidedInert() { guidedInert.forEach(function(el){el.inert = false;}); guidedInert = []; }
@@ -3946,7 +3946,7 @@
       }
       var hasVolCtrl = !!(window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function");
       var focusOverlayHtml = (pe && focusModeOpen && typeof pe.renderFocusOverlayHtml === "function")
-        ? pe.renderFocusOverlayHtml(list, focusExIndex, { running: restRunning, left: restLeft, volumeHint: hasVolCtrl, sessionClockHtml: sessionClockLabel() }, voiceStatusMsg)
+        ? pe.renderFocusOverlayHtml(list, focusExIndex, { running: restRunning, left: restLeft, volumeHint: hasVolCtrl, sessionClockHtml: sessionClockLabel(), platePrefs: loadJsonPref("palestra-plate-stock"), backupName: pe.preferredExerciseBackup(loadJsonPref("palestra-exercise-backups"), selected, list[focusExIndex]), backupNotice: editorNotice }, voiceStatusMsg)
         : "";
       var restMinusOff = restDefault <= REST_MIN ? " disabled" : "";
       var restPlusOff = restDefault >= REST_MAX ? " disabled" : "";
@@ -3995,10 +3995,15 @@
       var subBtn = alternatives.length
         ? ' <button class="ss-btn" type="button" data-action="toggle-sub-picker" data-ex="' + index + '" aria-expanded="' + (!!ex._showSub) + '" title="Attrezzo occupato? Sostituisci">⇄ Sostituisci</button>'
         : "";
+      var backupName=pe&&pe.preferredExerciseBackup(loadJsonPref("palestra-exercise-backups"),selected,ex);
+      var backupHtml=pe?pe.renderPreferredExerciseBackupHtml(ex,index,backupName):"";
+      var backupOriginal=esc(ex.name);
       var subPickerHtml = ex._showSub && alternatives.length
-        ? ('<div class="sub-picker"><p class="muted sub-picker-note">Varianti dello stesso movimento. Imposta il carico per il nuovo esercizio.</p>' + alternatives.map(function (cand) {
-            var profile=pe.exerciseProfile(cand);
-            return '<button class="secondary sub-chip" type="button" data-action="apply-sub" data-ex="' + index + '" data-name="' + esc(cand) + '">⇄ ' + esc(cand) + (profile.equipment?' · '+esc(profile.equipment):'') + '</button>';
+        ? ('<div class="sub-picker"><p class="muted sub-picker-note">Varianti dello stesso movimento. Scegli per oggi o imposta un Piano B locale per le prossime sessioni; nessun cambio automatico.</p>' + alternatives.map(function (cand) {
+            var profile=pe.exerciseProfile(cand), saved=cand===backupName;
+            return '<div class="sub-picker-row"><strong>'+esc(cand)+'</strong><span class="muted">'+esc(profile.equipment||"")+'</span><div class="sub-picker-actions">'+
+              '<button class="secondary sub-chip" type="button" data-action="apply-sub" data-ex="'+index+'" data-name="'+esc(cand)+'" aria-label="Usa ora: '+esc(cand)+'">Usa ora</button>'+
+              '<button class="ghost sub-chip" type="button" data-action="'+(saved?"remove-backup":"save-backup")+'" data-ex="'+index+'" data-name="'+esc(cand)+'" data-original="'+backupOriginal+'" aria-label="'+(saved?"Rimuovi Piano B: ":"Salva Piano B: ")+esc(cand)+'">'+(saved?"Rimuovi Piano B":"Salva Piano B")+'</button></div></div>';
           }).join("") + '</div>')
         : "";
       var profile = pe && pe.exerciseProfile(ex.name,ex.muscle);
@@ -4043,15 +4048,17 @@
           '<div>' + rightCtrl +
           "</div></div><div class=\"grids" + (cardio ? " one" : "") + "\">" +
           '<div class="field"><span>' + (cardio ? "Minuti" : "Rip") + '</span><div class="stepper"><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="-1" aria-label="− Diminuisci ' + (cardio ? "i minuti" : "le ripetizioni") + ', serie ' + (setIndex + 1) + '"' + disAttr + '>−</button><input name="rip-' + index + "-" + setIndex + '" inputmode="decimal" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" value="' + esc(set.reps) + '" aria-label="' + (cardio ? "Minuti" : "Ripetizioni") + " serie " + (setIndex + 1) + '"' + disAttr + '><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="1" aria-label="+ Aumenta ' + (cardio ? "i minuti" : "le ripetizioni") + ', serie ' + (setIndex + 1) + '"' + disAttr + '>+</button></div></div>' +
-          kg + '</div><details class="set-extra" data-keep-open="extra-'+esc(set.clientId||index+'-'+setIndex)+'"><summary>RIR e nota'+(set.rir!==''&&set.rir!=null?' · RIR '+esc(set.rir):'')+(set.note?' · nota presente':'')+'</summary><p class="muted pc-note">RIR: ripetizioni che ritieni di poter ancora eseguire.</p><div class="extra"><input name="rir-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="rir" value="' + esc(set.rir) + '" placeholder="RIR" aria-label="RIR serie ' + (setIndex + 1) + '" maxlength="24"' + disAttr + '><input name="nota-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="note" value="' + esc(set.note) + '" placeholder="' + (cardio ? "Velocità, pendenza…" : "Nota") + '" aria-label="Nota serie ' + (setIndex + 1) + '" maxlength="300"' + disAttr + '></div></details></div>';
+          kg + '</div>' + (pe?pe.renderBarbellCalculatorHtml(ex,set,index,setIndex,"editor",loadJsonPref("palestra-plate-stock")):"") + '<details class="set-extra" data-keep-open="extra-'+esc(set.clientId||index+'-'+setIndex)+'"><summary>RIR e nota'+(set.rir!==''&&set.rir!=null?' · RIR '+esc(set.rir):'')+(set.note?' · nota presente':'')+'</summary><p class="muted pc-note">RIR: ripetizioni che ritieni di poter ancora eseguire.</p><div class="extra"><input name="rir-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="rir" value="' + esc(set.rir) + '" placeholder="RIR" aria-label="RIR serie ' + (setIndex + 1) + '" maxlength="24"' + disAttr + '><input name="nota-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="note" value="' + esc(set.note) + '" placeholder="' + (cardio ? "Velocità, pendenza…" : "Nota") + '" aria-label="Nota serie ' + (setIndex + 1) + '" maxlength="300"' + disAttr + '></div></details></div>';
       }).join("");
       var source = ex.source === "log" ? "Come l’ultima volta" : ex.source === "variant" ? "Variante: verifica ripetizioni e carico prima di iniziare." : "Dalla scheda: nel diario non c’è ancora";
       var hint = ex.hint ? '<p class="hint">' + esc(ex.hint) + "</p>" : "";
       var cue = '<input class="ex-cue" data-exname="' + esc(ex.name) + '" value="' + esc(exerciseNoteOf(ex.name)) + '" placeholder="Nota rapida (es. sedile a 4)" maxlength="200" aria-label="Nota per ' + esc(ex.name) + '">';
       var howto = '<button class="howto-btn" type="button" data-action="howto" data-name="' + esc(ex.name) + '" aria-label="Come si fa: ' + esc(ex.name) + '">Come si fa ▶</button>';
       var hasLockedInEx = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
-      return '<article class="card' + ssCls + '" data-ex-card="' + index + '"><div class="card-top"><div><p class="muscle">' + esc(ex.muscle || "Extra") + ssTag + "</p><h3>" + esc(ex.name) + "</h3>" + profileHtml + howto + " " + exerciseHistoryBtn + " " + ssBtn + subBtn + wuBtn + subPickerHtml + hint + cue + "</div>" +
+      return '<article class="card' + ssCls + '" data-ex-card="' + index + '"><div class="card-top"><div><p class="muscle">' + esc(ex.muscle || "Extra") + ssTag + "</p><h3>" + esc(ex.name) + "</h3>" + profileHtml + '<div class="exercise-primary-tools">' + howto + exerciseHistoryBtn + subBtn + '</div>' + hint + "</div>" +
         (hasLockedInEx ? "" : '<button class="text-btn" type="button" data-action="skip" data-ex="' + index + '">Salta</button>') + "</div>" +
+        backupHtml + subPickerHtml +
+        '<details class="exercise-tools" data-keep-open="tools-ex-'+index+'"><summary>Opzioni esercizio'+(exerciseNoteOf(ex.name)?' · nota presente':'')+'</summary><div class="exercise-tools-body"><div class="exercise-primary-tools">'+ssBtn+wuBtn+'</div>'+cue+'</div></details>'+
         last + hintProg +
         '<details class="exercise-rest" data-keep-open="rest-ex-'+index+'"><summary>Recupero · '+esc(formatRest(exerciseRest(ex.name)))+'</summary><button class="ghost" data-action="exercise-rest-minus" data-ex="'+index+'" type="button">−15s</button><button class="ghost" data-action="exercise-rest-plus" data-ex="'+index+'" type="button">+15s</button></details>' +
         '<p class="source">' + source + "</p>" + sets +
@@ -9161,7 +9168,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.10</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.11</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9746,6 +9753,24 @@
 
     function onInput(event) {
       var input = event.target;
+      if(input.hasAttribute&&input.hasAttribute("data-plate-confirm")){
+        var panelConfirm=input.closest(".plate-calculator");
+        if(panelConfirm){
+          panelConfirm.querySelector('[data-action="calculate-plates"]').disabled=!input.checked;
+          panelConfirm.querySelector(".plate-result").textContent="";
+        }
+        return;
+      }
+      if(input.dataset&&input.dataset.plateValue){
+        var platePanel=input.closest(".plate-calculator");
+        if(platePanel)platePanel.querySelector(".plate-result").textContent="";
+        return;
+      }
+      if(input.dataset&&input.dataset.field==="kg"){
+        var plateSet=input.closest(".set");
+        var plateResult=plateSet&&plateSet.querySelector(".plate-result");
+        if(plateResult)plateResult.textContent="";
+      }
       if (input.id === "sessionDate") { clearTimeout(window._palestraDraftSaveTimer); persistDrafts(); dateValue = input.value; drafts = loadPersistedDrafts(dateValue); if (data) reconcileDraftsWithState(data); nativeConsumeSetLog(); render(true); return; }
       if (input.id === "weightDate") { weightDate = input.value; return; }
       if (input.id === "weightKg") { weightKg = input.value; return; }
@@ -10407,7 +10432,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.10", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.11", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10438,15 +10463,59 @@
         }
         return;
       }
+      if (action === "calculate-plates") {
+        var calcPanel=button.closest(".plate-calculator"), calcPe=window.PalestraEnhancements;
+        if(!calcPanel||!calcPe||view!=="editor")return;
+        var calcEx=ensureDraft(selected)[Number(button.dataset.ex)], calcSet=calcEx&&calcEx.sets[Number(button.dataset.set)];
+        var calcMode=calcPe.barbellCalculatorMode(calcEx), calcConfirm=calcPanel.querySelector("[data-plate-confirm]");
+        if(calcMode==="none"||(calcMode==="confirm"&&(!calcConfirm||!calcConfirm.checked))||
+          !calcSet||calcSet.clientId!==button.dataset.clientId||calcSet.done||calcSet.saved||calcSet.queued)return;
+        var calcBar=calcPanel.querySelector('[data-plate-value="bar"]').value.trim();
+        var calcStock=calcPanel.querySelector('[data-plate-value="stock"]').value.trim();
+        var calcResult=calcPe.calculateBarbellPlates(calcSet.kg,calcBar,calcStock), calcOut=calcPanel.querySelector(".plate-result");
+        if(calcResult.status==="invalid"){
+          calcOut.textContent="Controlla il carico totale della serie (≥ peso della barra), il peso del bilanciere e i dischi per lato (0 oppure 1–24 pesi separati da ;). Decimali: massimo due cifre.";
+          return;
+        }
+        try{localStorage.setItem("palestra-plate-stock",JSON.stringify({bar:calcBar,stock:calcStock}));}catch(e){}
+        var fmtPlate=function(n){return Number(n).toLocaleString("it-IT",{maximumFractionDigits:2});};
+        var perSide=calcResult.plates.reduce(function(sum,kg){return sum+kg;},0);
+        var grouped=calcResult.plates.reduce(function(map,kg){map[kg]=(map[kg]||0)+1;return map;},{});
+        var plateText=Object.keys(grouped).sort(function(a,b){return Number(b)-Number(a);}).map(function(kg){return fmtPlate(kg)+" kg × "+grouped[kg];}).join(" · ");
+        calcOut.innerHTML='<span class="plate-result-tag">'+(calcResult.status==="exact"?"Esatto: ":"Carico più vicino disponibile: ")+'</span><strong>'+esc(fmtPlate(calcResult.totalKg))+' kg totali</strong><span> = bilanciere '+esc(fmtPlate(calcBar.replace(",",".")))+' kg + '+esc(fmtPlate(perSide))+' kg per lato. </span><span class="plate-side">'+(plateText?"Per ogni lato: "+esc(plateText)+".":"Solo bilanciere.")+'</span><span class="muted"> Nessun carico modificato.</span>';
+        return;
+      }
+      if(action==="save-backup"||action==="remove-backup"){
+        var prefPe=window.PalestraEnhancements, prefIdx=Number(button.dataset.ex), prefEx=ensureDraft(selected)[prefIdx];
+        if(!prefPe||!prefEx||prefEx.name!==button.dataset.original||!prefPe.canSubstituteExercise(prefEx))return;
+        var prefMap=loadJsonPref("palestra-exercise-backups")||{}, prefKey=prefPe.exerciseBackupKey(selected,prefEx), prefName=button.dataset.name;
+        if(prefPe.suggestExerciseSubstitutes(prefEx.name,prefEx.muscle).indexOf(prefName)<0)return;
+        if(action==="remove-backup"&&prefPe.preferredExerciseBackup(prefMap,selected,prefEx)!==prefName)return;
+        if(Array.isArray(prefMap))prefMap={};
+        if(action==="save-backup")prefMap[prefKey]=prefName;else delete prefMap[prefKey];
+        try{
+          localStorage.setItem("palestra-exercise-backups",JSON.stringify(prefMap));
+          var storedPref=prefPe.preferredExerciseBackup(loadJsonPref("palestra-exercise-backups"),selected,prefEx);
+          if(storedPref!==(action==="save-backup"?prefName:""))throw Error("Preferenza non confermata");
+          editorNotice=action==="save-backup"?"Piano B salvato su questo dispositivo. La variante non è ancora attiva.":"Piano B rimosso.";
+        }catch(e){editorNotice="Piano B non salvato sul dispositivo. Riprova.";}
+        render(true);
+        var backupCard=document.querySelector('[data-ex-card="'+prefIdx+'"]');
+        if(backupCard)focusGuidedElement(backupCard.querySelector('[data-action="apply-backup"]')||backupCard.querySelector('[data-action="toggle-sub-picker"]'));
+        return;
+      }
       if (action === "toggle-sub-picker") {
         var subEx=ensureDraft(selected)[Number(button.dataset.ex)], peSub=window.PalestraEnhancements;
         if(subEx&&peSub&&peSub.canSubstituteExercise(subEx)){subEx._showSub=!subEx._showSub;render(true);}
         return;
       }
-      if (action === "apply-sub") {
+      if (action === "apply-sub" || action === "apply-backup") {
         nativeConsumeSetLog();
         var subList=ensureDraft(selected), subIdx=Number(button.dataset.ex), subEx2=subList[subIdx];
         var peChange=window.PalestraEnhancements;
+        if(action==="apply-backup"&&(!peChange||!subEx2||subEx2.name!==button.dataset.original||
+          !subEx2.sets||!subEx2.sets[0]||subEx2.sets[0].clientId!==button.dataset.clientId||
+          peChange.preferredExerciseBackup(loadJsonPref("palestra-exercise-backups"),selected,subEx2)!==button.dataset.name))return;
         var replacement=peChange&&peChange.prepareExerciseSubstitution(subEx2,button.dataset.name,newSetId);
         if(!replacement)return;
         // A notification may still be armed for the original exercise. Cancel it
@@ -10503,7 +10572,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.10");
+          window.PalestraEnhancements.openChangelogModal("v3.53.11");
         }
         return;
       }
@@ -10818,7 +10887,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.10"
+          version: "v3.53.11"
         });
         return;
       }
@@ -10838,7 +10907,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.10"
+          version: "v3.53.11"
         });
         return;
       }
@@ -11843,7 +11912,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.10");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.11");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

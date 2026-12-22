@@ -309,7 +309,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.10");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.11");
 });
 
 test("Today Coach condenses unavailable health and history but keeps observed zero and older signals", () => {
@@ -467,4 +467,59 @@ test("Exercise detail compares only the same variant and equivalent series", () 
   assert.equal(pe.compareExerciseSeries([sessions[0],sessions[0],...sessions.slice(1)],"Panca piana","2026-12-22").comparable,false);
   assert.equal(pe.compareExerciseSeries(sessions,"Panca piana manubri","2026-12-22").comparable,false);
   assert.ok(pe.renderExerciseSeriesComparisonHtml(cmp).includes("+5 kg"));
+});
+
+
+test("dischi: inventario per lato, numeri decimali, combinazione esatta e simmetrica", () => {
+  const x = pe.calculateBarbellPlates("62,5", "20", "20; 10; 5; 1,25; 1,25");
+  assert.deepStrictEqual(x, {status:"exact", totalKg:62.5, plates:[20,1.25]});
+  assert.deepStrictEqual(pe.calculateBarbellPlates("32", "20", "5;3;3"), {status:"exact",totalKg:32,plates:[3,3]});
+  assert.deepStrictEqual(pe.calculateBarbellPlates("25,02", "20", "2,51"), {status:"exact",totalKg:25.02,plates:[2.51]});
+});
+test("dischi: carico più vicino, a parità scegli il minore, nessun disco o dati non validi", () => {
+  assert.deepStrictEqual(pe.calculateBarbellPlates("32", "20", "5; 7"), {status:"nearest",totalKg:30,plates:[5]});
+  assert.deepStrictEqual(pe.calculateBarbellPlates("33", "20", "5; 7"), {status:"nearest",totalKg:34,plates:[7]});
+  assert.deepStrictEqual(pe.calculateBarbellPlates("70", "20", "10"), {status:"nearest",totalKg:40,plates:[10]});
+  assert.deepStrictEqual(pe.calculateBarbellPlates("20", "20", "0"), {status:"exact",totalKg:20,plates:[]});
+  for (const [target,bar,stock] of [["20","","5"],["10","20","5"],["100","20",""],["40","20","5;"],["40","20","5;0"],["40","20","1e1"],["40","20","-5"],["40","20","2.555"],["40","20","51"],["Infinity","20","5"],["40","20",Array(25).fill("5").join(";")]]) {
+    assert.strictEqual(pe.calculateBarbellPlates(target,bar,stock).status,"invalid",JSON.stringify([target,bar,stock]));
+  }
+});
+test("calcolo dischi disponibile solo per bilanciere esplicito, non macchine o corpo libero", () => {
+  assert(pe.canCalculateBarbell({name:"Panca piana bilanciere",kind:"strength"}));
+  assert(pe.canCalculateBarbell({name:"Barbell squat",kind:"strength"}));
+  for (const name of ["Panca piana","Panca inclinata manubri","Pressa","Smith machine bilanciere","Bilanciere guidato","Barbell e manubri","Bilanciere ai cavi"]) {
+    assert.strictEqual(pe.canCalculateBarbell({name,kind:"strength"}),false,name);
+  }
+  assert.strictEqual(pe.canCalculateBarbell({name:"Panca bilanciere",kind:"cardio"}),false);
+});
+test("piano B è legato alla scheda e identità esatta; sempre rivalidato prima dell'uso", () => {
+  const ex={name:"Panca piana",muscle:"Petto",kind:"strength",sets:[{kg:"77",reps:"8",clientId:"old"}]};
+  const option=pe.suggestExerciseSubstitutes(ex.name,ex.muscle)[0];
+  const key=pe.exerciseBackupKey("A",ex);
+  const prefs={[key]:option};
+  assert.strictEqual(pe.preferredExerciseBackup(prefs,"A",ex),option);
+  assert.strictEqual(pe.preferredExerciseBackup(prefs,"B",ex),"");
+  assert.strictEqual(pe.preferredExerciseBackup(prefs,"A",{...ex,name:"Panca inclinata"}),"");
+  assert.strictEqual(pe.preferredExerciseBackup({[key]:"Curl"},"A",ex),"");
+  for (const flag of ["done","saved","queued"]) {
+    assert.strictEqual(pe.preferredExerciseBackup(prefs,"A",{...ex,sets:[{[flag]:true}]}),"");
+  }
+  const next=pe.prepareExerciseSubstitution(ex,option,()=>"new");
+  assert.equal(next.sets[0].kg,"");assert.equal(next.sets[0].reps,"8");assert.equal(next.sets[0].clientId,"new");
+});
+
+
+test("dischi: movimento ambiguo richiede conferma esplicita, senza presumere attrezzatura", () => {
+  for(const name of ["Panca piana","Panca inclinata","Squat","Stacco rumeno","Bench Press"]){
+    const ex={name,kind:"strength",sets:[{kg:"60",clientId:"x"}]};
+    assert.strictEqual(pe.barbellCalculatorMode(ex),"confirm",name);
+    assert.match(pe.renderBarbellCalculatorHtml(ex,ex.sets[0],0,0,"editor",{}),/data-plate-confirm/);
+    assert.match(pe.renderBarbellCalculatorHtml(ex,ex.sets[0],0,0,"editor",{}),/data-action="calculate-plates"[^>]*disabled/);
+  }
+  for(const name of ["Panca piana manubri","Panca piana Smith","Panca piana macchina","Air squat","Squat corpo libero","Leg Press","Rematore macchina","Panca ai cavi"]){
+    assert.strictEqual(pe.barbellCalculatorMode({name,kind:"strength"}),"none",name);
+  }
+  assert.strictEqual(pe.barbellCalculatorMode({name:"Panca piana",kind:"cardio"}),"none");
+  assert.strictEqual(pe.barbellCalculatorMode({name:"Panca piana bilanciere",kind:"strength"}),"explicit");
 });
