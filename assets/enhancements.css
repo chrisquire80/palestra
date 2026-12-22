@@ -1673,3 +1673,10 @@ html[data-text-scale="xl"] .progress-switch {grid-template-columns:repeat(3,minm
 .focus-overlay .focus-step {background:var(--surface);color:var(--ink);}
 .focus-overlay .focus-set-badge {background:var(--brand-soft);color:var(--brand-soft-ink);}
 .editor-operational .set-extra summary,.exercise-rest summary,.session-jump summary {min-height:44px;align-content:center;}
+/* Long Italian labels must also fit when Android requests XL text. */
+:is(.settings-flow,.weight-flow) .history-top {flex-wrap:wrap;gap:8px;}
+:is(.settings-flow,.weight-flow) .history-top h2 {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+.settings-flow :is(.update-actions,.session-actions,.theme-picks) {flex-wrap:wrap;}
+.settings-flow :is(.update-actions,.session-actions,.theme-picks)>button {
+  min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}

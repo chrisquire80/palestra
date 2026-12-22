@@ -354,6 +354,9 @@ async function run() {
     console.log('PASS dark theme active');
 
     // Brand consistency across both themes and small screens with large text.
+    // These are static layout checks, not animation tests: finish font/layout
+    // and disable motion just for this matrix rather than sample a transient view.
+    await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
     for (const theme of ['dark','light']) {
       await page.evaluate(t=>{document.documentElement.setAttribute('data-theme',t);},theme);
       for (const width of [390,320]) {
@@ -361,6 +364,8 @@ async function run() {
         await page.evaluate(w=>{document.documentElement.setAttribute('data-text-scale',w===320?'xl':'normal');},width);
         for (const action of ['today','view-editor','progress-overview','weight','settings']) {
           await page.$eval('.tab-btn[data-action="'+action+'"]',el=>el.click());
+          await page.waitForFunction(a=>document.querySelector('.tab-btn[aria-current="page"]')?.dataset.action===a,{},action);
+          await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
           const info=await page.evaluate(()=>{
             const tab=document.querySelector('.tab-btn[aria-current="page"]');
             const rgb=c=>c.match(/\d+/g).slice(0,3).map(Number);
@@ -369,20 +374,18 @@ async function run() {
             const expected=getComputedStyle(document.documentElement).getPropertyValue('--brand-soft-ink').trim();
             const probe=document.createElement('span');probe.style.color=expected;document.body.appendChild(probe);
             const expectedColor=getComputedStyle(probe).color;probe.remove();
+            const overflow=[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&e.getBoundingClientRect().width>0).slice(0,8).map(e=>({tag:e.tagName,cls:String(e.className),right:Math.round(e.getBoundingClientRect().right)}));
             return {width:document.documentElement.scrollWidth,
-              active:css.color,expectedColor,contrast:ratio(l(css.color),l(css.backgroundColor)),
+              active:css.color,expectedColor,contrast:ratio(l(css.color),l(css.backgroundColor)),overflow,
               progressFits:[...document.querySelectorAll('.progress-tab')].filter(e=>e.getBoundingClientRect().width>0).every(e=>e.scrollWidth<=e.clientWidth),
               navFits:[...document.querySelectorAll('.tab-btn > span')].every(e=>e.scrollWidth<=e.clientWidth)};
           });
-          // Transitions can interpolate computed color; wait for stable palette.
-          await page.waitForFunction(()=>getComputedStyle(document.querySelector('.tab-btn[aria-current="page"]')).color===(()=>{
-            const p=document.createElement('span');p.style.color=getComputedStyle(document.documentElement).getPropertyValue('--brand-soft-ink').trim();document.body.appendChild(p);const c=getComputedStyle(p).color;p.remove();return c;
-          })());
-          assert.ok(info.width<=width&&info.navFits&&info.progressFits,JSON.stringify({theme,width,action,info}));
+          assert.ok(info.width<=width&&info.navFits&&info.progressFits&&info.active===info.expectedColor&&info.contrast>=4.5,JSON.stringify({theme,width,action,info}));
         }
       }
     }
     await page.evaluate(()=>document.documentElement.removeAttribute('data-text-scale'));
+    await page.emulateMediaFeatures([]);
     await page.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true});
     console.log('PASS consistent selected navigation, all five views at 390/320px and large text');
 
