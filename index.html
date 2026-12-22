@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.53.7"></script>
-  <script src="./assets/enhancements.js?v=3.53.7"></script>
-  <script src="./assets/calc.js?v=3.53.7"></script>
-  <script src="./assets/data.js?v=3.53.7"></script>
-  <script src="./assets/dashboard.js?v=3.53.7"></script>
-  <script src="./assets/progress.js?v=3.53.7"></script>
-  <script src="./assets/trainer-report.js?v=3.53.7"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.7"></script>
+  <script src="./assets/coach.js?v=3.53.8"></script>
+  <script src="./assets/enhancements.js?v=3.53.8"></script>
+  <script src="./assets/calc.js?v=3.53.8"></script>
+  <script src="./assets/data.js?v=3.53.8"></script>
+  <script src="./assets/dashboard.js?v=3.53.8"></script>
+  <script src="./assets/progress.js?v=3.53.8"></script>
+  <script src="./assets/trainer-report.js?v=3.53.8"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.8"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.7">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.7">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.8">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.8">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.7</span></h1>
+          <h1>Palestra <span class="ver">v3.53.8</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -494,7 +494,7 @@
       return "s" + Math.floor(Math.random() * 0xFFFFFFFF).toString(16).padStart(8, "0");
     }
 
-    function draftsByDate() {
+    function draftsByDate(strict) {
       try {
         var raw = JSON.parse(localStorage.getItem(DRAFTS_KEY) || "null");
         if (raw && raw.byDate && typeof raw.byDate === "object") return raw.byDate;
@@ -503,7 +503,8 @@
           legacy[raw.date] = raw.drafts;
           return legacy;
         }
-      } catch (err) {}
+        if (strict && raw !== null) throw new Error("Formato bozze non valido");
+      } catch (err) { if (strict) throw err; }
       return {};
     }
 
@@ -2086,7 +2087,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.7</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.8</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -2408,31 +2409,76 @@
       var p = pack && pack.pending;
       if (p && p.clientId && p.status === "sending") map[p.clientId] = true;
       ((pack && pack.done) || []).forEach(function (item) {
-        if (item && item.clientId && item.status === "error") map[item.clientId] = true;
+        if (item && item.clientId && (item.status === "error" || item.status === "ok")) map[item.clientId] = true;
       });
       return map;
     }
 
-    function markClientSaved(item) {
-      var found = false;
-      var code;
-      for (code in drafts) {
-        if (!Object.prototype.hasOwnProperty.call(drafts, code)) continue;
-        (drafts[code] || []).forEach(function (ex) {
-          (ex.sets || []).forEach(function (s) {
-            if (s.clientId && item.clientId && s.clientId === item.clientId && !s.saved) {
-              s.saved = true;
-              s.done = true;
-              s.queued = false;
-              s.queuedRequestId = "";
-              s.savedId = s.savedId || s.clientId;
-              found = true;
-            }
+    // A native OK is authoritative, but never discard it until the exact local
+    // set has been durably reconciled (including a receipt arriving before boot).
+    function receiptDraftSets(byWorkout, item) {
+      var matches = [];
+      ((byWorkout && byWorkout[item.workout]) || []).forEach(function (ex) {
+        (ex.sets || []).forEach(function (s) {
+          if (s && s.clientId === item.clientId) matches.push(s);
+        });
+      });
+      return matches;
+    }
+
+    function applyNativeReceipt(set) {
+      set.saved = true;
+      set.done = true;
+      set.queued = false;
+      set.queuedRequestId = "";
+      set.savedId = set.savedId || set.clientId;
+    }
+
+    function cachedNativeReceiptConfirmed(item) {
+      // If the original draft was removed, only an exact, durably cached
+      // server identity is sufficient; never infer from exercise or load.
+      var cached = readCachedState();
+      if (!cached) return false;
+      if (cached.today === item.date && (cached.workouts || []).some(function (w) {
+        return w.code === item.workout && (w.exercises || []).some(function (ex) {
+          return (ex.sets || []).some(function (s) {
+            return s && s.saved && (String(s.clientId || "") === item.clientId ||
+              String(s.savedId || s.id || "") === item.clientId);
           });
         });
+      })) return true;
+      return (cached.recent || []).some(function (session) {
+        return session.date === item.date && session.code === item.workout &&
+          (session.rowIds || []).some(function (id) { return String(id) === item.clientId; });
+      });
+    }
+
+    function markClientSaved(item) {
+      if (!item || !item.clientId || !item.date || !item.workout || !item.requestId) return false;
+      try {
+        var all = draftsByDate(true);
+        var stored = receiptDraftSets(all[item.date], item);
+        var live = dateValue === item.date ? receiptDraftSets(drafts, item) : [];
+        // Never acknowledge an ambiguous identity; don't change another date or workout.
+        if (stored.length > 1 || live.length > 1) return false;
+        if (!stored.length && !live.length) return cachedNativeReceiptConfirmed(item);
+        // Keep current unsaved edits when the live draft has been hydrated. Before
+        // boot (and for other dates) patch the persisted snapshot instead.
+        var next = live.length ? JSON.parse(JSON.stringify(drafts)) : all[item.date];
+        var target = receiptDraftSets(next, item);
+        if (target.length !== 1) return false;
+        applyNativeReceipt(target[0]);
+        all[item.date] = next;
+        localStorage.setItem(DRAFTS_KEY, JSON.stringify({ version: 2, byDate: all }));
+        // Verify read-back before ack, and only then change live state.
+        var verified = receiptDraftSets(draftsByDate(true)[item.date], item);
+        if (verified.length !== 1 || !verified[0].saved || !verified[0].done || verified[0].queued) return false;
+        if (live.length) applyNativeReceipt(live[0]);
+        return true;
+      } catch (err) {
+        showErrorToast("Conferma dal blocco schermo conservata. Riproverò a salvare la bozza.");
+        return false;
       }
-      if (found) persistDrafts();
-      return found;
     }
 
     async function enqueueSetLog(item) {
@@ -2490,8 +2536,10 @@
         var item = items[i];
         if (!item || !item.clientId) continue;
         if (item.status === "ok") {
-          changed = markClientSaved(item) || changed;
-          try { if (n.ackSetLog) n.ackSetLog(item.clientId); } catch (err2) {}
+          if (markClientSaved(item)) {
+            changed = true;
+            try { if (n.ackSetLog) n.ackSetLog(item.clientId); } catch (err2) {}
+          }
         } else if (item.status === "error" && !nativeHandoffPending[item.clientId]) {
           (function (failed) {
             nativeHandoffPending[failed.clientId] = true;
@@ -6572,8 +6620,8 @@
     function paintWeight() {
       if (!mealDay && data && data.today) mealDay = weekdayNameIt(data.today);
       var pianoOn = weightSub !== "peso";
-      var tabs = '<div class="subnav" role="tablist" aria-label="Peso e dieta"><button class="ghost' + (pianoOn ? " is-on" : "") + '" type="button" role="tab" data-action="view-piano" aria-selected="' + (pianoOn ? "true" : "false") + '" aria-pressed="' + (pianoOn ? "true" : "false") + '">Piano</button>' +
-        '<button class="ghost' + (pianoOn ? "" : " is-on") + '" type="button" role="tab" data-action="view-peso" aria-selected="' + (pianoOn ? "false" : "true") + '" aria-pressed="' + (pianoOn ? "false" : "true") + '">Registra peso</button></div>';
+      var tabs = '<div class="subnav" role="group" aria-label="Peso e dieta"><button class="ghost' + (pianoOn ? " is-on" : "") + '" type="button" data-action="view-piano" aria-pressed="' + (pianoOn ? "true" : "false") + '">Piano</button>' +
+        '<button class="ghost' + (pianoOn ? "" : " is-on") + '" type="button" data-action="view-peso" aria-pressed="' + (pianoOn ? "false" : "true") + '">Registra peso</button></div>';
       var alert = errorText && view === "weight" && pianoOn ? '<p class="alert">' + esc(errorText) + "</p>" : "";
       var peW = window.PalestraEnhancements;
       var wIns = (peW && typeof peW.renderContextualInsightHtml === "function") ? peW.renderContextualInsightHtml("weight", healthCache, data, null) : "";
@@ -9081,7 +9129,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.7</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.8</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9630,7 +9678,7 @@
 
     function onInput(event) {
       var input = event.target;
-      if (input.id === "sessionDate") { clearTimeout(window._palestraDraftSaveTimer); persistDrafts(); dateValue = input.value; drafts = loadPersistedDrafts(dateValue); if (data) reconcileDraftsWithState(data); render(true); return; }
+      if (input.id === "sessionDate") { clearTimeout(window._palestraDraftSaveTimer); persistDrafts(); dateValue = input.value; drafts = loadPersistedDrafts(dateValue); if (data) reconcileDraftsWithState(data); nativeConsumeSetLog(); render(true); return; }
       if (input.id === "weightDate") { weightDate = input.value; return; }
       if (input.id === "weightKg") { weightKg = input.value; return; }
       if (input.id === "weightNote") { weightNote = input.value; return; }
@@ -10257,7 +10305,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.7", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.8", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10334,7 +10382,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.7");
+          window.PalestraEnhancements.openChangelogModal("v3.53.8");
         }
         return;
       }
@@ -10649,7 +10697,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.7"
+          version: "v3.53.8"
         });
         return;
       }
@@ -10669,7 +10717,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.7"
+          version: "v3.53.8"
         });
         return;
       }
@@ -11667,7 +11715,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.7");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.8");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

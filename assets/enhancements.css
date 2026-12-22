@@ -1063,29 +1063,33 @@ html[data-theme="light"] .m3-zbar { background: rgba(20,24,20,0.08); }
 
 /* ===== FULL MATERIAL 3 EXPRESSIVE UI OVERHAUL (v3.28.0) ===== */
 :root {
-  --bg: #0c1017 !important;
-  --surface: #151b26 !important;
-  --surface-2: #1c2433 !important;
-  --card: #151b26 !important;
-  --line: rgba(148, 163, 184, 0.14) !important;
-  --ink: #eef2ff !important;
-  --fg: #eef2ff !important;
-  --muted: #94a3b8 !important;
-  --accent: #4f8cff !important;
-  --accent-ink: #081226 !important;
-  --bar-bg: rgba(15, 20, 30, 0.92) !important;
+  --bg: #10130f !important;
+  --surface: #191e17 !important;
+  --surface-2: #242a21 !important;
+  --card: #191e17 !important;
+  --line: rgba(223, 229, 216, 0.16) !important;
+  --ink: #f5f6ef !important;
+  --fg: #f5f6ef !important;
+  --muted: #b6beaf !important;
+  --accent: var(--chalk) !important;
+  --accent-ink: var(--on-chalk) !important;
+  --brand-soft: #303e20;
+  --brand-soft-ink: #d4f05a;
+  --bar-bg: rgba(16, 19, 15, 0.96) !important;
 }
 html[data-theme="light"] {
-  --bg: #f3f6fc !important;
+  --bg: #f4f5ef !important;
   --surface: #ffffff !important;
-  --surface-2: #edf2fa !important;
+  --surface-2: #ecf0e5 !important;
   --card: #ffffff !important;
-  --line: rgba(15, 23, 42, 0.08) !important;
-  --ink: #111827 !important;
-  --fg: #111827 !important;
-  --muted: #5b6475 !important;
-  --accent: #1a73e8 !important;
-  --accent-ink: #ffffff !important;
+  --line: rgba(32, 43, 26, 0.16) !important;
+  --ink: #1a2116 !important;
+  --fg: #1a2116 !important;
+  --muted: #535e4e !important;
+  --accent: var(--chalk) !important;
+  --accent-ink: var(--on-chalk) !important;
+  --brand-soft: #e4efd7;
+  --brand-soft-ink: #28530e;
   --bar-bg: rgba(255, 255, 255, 0.96) !important;
 }
 
@@ -1101,16 +1105,16 @@ header {
   margin-bottom: 14px !important;
 }
 header .ver {
-  background: rgba(79, 140, 255, 0.20) !important;
-  color: #93c5fd !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand-soft-ink) !important;
   border: none !important;
   border-radius: 999px !important;
   padding: 3px 10px !important;
   font-weight: 800 !important;
 }
 html[data-theme="light"] header .ver {
-  background: #d3e3fd !important;
-  color: #041e49 !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand-soft-ink) !important;
 }
 header .icon-link, header button.icon-link {
   background: var(--surface-2) !important;
@@ -1137,32 +1141,32 @@ html[data-theme="light"] .meal-card,
 html[data-theme="light"] .coach-card,
 html[data-theme="light"] .m3-insight-card {
   background: #ffffff !important;
-  border: 1px solid rgba(15, 23, 42, 0.06) !important;
+  border: 1px solid var(--line) !important;
   box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05) !important;
 }
 
 /* Buttons: Material 3 Expressive full pills */
 button.primary,
 .primary {
-  background: #1a73e8 !important;
-  color: #ffffff !important;
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
   border: none !important;
   border-radius: 999px !important;
-  box-shadow: 0 4px 14px rgba(26, 115, 232, 0.28) !important;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.12) !important;
   font-weight: 800 !important;
 }
 button.secondary,
 .secondary {
-  background: rgba(79, 140, 255, 0.16) !important;
-  color: #bfdbfe !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand-soft-ink) !important;
   border: none !important;
   border-radius: 999px !important;
   font-weight: 800 !important;
 }
 html[data-theme="light"] button.secondary,
 html[data-theme="light"] .secondary {
-  background: #d3e3fd !important;
-  color: #041e49 !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand-soft-ink) !important;
 }
 button.ghost,
 .ghost {
@@ -1198,10 +1202,10 @@ button.ghost.is-on,
 .day-pick.is-on,
 .seg-btn[aria-pressed="true"],
 .seg-btn[aria-checked="true"] {
-  background: #1a73e8 !important;
-  color: #ffffff !important;
-  border-color: #1a73e8 !important;
-  box-shadow: 0 3px 10px rgba(26, 115, 232, 0.26) !important;
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  border-color: var(--accent) !important;
+  box-shadow: none !important;
 }
 
 /* Set rows & exercise inputs */
@@ -1226,8 +1230,8 @@ input, select, textarea, .ex-cue, .extra input {
 }
 input:focus, select:focus, textarea:focus {
   outline: none !important;
-  border-color: #1a73e8 !important;
-  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.20) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--brand-soft) !important;
 }
 
 /* Floating Rest Timer: gesso, chiaro e scuro */
@@ -1262,26 +1266,25 @@ html[data-theme="light"] .timer {
   font-weight: 700 !important;
 }
 .tab-btn[aria-current="page"] {
-  background: rgba(79, 140, 255, 0.24) !important;
-  color: #93c5fd !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand-soft-ink) !important;
   box-shadow: none !important;
 }
 html[data-theme="light"] .tab-btn[aria-current="page"] {
-  background: #d3e3fd !important;
-  color: #041e49 !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand-soft-ink) !important;
   box-shadow: none !important;
 }
 
 /* PR badges & chips */
-.pr-badge, .sync-chip {
-  background: rgba(79, 140, 255, 0.18) !important;
-  color: #93c5fd !important;
+.pr-badge {
+  background: var(--brand-soft) !important;
+  color: var(--brand-soft-ink) !important;
   border-radius: 999px !important;
 }
-html[data-theme="light"] .pr-badge,
-html[data-theme="light"] .sync-chip {
-  background: #d3e3fd !important;
-  color: #041e49 !important;
+html[data-theme="light"] .pr-badge {
+  background: var(--brand-soft) !important;
+  color: var(--brand-soft-ink) !important;
 }
 
 
@@ -1635,3 +1638,45 @@ html .progress-overview .progress-hero {background:linear-gradient(145deg,var(--
 .focus-rest-next {line-height:1.3;}
 .focus-overlay .focus-rest-acts {display:flex;flex-wrap:wrap;justify-content:center;width:auto;}
 .focus-overlay .focus-rest-acts button {min-width:44px;background:var(--bg);border:1px solid var(--line);color:var(--ink);}
+
+
+/* Shared visual finish: clear hierarchy and one Palestra accent in both themes. */
+.today-heat button.heat-today {outline-color:var(--chalk-text);}
+html .progress-switch {grid-template-columns:1.35fr repeat(4,minmax(0,1fr));}
+html .progress-switch button.progress-tab {font-size:max(.75rem,12px);white-space:normal;overflow-wrap:anywhere;line-height:1.2;padding-inline:3px;}
+@media (max-width:360px) {
+  html .progress-switch {grid-template-columns:repeat(3,minmax(0,1fr));position:static;}
+}
+html[data-text-scale="xl"] .progress-switch {grid-template-columns:repeat(3,minmax(0,1fr));position:static;}
+.progress-overview .progress-label,.today-card-footer {flex-wrap:wrap;}
+.progress-overview .progress-label button,.today-card-title button {min-height:44px;}
+.progress-focus-card {border-inline-start:3px solid var(--chalk-text)!important;}
+.diary-view .session summary {min-height:44px;}
+:is(.settings-disclosure,.diet-week,.diet-balance)>summary {
+  position:relative;display:block;list-style:none;background:var(--surface);
+  min-height:48px;padding:.8rem 2.5rem .8rem 1rem;border-radius:var(--r-md);
+}
+:is(.settings-disclosure,.diet-week,.diet-balance)>summary::-webkit-details-marker {display:none;}
+:is(.settings-disclosure,.diet-week,.diet-balance)>summary::after {
+  content:"";position:absolute;right:1.1rem;top:1.1rem;width:.55rem;height:.55rem;
+  border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);
+}
+:is(.settings-disclosure,.diet-week,.diet-balance)[open]>summary {
+  border-color:var(--chalk-text);color:var(--chalk-text);
+}
+:is(.settings-disclosure,.diet-week,.diet-balance)[open]>summary::after {transform:rotate(225deg);top:1.4rem;}
+.settings-disclosure>summary>small {margin-inline-start:0;}
+.session-result {padding:.9rem 1rem;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);}
+.session-result:not(.is-pending) .session-result-status {color:var(--chalk-text);}
+.session-result.is-pending {border:1px dashed var(--muted);}
+.focus-overlay .focus-num,.focus-rest-clock [data-focus-rest-value] {font-variant-numeric:tabular-nums;}
+.focus-overlay .focus-step {background:var(--surface);color:var(--ink);}
+.focus-overlay .focus-set-badge {background:var(--brand-soft);color:var(--brand-soft-ink);}
+.editor-operational .set-extra summary,.exercise-rest summary,.session-jump summary {min-height:44px;align-content:center;}
+/* Long Italian labels must also fit when Android requests XL text. */
+:is(.settings-flow,.weight-flow) .history-top {flex-wrap:wrap;gap:8px;}
+:is(.settings-flow,.weight-flow) .history-top h2 {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+.settings-flow :is(.update-actions,.session-actions,.theme-picks) {flex-wrap:wrap;}
+.settings-flow :is(.update-actions,.session-actions,.theme-picks)>button {
+  min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}

@@ -26,7 +26,68 @@ function harness(mode, seed) {
   return {ctx,stored:()=>stored,journal:()=>journal,toast:()=>toast,setMode:(next)=>{mode=next;}};
 }
 
+function nativeOkHarness(seed, options = {}) {
+  const H = JSON.parse(JSON.stringify(seed));
+  let storage = JSON.stringify({version:2,byDate:H}), ack=0, toast=0, mode=options.mode || "ok";
+  let cached = options.cached || null;
+  let packet={done:[{status:"ok",clientId:"c1",requestId:"req-1",date:"2026-12-19",workout:"A"}]};
+  const n = {getSetLog:()=>JSON.stringify(packet),ackSetLog:()=>{ack++;packet.done=[];}};
+  const ctx=vm.createContext({
+    Object, localStorage:{getItem:()=>storage,setItem:(_k,v)=>{
+      if(mode==="fail")throw Error("quota");
+      if(mode!=="no-write")storage=v;
+    }}, DRAFTS_KEY:"d", dateValue:options.date || "", drafts:options.live || {},
+    readCachedState:()=>cached, nativeV3:()=>n, showErrorToast:()=>toast++,
+    view:"today", render:()=>{}, nativeSyncSession:()=>{}, enqueueSetLog:()=>Promise.resolve(false)
+  });
+  const extract = (name,next) => html.slice(html.indexOf("    function "+name+"("),html.indexOf("    function "+next+"("));
+  vm.runInContext(extract("draftsByDate","persistDrafts") +
+    html.slice(html.indexOf("    function receiptDraftSets("),html.indexOf("    async function enqueueSetLog(")) +
+    extract("nativeInflightIds","receiptDraftSets").split("    // A native OK")[0] +
+    html.slice(html.indexOf("    var nativeHandoffPending"),html.indexOf("    function latestBodyWeightKg(")),ctx);
+  return {ctx, ack:()=>ack, toast:()=>toast, stored:()=>JSON.parse(storage).byDate, mode:m=>{mode=m;}};
+}
+
+function nativeOkCases(){
+  const date="2026-12-19", other="2026-12-18", fixture={
+    [date]:{A:[{sets:[{clientId:"c1",queued:true},{clientId:"c2",done:false}]}],
+      B:[{sets:[{clientId:"c1",done:false}]}]},
+    [other]:{A:[{sets:[{clientId:"c1",done:false}]}]}
+  };
+  const boot=nativeOkHarness(fixture);
+  boot.ctx.nativeConsumeSetLog();
+  assert.equal(boot.ack(),1,"early boot retains exact persisted confirmation before ack");
+  const persisted=boot.stored();
+  assert.equal(persisted[date].A[0].sets[0].saved,true);
+  assert.equal(persisted[date].A[0].sets[0].queued,false);
+  assert.equal(persisted[date].A[0].sets[1].saved,undefined);
+  assert.equal(persisted[date].B[0].sets[0].saved,undefined);
+  assert.equal(persisted[other].A[0].sets[0].saved,undefined);
+  for(const mode of ["fail","no-write"]){
+    const live=JSON.parse(JSON.stringify(fixture[date]));
+    live.A[0].sets[1].kg="42";
+    const h=nativeOkHarness(fixture,{mode,date,live});
+    h.ctx.nativeConsumeSetLog();
+    assert.equal(h.ack(),0,"retain native receipt when storage fails");
+    assert.equal(h.ctx.nativeInflightIds().c1,true,"do not resubmit held receipt");
+    assert.equal(live.A[0].sets[0].saved,undefined);
+    h.mode("ok");h.ctx.nativeConsumeSetLog();
+    assert.equal(h.ack(),1);assert.equal(live.A[0].sets[0].saved,true);
+    assert.equal(h.stored()[date].A[0].sets[1].kg,"42","preserve current edits");
+  }
+  const savedAlready=nativeOkHarness(persisted,{date,live:JSON.parse(JSON.stringify(persisted[date]))});
+  savedAlready.ctx.nativeConsumeSetLog();assert.equal(savedAlready.ack(),1);
+  const missing=nativeOkHarness({[other]:fixture[other]});
+  missing.ctx.nativeConsumeSetLog();assert.equal(missing.ack(),0,"wrong date cannot consume receipt");
+  const wrongServer=nativeOkHarness({}, {cached:{today:date,workouts:[{code:"B",exercises:[{sets:[{saved:true,clientId:"c1"}]}]}]}});
+  wrongServer.ctx.nativeConsumeSetLog();assert.equal(wrongServer.ack(),0);
+  const confirmed=nativeOkHarness({}, {cached:{today:date,workouts:[{code:"A",exercises:[{sets:[{saved:true,clientId:"c1"}]}]}]}});
+  confirmed.ctx.nativeConsumeSetLog();assert.equal(confirmed.ack(),1);
+  console.log("PASS native OK: early boot, exact date/workout, failed or silent writes, retry, cached server identity");
+}
+
 async function run(){
+  nativeOkCases();
   const item={action:"saveSession",requestId:"req-1",queuedAt:123,
     payload:{requestId:"req-1",date:"2026-12-11",workout:"A",
       exercises:[{name:"Bench",sets:[{clientId:"c1",kg:30,reps:8}]}]}};

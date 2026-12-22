@@ -30,7 +30,7 @@ async function run() {
       Date.now=()=>Date.parse('2026-12-19T08:00:00Z')+Number(sessionStorage.getItem('test-elapsed')||0);
       sessionStorage.setItem('palestra-test','1');
       localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');
-      localStorage.setItem('palestra-seen-version','v3.53.7');
+      localStorage.setItem('palestra-seen-version','v3.53.8');
       Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>!sessionStorage.getItem('test-offline')});
     });
     const url='http://127.0.0.1:'+server.address().port+'/index.html';
@@ -172,6 +172,48 @@ async function run() {
     assert.equal(await page.evaluate(()=>readyProbe.pending?.clientId),'ready-second-2');
     await page.$eval('[data-ex-card="0"] [data-action="done"][data-set="1"]',el=>el.click());
     assert.deepEqual(await page.evaluate(()=>({pending:readyProbe.pending,resting:readyProbe.resting})),{pending:null,resting:true});
+    // Actual page reload with a successful native receipt arriving before boot.
+    // The test double lives outside the reloaded document, as the real Android bridge does.
+    await page.evaluate(()=>{
+      dateValue='2026-12-19';selected='A';
+      drafts={A:[{name:'Panca',muscle:'Petto',sets:[
+        {clientId:'receipt-first',reps:'8',kg:'40',logRequestId:'req-receipt-first',done:false},
+        {clientId:'receipt-next',reps:'8',kg:'42',done:false}
+      ]}]};
+      persistDrafts();stopRest();clearSessionStart('A',dateValue);
+      localStorage.setItem('palestra-session-start-v2:2026-12-19|A',String(Date.now()-60000));
+      sessionStorage.setItem('test-offline','1');
+      sessionStorage.setItem('native-ok-receipt',JSON.stringify({status:'ok',requestId:'req-receipt-first',clientId:'receipt-first',date:dateValue,workout:'A'}));
+    });
+    await page.evaluateOnNewDocument(()=>{
+      if(!sessionStorage.getItem('native-ok-receipt'))return;
+      window.nativeReceiptArms=[];
+      window.PalestraNative={
+        version:()=>6, startRest(){}, stopRest(){},
+        getSetLog:()=>JSON.stringify({done:JSON.parse(sessionStorage.getItem('native-ok-receipt')||'null')?[JSON.parse(sessionStorage.getItem('native-ok-receipt'))]:[]}),
+        ackSetLog(id){
+          const stored=JSON.parse(localStorage.getItem('palestra-drafts-v1')).byDate['2026-12-19'].A[0].sets[0];
+          if(id==='receipt-first'&&stored.saved&&stored.done&&!stored.queued)sessionStorage.removeItem('native-ok-receipt');
+        },
+        armReadySet(raw){window.nativeReceiptArms.push(JSON.parse(raw).clientId);return true;},
+        setSession(){},clearReadySet(){},releaseSet(){}
+      };
+    });
+    await page.reload({waitUntil:'networkidle0'});
+    await page.waitForFunction(()=>window.queueHydrated&&document.querySelector('.today-screen'));
+    const recovered=await page.evaluate(()=>({
+      receipt:sessionStorage.getItem('native-ok-receipt'),
+      first:drafts.A[0].sets[0],next:drafts.A[0].sets[1],
+      arms:window.nativeReceiptArms,
+      stored:JSON.parse(localStorage.getItem('palestra-drafts-v1')).byDate['2026-12-19'].A[0].sets[0]
+    }));
+    assert.equal(recovered.receipt,null,"native ack after exact persisted draft");
+    assert.equal(recovered.first.saved,true);assert.equal(recovered.stored.saved,true);
+    assert.equal(recovered.next.saved,undefined);
+    assert.ok(!recovered.arms.includes('receipt-first'),"never re-arm the confirmed series");
+    assert.ok(recovered.arms.includes('receipt-next'),"next series can be armed");
+    await page.$eval('.today-start[data-action="resume-workout"]',el=>el.click());
+    assert.match(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),/Panca, serie 2 da fare/);
     assert.deepEqual(errors,[]);
     console.log('PASS real entrypoint, guide clock, resume offline, delayed replay, ready-series notification and rest');
   } finally { if(browser) await browser.close(); await new Promise(r=>server.close(r)); }
