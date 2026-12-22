@@ -100,7 +100,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.7');
+      localStorage.setItem('palestra-seen-version', 'v3.53.8');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -353,6 +353,40 @@ async function run() {
     assert.strictEqual(darkTheme, 'dark');
     console.log('PASS dark theme active');
 
+    // Brand consistency across both themes and small screens with large text.
+    for (const theme of ['dark','light']) {
+      await page.evaluate(t=>{document.documentElement.setAttribute('data-theme',t);},theme);
+      for (const width of [390,320]) {
+        await page.setViewport({width,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true});
+        await page.evaluate(w=>{document.documentElement.setAttribute('data-text-scale',w===320?'xl':'normal');},width);
+        for (const action of ['today','view-editor','progress-overview','weight','settings']) {
+          await page.$eval('.tab-btn[data-action="'+action+'"]',el=>el.click());
+          const info=await page.evaluate(()=>{
+            const tab=document.querySelector('.tab-btn[aria-current="page"]');
+            const rgb=c=>c.match(/\d+/g).slice(0,3).map(Number);
+            const l=c=>rgb(c).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+            const css=getComputedStyle(tab), ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+            const expected=getComputedStyle(document.documentElement).getPropertyValue('--brand-soft-ink').trim();
+            const probe=document.createElement('span');probe.style.color=expected;document.body.appendChild(probe);
+            const expectedColor=getComputedStyle(probe).color;probe.remove();
+            return {width:document.documentElement.scrollWidth,
+              active:css.color,expectedColor,contrast:ratio(l(css.color),l(css.backgroundColor)),
+              progressFits:[...document.querySelectorAll('.progress-tab')].filter(e=>e.getBoundingClientRect().width>0).every(e=>e.scrollWidth<=e.clientWidth),
+              navFits:[...document.querySelectorAll('.tab-btn > span')].every(e=>e.scrollWidth<=e.clientWidth)};
+          });
+          // Transitions can interpolate computed color; wait for stable palette.
+          await page.waitForFunction(()=>getComputedStyle(document.querySelector('.tab-btn[aria-current="page"]')).color===(()=>{
+            const p=document.createElement('span');p.style.color=getComputedStyle(document.documentElement).getPropertyValue('--brand-soft-ink').trim();document.body.appendChild(p);const c=getComputedStyle(p).color;p.remove();return c;
+          })());
+          assert.ok(info.width<=width&&info.navFits&&info.progressFits,JSON.stringify({theme,width,action,info}));
+        }
+      }
+    }
+    await page.evaluate(()=>document.documentElement.removeAttribute('data-text-scale'));
+    await page.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+    console.log('PASS consistent selected navigation, all five views at 390/320px and large text');
+
+
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
     await page.click('[data-action="settings"]');
     await page.waitForFunction(() => document.body.textContent.includes('Corpo e bilancio'), { timeout: 4000 });
@@ -365,11 +399,11 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.53.7'));
+    assert.ok(card.version.includes('Web v3.53.8'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.7')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.8')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
@@ -390,7 +424,7 @@ async function run() {
       }
     });
     assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.7'));
+    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.8'));
     assert.strictEqual(nativeStates[0].hasInstall,false);
     assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.50 disponibile'));
     assert.strictEqual(nativeStates[1].hasInstall,true);
