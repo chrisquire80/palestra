@@ -29,7 +29,7 @@ async function run() {
     await page.evaluateOnNewDocument(()=>{
       sessionStorage.setItem('palestra-test','1');
       localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');
-      localStorage.setItem('palestra-seen-version','v3.53.9');
+      localStorage.setItem('palestra-seen-version','v3.53.10');
     });
     const url='http://127.0.0.1:'+server.address().port+'/index.html';
     await page.goto(url,{waitUntil:'networkidle0'});

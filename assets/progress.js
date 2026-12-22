@@ -51,5 +51,53 @@
       return {code:r.code,date:last&&last.date,previousDate:prev&&prev.date,rows:rows,up:up,down:down,stable:rows.length-up-down,hasPrevious:!!prev};
     });
   }
-  return {build:build,comparison:comparison,week:week,coachSummary:coachSummary};
+  // Historical measurements only. Keep the recent homogeneous run: do not
+  // bridge incomplete or ambiguous dates, or compare different prescriptions.
+  function exerciseLoadSeries(sessions,today){
+    function validDay(date){return iso(date)&&new Date(date+"T12:00:00Z").toISOString().slice(0,10)===date&&date<=today;}
+    function positive(v){
+      if(v==null||String(v).trim()==="")return null;
+      var n=Number(String(v).replace(",","."));return Number.isFinite(n)&&n>0?n:null;
+    }
+    function nameKey(v){return String(v||"").trim().toLowerCase();}
+    if(!validDay(today))return [];
+    var groups=Object.create(null),dates=Object.create(null);
+    (Array.isArray(sessions)?sessions:[]).forEach(function(sess){
+      if(!sess||!validDay(sess.date)||!sess.code)return;
+      var code=String(sess.code), dayKey=JSON.stringify([code,sess.date]);
+      dates[dayKey]=(dates[dayKey]||0)+1;
+      var items=Array.isArray(sess.items)?sess.items:Array.isArray(sess.exercises)?sess.exercises:[];
+      items.forEach(function(ex){
+        if(!ex||!nameKey(ex.name))return;
+        var key=JSON.stringify([code,nameKey(ex.name)]);
+        var valid=!sess.partial&&sess.complete!==false&&!sess.skipped&&!ex.skipped&&
+          !/^(cardio|bodyweight|circuit)$/i.test(ex.kind||"")&&!/^(cardio|circuito)(\s|$)/i.test(nameKey(ex.name))&&Array.isArray(ex.sets);
+        var sets=[],ids=Object.create(null);
+        (Array.isArray(ex.sets)?ex.sets:[]).forEach(function(st){
+          if(st&&(st.warmup||/riscaldamento|warm[ -]?up/i.test(String(st.note||""))))return;
+          if(!st||st.done===false||st.done===0||st.saved===false||st.queued||st.skipped){valid=false;return;}
+          var kg=positive(st.kg),reps=positive(st.reps),id=st.id||st.savedId||st.clientId;
+          if(kg==null||reps==null||reps%1!==0||(id&&ids[id])){valid=false;return;}
+          if(id)ids[id]=true;
+          sets.push({kg:kg,reps:reps});
+        });
+        (groups[key]||(groups[key]=[])).push({name:String(ex.name).trim(),code:code,date:sess.date,dayKey:dayKey,
+          valid:valid&&sets.length>0,sets:sets});
+      });
+    });
+    var charts=[];
+    Object.keys(groups).forEach(function(key){
+      var rows=groups[key].sort(function(a,b){return b.date.localeCompare(a.date);}),latest=rows[0];
+      var reps=latest.sets.map(function(st){return st.reps;}),points=[];
+      for(var i=0;i<rows.length&&points.length<5;i++){
+        var row=rows[i];
+        if(!row.valid||dates[row.dayKey]!==1||(rows[i+1]&&row.date===rows[i+1].date)||
+           row.sets.length!==reps.length||!row.sets.every(function(st,j){return st.reps===reps[j];}))break;
+        points.push({date:row.date,maxKg:Math.max.apply(null,row.sets.map(function(st){return st.kg;})),sets:row.sets});
+      }
+      if(points.length>=2)charts.push({key:key,name:latest.name,code:latest.code,reps:reps,points:points.reverse()});
+    });
+    return charts.sort(function(a,b){return b.points[b.points.length-1].date.localeCompare(a.points[a.points.length-1].date)||a.name.localeCompare(b.name)||a.code.localeCompare(b.code);});
+  }
+  return {build:build,comparison:comparison,week:week,coachSummary:coachSummary,exerciseLoadSeries:exerciseLoadSeries};
 });
