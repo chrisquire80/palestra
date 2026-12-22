@@ -309,7 +309,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.8");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.9");
 });
 
 test("Today Coach condenses unavailable health and history but keeps observed zero and older signals", () => {
@@ -427,4 +427,44 @@ test("guided workout tracks actual confirmed sets and next pending exercise", ()
   assert.ok(pe.renderFocusOverlayHtml(list,2,null,"").includes("Tutte le serie confermate"));
   const superset=[{name:"A1",superset:"A",sets:[{done:true},{done:false}]},{name:"A2",superset:"A",sets:[{done:false},{done:false}]}];
   assert.strictEqual(pe.guidedTargetAfterDone(superset,0,0),1);
+});
+
+test("Substitutions use a known movement, not a generic chest fallback", () => {
+  assert.deepStrictEqual(pe.suggestExerciseSubstitutes("Esercizio sconosciuto","Gambe"),[]);
+  const leg=pe.suggestExerciseSubstitutes("Leg Curl","Gambe");
+  assert.ok(leg.length>0&&leg.every(n=>/curl/i.test(n)));
+  const incline=pe.suggestExerciseSubstitutes("Incline Press","Petto");
+  assert.ok(incline.length>0&&incline.every(n=>/inclinat/i.test(n)));
+  assert.strictEqual(pe.exerciseProfile("Rematore manubrio").equipment,"Manubri");
+  assert.strictEqual(pe.exerciseProfile("Panca piana").equipment,"");
+});
+
+test("Replacing an unconfirmed exercise does not inherit load, receipts or history", () => {
+  const ex={name:"Panca piana",muscle:"Petto",kind:"strength",lastDate:"2026-12-01",lastSets:[{kg:"90"}],prevSets:[{kg:"80"}],targetSets:[{kg:"90",reps:"8"}],hint:"vecchio",sets:[{clientId:"old",logRequestId:"request",kg:"90",reps:"8",rir:"2",note:"vecchia",done:false}]};
+  const candidate=pe.suggestExerciseSubstitutes(ex.name,ex.muscle)[0];
+  const next=pe.prepareExerciseSubstitution(ex,candidate,()=>"new");
+  assert.equal(next.name,candidate);
+  assert.deepStrictEqual(next.sets,[{clientId:"new",reps:"8",kg:"",rir:"",note:"",done:false,saved:false,savedId:"",queued:false}]);
+  assert.deepStrictEqual(next.lastSets,[]);assert.deepStrictEqual(next.prevSets,[]);
+  assert.equal(next.targetSets[0].kg,"");assert.equal(ex.sets[0].kg,"90");
+  for(const flag of ["done","saved","queued"]){
+    assert.equal(pe.prepareExerciseSubstitution({...ex,sets:[{...ex.sets[0],[flag]:true}]},candidate,()=>"new"),null);
+  }
+  assert.equal(pe.prepareExerciseSubstitution(ex,"Leg Press",()=>"new"),null);
+});
+
+test("Exercise detail compares only the same variant and equivalent series", () => {
+  const sessions=[
+    {date:"2026-12-20",code:"A",items:[{name:"Panca piana",sets:[{kg:45,reps:8},{kg:40,reps:10}]}]},
+    {date:"2026-12-19",code:"A",items:[{name:"Panca piana manubri",sets:[{kg:22,reps:8}]}]},
+    {date:"2026-12-18",code:"A",items:[{name:"Panca piana",sets:[{kg:40,reps:8},{kg:40,reps:10},{kg:20,reps:8,note:"Riscaldamento"}]}]}
+  ];
+  const cmp=pe.compareExerciseSeries(sessions,"Panca piana","2026-12-22");
+  assert.equal(cmp.comparable,true);assert.equal(cmp.previousDate,"2026-12-18");assert.deepStrictEqual(cmp.rows.map(r=>r.delta),[5,0]);
+  const changed=JSON.parse(JSON.stringify(sessions));changed[0].items[0].sets[0].reps=9;
+  assert.equal(pe.compareExerciseSeries(changed,"Panca piana","2026-12-22").comparable,false);
+  assert.equal(pe.compareExerciseSeries([{...sessions[0],partial:true},...sessions.slice(1)],"Panca piana","2026-12-22").comparable,false);
+  assert.equal(pe.compareExerciseSeries([sessions[0],sessions[0],...sessions.slice(1)],"Panca piana","2026-12-22").comparable,false);
+  assert.equal(pe.compareExerciseSeries(sessions,"Panca piana manubri","2026-12-22").comparable,false);
+  assert.ok(pe.renderExerciseSeriesComparisonHtml(cmp).includes("+5 kg"));
 });
