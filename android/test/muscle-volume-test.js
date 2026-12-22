@@ -60,3 +60,9 @@ test("HTML makes estimates explicit and escapes exercise names; no universal tar
  assert.ok(pe.renderMuscleVolumeHtml(g,true).includes("Dettaglio nei progressi"));
  assert.ok(!pe.renderMuscleVolumeHtml(g,true).includes("vol-ex-details"));
 });
+test("incline press and lateral raise distinguish chest and shoulders without a catalog label",()=>{
+ assert.equal(pe.muscleAttribution({name:"Incline Press"}).primary,"Petto");
+ assert.equal(pe.muscleAttribution({name:"Lateral Raise al cavo"}).primary,"Spalle");
+ assert.equal(pe.muscleAttribution({name:"Lat Pulldown"}).primary,"Dorso");
+ assert.equal(pe.muscleAttribution({name:"Leg Raise"}).primary,"Core");
+});

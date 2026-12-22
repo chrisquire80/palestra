@@ -178,8 +178,8 @@
     [/remat|\brow\b|pulley|lat[ -]?(machine|pull)|trazion|pull[ -]?up|chin[ -]?up/i, "Dorso", ["Braccia"]],
     [/pullover/i, "Dorso", []],
     [/croci|flye?|pec[ -]?deck|butterfly/i, "Petto", []],
-    [/panca|bench[ -]?press|chest[ -]?press|push[ -]?up|piegament/i, "Petto", ["Braccia", "Spalle"]],
-    [/curl|french|push[ -]?down|kickback|hammer|scott|tricip|bicip/i, "Braccia", []]
+    [/panca|bench[ -]?press|chest[ -]?press|incline[ -]?press|decline[ -]?press|push[ -]?up|piegament/i, "Petto", ["Braccia", "Spalle"]],
+    [/curl|french|push[ -]?down|kickback|hammer|scott|tricip|bicip|estension[ei] sopra la testa/i, "Braccia", []]
   ];
   var CARDIO_NAME = /cardio|tapis|cyclette|ellittica|corsa|\bbici\b|walking|camminata|treadmill/i;
 
@@ -1242,6 +1242,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.9",date:"22 dicembre 2026",title:"Varianti e progressi per esercizio",items:["Sostituzioni limitate a movimenti riconoscibili, con carichi da impostare e serie confermate protette.","Storico dal singolo esercizio: confronto serie per serie solo con la stessa variante, scheda e ripetizioni.","Etichette attrezzo e muscoli coinvolti quando riconoscibili, senza dipendenze da Hevy.","Statistiche PostHog facoltative: disattivate inizialmente, attivabili in Altro e senza dati degli allenamenti."]},
     {version:"v3.53.8",date:"22 dicembre 2026",title:"Conferme sicure e grafica uniforme",items:["Le conferme dal blocco schermo restano disponibili fino al salvataggio verificato della bozza, anche quando si riapre offline.","Palette lime coerente per navigazione, azioni e impostazioni; Progressi e Diario più leggibili anche con testo grande."]},
     {version:"v3.53.7",date:"21 dicembre 2026",title:"Riprendi da dove eri rimasto",items:["Dopo la riapertura, Riprendi allenamento va alla prima serie ancora da fare, saltando esercizi completati, saltati e in coda.","Apri Diario e Continua la sessione sono subito sotto l’esito del salvataggio.","Su Android 1.0.53, Serie fatta è disponibile prima della conferma; durante il recupero resta il timer."]},
     {version:"v3.53.6",date:"21 dicembre 2026",title:"Allenamento guidato più leggibile",items:["Serie in corso e timer di recupero più visibili, con indicazione della prossima serie.","Oggi mostra l’azione utile: inizia, riprendi, concludi o apri il Diario.","Riepilogo con stato di sincronizzazione distinto e sezioni Progressi, Dieta e Altro più semplici."]},
@@ -1591,21 +1592,106 @@
       '</div>' + grid + '</article>';
   }
 
-  var SUBSTITUTE_BANK = {
-    Petto: ["Chest Press", "Panca piana manubri", "Panca inclinata manubri", "Croci ai cavi", "Dip alle parallele"],
-    Dorso: ["Lat Machine", "Pulley basso", "Rematore manubrio", "Rematore macchina", "Trazioni assistite"],
-    Gambe: ["Leg Press", "Hack Squat", "Bulgarian Split Squat", "Leg Extension", "Leg Curl"],
-    Spalle: ["Shoulder Press macchina", "Lento avanti manubri", "Alzate laterali cavi", "Alzate laterali manubri", "Face Pull"],
-    Bicipiti: ["Curl manubri alternato", "Curl ai cavi bassi", "Curl panca Scott", "Hammer Curl"],
-    Tricipiti: ["Pushdown cavi corda", "French Press manubri", "Estensioni sopra la testa", "Dip su panca"],
-    Addome: ["Crunch ai cavi", "Leg Raise", "Plank", "Ab Wheel"]
-  };
+  // Local movement families and variants, authored for Palestra. They are
+  // intentionally not an external catalogue and are not exercise identities.
+  var MOVEMENT_FAMILIES = [
+    {key:"incline",re:/incline[ -]?(bench|press|chest)|panca inclinata|chest press inclinat/i, alternatives:["Panca inclinata manubri","Panca inclinata bilanciere","Chest press inclinata"]},
+    {key:"decline",re:/decline|panca declinata/i, alternatives:["Panca declinata manubri","Panca declinata bilanciere"]},
+    {key:"horizontal",re:/panca piana|bench[ -]?press|chest[ -]?press/i,alternatives:["Panca piana manubri","Chest Press","Panca piana bilanciere"]},
+    {key:"fly",re:/croci|chest[ -]?fly|pec[ -]?deck|butterfly/i,alternatives:["Croci ai cavi","Croci manubri","Pec Deck"]},
+    {key:"vertical-pull",re:/lat[ -]?(machine|pull)|trazion|pull[ -]?up|chin[ -]?up/i,alternatives:["Lat Machine","Lat machine presa neutra","Lat machine presa larga"]},
+    {key:"row",re:/remat|\brow\b|pulley/i,alternatives:["Pulley basso","Rematore manubrio","Rematore macchina"]},
+    {key:"knee-flex",re:/leg[ -]?curl|curl femoral/i,alternatives:["Leg Curl seduto","Leg Curl sdraiato","Leg Curl in piedi"]},
+    {key:"knee-extension",re:/leg[ -]?extension|estension[ei] gamb/i,alternatives:["Leg Extension","Leg Extension unilaterale"]},
+    {key:"squat-press",re:/leg press|pressa|squat|affond|lunge|bulgar/i,alternatives:["Leg Press","Hack Squat","Bulgarian Split Squat"]},
+    {key:"hip-hinge",re:/rdl|stacco rumeno|romanian deadlift/i,alternatives:["Stacco rumeno bilanciere","Stacco rumeno manubri"]},
+    {key:"shoulder-press",re:/shoulder[ -]?press|military|lento avanti|arnold|overhead[ -]?press|\bohp\b/i,alternatives:["Shoulder Press macchina","Lento avanti manubri","Lento avanti bilanciere"]},
+    {key:"side-raise",re:/alzate laterali|lateral[ -]?raise/i,alternatives:["Alzate laterali cavi","Alzate laterali manubri"]},
+    {key:"biceps",re:/curl|bicip/i,alternatives:["Curl manubri alternato","Curl ai cavi bassi","Curl panca Scott"]},
+    {key:"triceps",re:/push[ -]?down|french|tricip|estensioni sopra la testa/i,alternatives:["Pushdown cavi corda","French Press manubri","Estensioni sopra la testa"]}
+  ];
+
+  function exactExerciseName(name) { return String(name || "").trim().toLowerCase().replace(/\s+/g," "); }
+  function exerciseProfile(name, muscle) {
+    var n=String(name||"");
+    // Match rows before incline/panca, because a supported row is not a press.
+    var family=(/remat|\brow\b|pulley/i.test(n) ? MOVEMENT_FAMILIES.find(function(x){return x.key==="row";}) :
+      MOVEMENT_FAMILIES.find(function(x){return x.re.test(n);}));
+    var equipment=/manubr|dumbbell/i.test(n)?"Manubri":
+      /bilanc|barbell/i.test(n)?"Bilanciere":
+      /cav[io]|cable|pulley/i.test(n)?"Cavi":
+      /macchin|machine|pressa|pec[ -]?deck/i.test(n)?"Macchina":
+      /corpo libero|bodyweight|piegament|push[ -]?up|plank/i.test(n)?"Corpo libero":"";
+    var a=muscleAttribution({name:n,muscle:muscle||""});
+    return {primary:a.primary,secondary:a.secondary,equipment:equipment,family:family?family.key:""};
+  }
 
   function suggestExerciseSubstitutes(name, muscle) {
-    var m = muscle || classifyMuscleGroup(name);
-    var pool = SUBSTITUTE_BANK[m] || SUBSTITUTE_BANK.Petto;
-    var low = String(name || "").toLowerCase();
-    return pool.filter(function (cand) { return cand.toLowerCase() !== low; }).slice(0, 3);
+    var p=exerciseProfile(name,muscle), f=MOVEMENT_FAMILIES.find(function(x){return x.key===p.family;});
+    if(!f || !p.primary || p.primary==="Non classificato" || p.equipment==="Corpo libero") return [];
+    var low=exactExerciseName(name);
+    return f.alternatives.filter(function(cand){
+      var cp=exerciseProfile(cand);
+      return exactExerciseName(cand)!==low&&cp.family===f.key&&cp.primary===p.primary;
+    }).slice(0,3);
+  }
+
+  function canSubstituteExercise(ex) {
+    return !!(ex && !ex.skipped && !/^(cardio|bodyweight|circuit)$/i.test(ex.kind||"") &&
+      Array.isArray(ex.sets) && ex.sets.length && !ex.sets.some(function(s){return !s||s.done||s.saved||s.queued;}));
+  }
+
+  function prepareExerciseSubstitution(ex, name, createId) {
+    if(!canSubstituteExercise(ex)||typeof createId!=="function"||
+       suggestExerciseSubstitutes(ex.name,ex.muscle).indexOf(name)<0) return null;
+    var usable=ex.sets.filter(function(s){return !s.warmup&&!/riscaldamento|warm[ -]?up/i.test(String(s.note||""));});
+    if(!usable.length)return null;
+    var next=Object.assign({},ex);
+    next.name=name; next._showSub=false; next.source="variant";
+    next.lastDate="";next.lastLine="";next.prevDate="";next.lastSets=[];next.prevSets=[];next.hint="";
+    next.progression=null;delete next._deloadOrig;
+    next.sets=usable.map(function(s){return {clientId:createId(),reps:s.reps==null?"":s.reps,kg:"",rir:"",note:"",done:false,saved:false,savedId:"",queued:false};});
+    next.targetSets=next.sets.map(function(s){return {reps:s.reps,kg:"",rir:"",note:""};});
+    return next;
+  }
+
+  // The comparison is independent of historical aggregate PRs: exact variant,
+  // separate days and equal rep prescriptions, excluding warm-up and pending sets.
+  function compareExerciseSeries(sessions,name,todayIso) {
+    var rows=[], key=exactExerciseName(name);
+    (Array.isArray(sessions)?sessions:[]).forEach(function(sess){
+      if(!sess||!sess.date||daysBetweenIso(sess.date,todayIso)==null||daysBetweenIso(sess.date,todayIso)<0)return;
+      var matches=(sess.items||sess.exercises||[]).filter(function(ex){return ex&&exactExerciseName(ex.name)===key;});
+      if(!matches.length)return;
+      var ex=matches[0], done=[], ids=Object.create(null), valid=matches.length===1&&!sess.partial&&sess.complete!==false&&!sess.skipped&&!ex.skipped&&Array.isArray(ex.sets);
+      (Array.isArray(ex.sets)?ex.sets:[]).forEach(function(st){
+        if(st&&(st.warmup||/riscaldamento|warm[ -]?up/i.test(String(st.note||""))))return;
+        if(!isVolumeSet(st)){valid=false;return;}
+        var kg=toNum(st.kg), reps=toNum(st.reps), id=st.id||st.savedId||st.clientId;
+        if(!(kg>0)||!(reps>0)||reps%1!==0||(id&&ids[id])){valid=false;return;}
+        if(id)ids[id]=true;
+        done.push({kg:kg,reps:reps});
+      });
+      rows.push({date:sess.date,code:String(sess.code||""),sets:done,valid:valid&&done.length>0});
+    });
+    rows.sort(function(a,b){return b.date.localeCompare(a.date);});
+    var bad={comparable:false,rows:[],reason:"Servono due sessioni complete della stessa variante, scheda, serie e ripetizioni."};
+    if(rows.length<2||!rows[0].valid||!rows[1].valid||rows[0].date===rows[1].date||
+       (rows[2]&&rows[1].date===rows[2].date)||rows[0].code!==rows[1].code||rows[0].sets.length!==rows[1].sets.length)return bad;
+    if(rows[0].sets.some(function(st,i){return st.reps!==rows[1].sets[i].reps;}))return bad;
+    return {comparable:true,latestDate:rows[0].date,previousDate:rows[1].date,rows:rows[0].sets.map(function(st,i){
+      var old=rows[1].sets[i];return {serie:i+1,reps:st.reps,previous:old.kg,latest:st.kg,delta:Math.round((st.kg-old.kg)*100)/100};
+    })};
+  }
+
+  function renderExerciseSeriesComparisonHtml(cmp) {
+    var heading='<article class="card exercise-series-comparison"><h3>Confronto serie per serie</h3>';
+    if(!cmp||!cmp.comparable)return heading+'<p class="muted">'+escHtml(cmp&&cmp.reason||"Confronto non disponibile.")+'</p></article>';
+    function dateIt(date){return date.slice(8,10)+"/"+date.slice(5,7)+"/"+date.slice(0,4);}
+    return heading+'<p class="muted">'+escHtml(dateIt(cmp.previousDate))+' → '+escHtml(dateIt(cmp.latestDate))+' · Stessa variante, serie e ripetizioni.</p>'+
+      '<div class="exercise-series-rows">'+cmp.rows.map(function(r){
+        return '<div class="exercise-series-row"><strong>Serie '+r.serie+' · '+r.reps+' rip.</strong><span>'+escHtml(fmtNum(r.previous))+' → '+escHtml(fmtNum(r.latest))+' kg</span><b class="'+(r.delta>0?"up":r.delta<0?"down":"")+'">'+(r.delta>0?"+":"")+escHtml(fmtNum(r.delta))+' kg</b></div>';
+      }).join("")+'</div></article>';
   }
 
   function compareWithLastMonth(recentSessions, todayIsoStr) {
@@ -1758,6 +1844,11 @@
     saveProgressPhotos: saveProgressPhotos,
     renderProgressPhotosCardHtml: renderProgressPhotosCardHtml,
     suggestExerciseSubstitutes: suggestExerciseSubstitutes,
+    exerciseProfile: exerciseProfile,
+    canSubstituteExercise: canSubstituteExercise,
+    prepareExerciseSubstitution: prepareExerciseSubstitution,
+    compareExerciseSeries: compareExerciseSeries,
+    renderExerciseSeriesComparisonHtml: renderExerciseSeriesComparisonHtml,
     compareWithLastMonth: compareWithLastMonth,
     renderLastMonthCardHtml: renderLastMonthCardHtml,
     computeRecoveryPerformanceCorrelation: computeRecoveryPerformanceCorrelation,

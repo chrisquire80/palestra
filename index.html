@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.53.8"></script>
-  <script src="./assets/enhancements.js?v=3.53.8"></script>
-  <script src="./assets/calc.js?v=3.53.8"></script>
-  <script src="./assets/data.js?v=3.53.8"></script>
-  <script src="./assets/dashboard.js?v=3.53.8"></script>
-  <script src="./assets/progress.js?v=3.53.8"></script>
-  <script src="./assets/trainer-report.js?v=3.53.8"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.8"></script>
+  <script src="./assets/coach.js?v=3.53.9"></script>
+  <script src="./assets/enhancements.js?v=3.53.9"></script>
+  <script src="./assets/calc.js?v=3.53.9"></script>
+  <script src="./assets/data.js?v=3.53.9"></script>
+  <script src="./assets/dashboard.js?v=3.53.9"></script>
+  <script src="./assets/progress.js?v=3.53.9"></script>
+  <script src="./assets/trainer-report.js?v=3.53.9"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.9"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +63,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.8">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.8">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.9">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.9">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +73,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.8</span></h1>
+          <h1>Palestra <span class="ver">v3.53.9</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -452,6 +452,7 @@
         detailReturnView = "records";
         errorText = "";
         render();
+        if(view==="editor")window.scrollTo(0,editorScrollY);
         return;
       }
       if (view === "editor" || view === "loading" || view === "error" || view === "welcome") return;
@@ -2087,7 +2088,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.8</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.9</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -3574,6 +3575,7 @@
       }
     });
     function render(keepScroll) {
+      usageTrack(view);
       var previousGuided = document.querySelector(".focus-overlay:not([hidden])");
       var activeGuided = document.activeElement;
       var guidedKey = previousGuided && previousGuided.contains(activeGuided) && activeGuided.dataset.action ? [activeGuided.dataset.action,activeGuided.dataset.field,activeGuided.dataset.delta].join("|") : null;
@@ -3975,14 +3977,20 @@
       var ssTag = ssGrp ? ('<span class="ss-row"><span class="ss-badge">' + esc(ssLabel) + '</span></span>') : "";
       var ssBtn = cardio ? "" : '<button class="ss-btn' + (ssGrp ? ' is-linked' : '') + '" type="button" data-action="superset-cycle" data-ex="' + index + '" title="Lega in superset o circuito (A, B, C)">🔗 ' + (ssGrp ? ('Superset ' + esc(ssGrp)) : 'Superset') + '</button>';
       var hasLockedEarly = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
-      var subBtn = (!cardio && !hasLockedEarly && pe && typeof pe.suggestExerciseSubstitutes === "function")
-        ? ' <button class="ss-btn" type="button" data-action="toggle-sub-picker" data-ex="' + index + '" title="Attrezzo occupato? Sostituisci">⇄ Sostituisci</button>'
+      var alternatives = !cardio && pe && pe.canSubstituteExercise(ex) ? pe.suggestExerciseSubstitutes(ex.name,ex.muscle) : [];
+      var subBtn = alternatives.length
+        ? ' <button class="ss-btn" type="button" data-action="toggle-sub-picker" data-ex="' + index + '" aria-expanded="' + (!!ex._showSub) + '" title="Attrezzo occupato? Sostituisci">⇄ Sostituisci</button>'
         : "";
-      var subPickerHtml = (ex._showSub && pe && typeof pe.suggestExerciseSubstitutes === "function")
-        ? ('<div class="sub-picker">' + pe.suggestExerciseSubstitutes(ex.name, ex.muscle).map(function (cand) {
-            return '<button class="secondary sub-chip" type="button" data-action="apply-sub" data-ex="' + index + '" data-name="' + esc(cand) + '">⇄ ' + esc(cand) + '</button>';
+      var subPickerHtml = ex._showSub && alternatives.length
+        ? ('<div class="sub-picker"><p class="muted sub-picker-note">Varianti dello stesso movimento. Imposta il carico per il nuovo esercizio.</p>' + alternatives.map(function (cand) {
+            var profile=pe.exerciseProfile(cand);
+            return '<button class="secondary sub-chip" type="button" data-action="apply-sub" data-ex="' + index + '" data-name="' + esc(cand) + '">⇄ ' + esc(cand) + (profile.equipment?' · '+esc(profile.equipment):'') + '</button>';
           }).join("") + '</div>')
         : "";
+      var profile = pe && pe.exerciseProfile(ex.name,ex.muscle);
+      var profileInfo=profile?[profile.equipment,profile.secondary.length?"Coinvolge anche: "+profile.secondary.join(", "):""].filter(Boolean).join(" · "):"";
+      var profileHtml=profileInfo?'<p class="muted exercise-profile">'+esc(profileInfo)+'</p>':"";
+      var exerciseHistoryBtn='<button class="ss-btn exercise-history-btn" type="button" data-action="exercise-history" data-name="'+esc(ex.name)+'" aria-label="Storico: '+esc(ex.name)+'">Storico</button>';
       
       var wuBtn = (!cardio && index === 0 && !hasLockedEarly && pe && !pe.hasWarmupSets(ex))
         ? '<button class="warmup-btn" type="button" data-action="add-warmup" data-ex="' + index + '" title="Aggiunge 2–3 serie progressive di riscaldamento">🔥 Riscaldamento</button>'
@@ -4023,12 +4031,12 @@
           '<div class="field"><span>' + (cardio ? "Minuti" : "Rip") + '</span><div class="stepper"><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="-1" aria-label="− Diminuisci ' + (cardio ? "i minuti" : "le ripetizioni") + ', serie ' + (setIndex + 1) + '"' + disAttr + '>−</button><input name="rip-' + index + "-" + setIndex + '" inputmode="decimal" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" value="' + esc(set.reps) + '" aria-label="' + (cardio ? "Minuti" : "Ripetizioni") + " serie " + (setIndex + 1) + '"' + disAttr + '><button class="step" type="button" data-action="step" data-ex="' + index + '" data-set="' + setIndex + '" data-field="reps" data-delta="1" aria-label="+ Aumenta ' + (cardio ? "i minuti" : "le ripetizioni") + ', serie ' + (setIndex + 1) + '"' + disAttr + '>+</button></div></div>' +
           kg + '</div><details class="set-extra" data-keep-open="extra-'+esc(set.clientId||index+'-'+setIndex)+'"><summary>RIR e nota'+(set.rir!==''&&set.rir!=null?' · RIR '+esc(set.rir):'')+(set.note?' · nota presente':'')+'</summary><p class="muted pc-note">RIR: ripetizioni che ritieni di poter ancora eseguire.</p><div class="extra"><input name="rir-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="rir" value="' + esc(set.rir) + '" placeholder="RIR" aria-label="RIR serie ' + (setIndex + 1) + '" maxlength="24"' + disAttr + '><input name="nota-' + index + "-" + setIndex + '" data-ex="' + index + '" data-set="' + setIndex + '" data-field="note" value="' + esc(set.note) + '" placeholder="' + (cardio ? "Velocità, pendenza…" : "Nota") + '" aria-label="Nota serie ' + (setIndex + 1) + '" maxlength="300"' + disAttr + '></div></details></div>';
       }).join("");
-      var source = ex.source === "log" ? "Come l’ultima volta" : "Dalla scheda: nel diario non c’è ancora";
+      var source = ex.source === "log" ? "Come l’ultima volta" : ex.source === "variant" ? "Variante: verifica ripetizioni e carico prima di iniziare." : "Dalla scheda: nel diario non c’è ancora";
       var hint = ex.hint ? '<p class="hint">' + esc(ex.hint) + "</p>" : "";
       var cue = '<input class="ex-cue" data-exname="' + esc(ex.name) + '" value="' + esc(exerciseNoteOf(ex.name)) + '" placeholder="Nota rapida (es. sedile a 4)" maxlength="200" aria-label="Nota per ' + esc(ex.name) + '">';
       var howto = '<button class="howto-btn" type="button" data-action="howto" data-name="' + esc(ex.name) + '" aria-label="Come si fa: ' + esc(ex.name) + '">Come si fa ▶</button>';
       var hasLockedInEx = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
-      return '<article class="card' + ssCls + '" data-ex-card="' + index + '"><div class="card-top"><div><p class="muscle">' + esc(ex.muscle || "Extra") + ssTag + "</p><h3>" + esc(ex.name) + "</h3>" + howto + " " + ssBtn + subBtn + wuBtn + subPickerHtml + hint + cue + "</div>" +
+      return '<article class="card' + ssCls + '" data-ex-card="' + index + '"><div class="card-top"><div><p class="muscle">' + esc(ex.muscle || "Extra") + ssTag + "</p><h3>" + esc(ex.name) + "</h3>" + profileHtml + howto + " " + exerciseHistoryBtn + " " + ssBtn + subBtn + wuBtn + subPickerHtml + hint + cue + "</div>" +
         (hasLockedInEx ? "" : '<button class="text-btn" type="button" data-action="skip" data-ex="' + index + '">Salta</button>') + "</div>" +
         last + hintProg +
         '<details class="exercise-rest" data-keep-open="rest-ex-'+index+'"><summary>Recupero · '+esc(formatRest(exerciseRest(ex.name)))+'</summary><button class="ghost" data-action="exercise-rest-minus" data-ex="'+index+'" type="button">−15s</button><button class="ghost" data-action="exercise-rest-plus" data-ex="'+index+'" type="button">+15s</button></details>' +
@@ -5074,6 +5082,11 @@
       var s = String(name || "").toLowerCase();
       if (/cardio|tapis|cyclette|ellittica|corsa|bici/.test(s)) return "Cardio";
       if (/circuito/.test(s)) return "Circuito";
+      var pe=window.PalestraEnhancements;
+      var classified=pe&&pe.muscleAttribution({name:name}).primary;
+      if(classified==="Core")return "Addome";
+      if(classified==="Braccia")return /push[ -]?down|french|tricip|estension[ei] sopra la testa|kickback/i.test(s)?"Tricipiti":"Bicipiti";
+      if(classified&&classified!=="Non classificato")return classified;
       if (/chest|pectoral|incline|panca|petto|croci/.test(s)) return "Petto";
       if (/lat|row|pulley|trazion|remat|dorso|hyper/.test(s)) return "Dorso";
       if (/leg|squat|stacco|affond|calf|polpacc|glute/.test(s)) return "Gambe";
@@ -6825,7 +6838,7 @@
         var points = (histMap[name] || []).slice().sort(function (a, b) {
           return String(a.date).localeCompare(String(b.date));
         });
-        var cat = catalog[name] || { muscle: "Altro", kind: "", codes: [] };
+        var cat = catalog[name] || { muscle: inferMuscleGroup(name), kind: "", codes: [] };
         if (cat.kind === "cardio") return;
         var maxLoad = rec.maxLoad;
         var maxLoadReps = rec.maxLoadReps;
@@ -7140,12 +7153,16 @@
       var card = findRecordCard(name);
       var sessList = exerciseSessionDetails(name);
       var histEntry = ((data && data.history) || []).find(function (h) { return sameExerciseName(h.name, name); });
-      if (!card && !sessList.length && !histEntry) {
+      var catalog=exerciseCatalog(), catKey=Object.keys(catalog).find(function(k){return sameExerciseName(k,name);});
+      var cat=catKey?catalog[catKey]:{};
+      if (!card && !sessList.length && !histEntry && !catKey && detailReturnView!=="editor") {
         return '<section class="history"><div class="history-top"><h2>Esercizio</h2><button class="ghost" type="button" data-action="back">Indietro</button></div>' +
           emptyState("Esercizio non trovato", "Scegli un altro esercizio.") + "</section>";
       }
       var isCardio = /cardio/i.test(name);
-      var cat = (typeof exerciseCatalog === "function" ? exerciseCatalog()[String(name || "").toLowerCase()] : null) || {};
+      var pe=window.PalestraEnhancements;
+      var profile=pe?pe.exerciseProfile(name,cat.muscle):null;
+      var comparison=pe&&!isCardio?pe.renderExerciseSeriesComparisonHtml(pe.compareExerciseSeries((data&&data.recent)||[],name,todayIso())):"";
       var stats = "", charts = "";
       if (card) {
         stats = '<div class="record-detail-stats">' +
@@ -7195,12 +7212,13 @@
         : emptyState("Ancora pochi dati", "Serve almeno una sessione di questo esercizio.");
 
       var title = (card && card.name) || (histEntry && histEntry.name) || name;
-      var muscle = (card && card.muscle) || cat.muscle || "";
+      var muscle = (card && card.muscle) || cat.muscle || inferMuscleGroup(name);
+      if(muscle==="Altro"&&profile&&profile.primary&&profile.primary!=="Non classificato")muscle=profile.primary==="Core"?"Addome":profile.primary;
       var codes = ((card && card.codes) || cat.codes || []).map(function (c) { return "Scheda " + c; }).join(" · ");
-      var subLine = [muscle, codes].filter(Boolean).join(" · ");
+      var subLine = [muscle, profile&&profile.equipment, codes].filter(Boolean).join(" · ");
       return '<section class="history records-detail"><div class="history-top"><h2>' + esc(title) + '</h2><button class="ghost" type="button" data-action="back">Indietro</button></div>' +
         (subLine ? '<p class="muted">' + esc(subLine) + "</p>" : "") +
-        stats + charts + listBlock + "</section>";
+        comparison + stats + charts + listBlock + "</section>";
     }
 
     function showRecordToast(list) {
@@ -9129,7 +9147,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.8</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.9</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9137,6 +9155,41 @@
         '<button class="ghost" type="button" data-action="show-changelog">Novità</button></div></article>';
     }
 
+    // Explicit opt-in. Never include URLs, account IDs or workout data.
+    var usageKey = "palestra.analytics.enabled";
+    var usageSession = "", usagePrevious = "";
+    function usageEnabled() {
+      try { return localStorage.getItem(usageKey) === "1"; }
+      catch (_) { return false; }
+    }
+    function usageTrack(screen, activating) {
+      try {
+        if (!usageEnabled() || screen === "loading" || screen === usagePrevious) return;
+        usagePrevious = screen;
+        function send(event, extra) {
+          fetch("https://eu.i.posthog.com/i/v0/e/", {
+            method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
+            headers: { "Content-Type": "text/plain;charset=UTF-8" },
+            body: JSON.stringify({
+              api_key: "phc_ASLBKYjyANrvsfTzpo77mheoxfUbY3QnSGv8SXG2BaDz", event: event,
+              properties: Object.assign({ distinct_id: usageSession, $process_person_profile: false, $geoip_disable: true, $ip: null, app: "palestra" }, extra)
+            })
+          }).catch(function () {});
+        }
+        if (!usageSession) {
+          usageSession = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+          if (!activating) send("palestra_opened", {});
+        }
+        if (["today","overview","settings","history","charts","progress","records","report"].indexOf(screen) >= 0)
+          send("palestra_screen_viewed", { screen: screen });
+      } catch (_) { /* Analytics must never interrupt rendering. */ }
+    }
+    function usageCard() {
+      var on = usageEnabled();
+      return '<article class="card"><h3>Statistiche di utilizzo</h3><p class="muted">PostHog (UE) riceve aperture e sezioni visitate con un ID temporaneo. Nessun dato dagli allenamenti. Puoi disattivare la raccolta in qualsiasi momento.</p>' +
+        '<button type="button" class="ghost" data-action="usage-toggle" aria-pressed="' + on + '">' +
+        (on ? "Disattiva statistiche" : "Attiva statistiche") + '</button></article>';
+    }
     function paintSettings() {
       var cfg = loadReminders();
       var perm = typeof Notification === "undefined" ? "non supportate" : Notification.permission;
@@ -9182,6 +9235,7 @@
         settingsGroup("reminders", "Promemoria", promemoriaCard, "Notifiche: " + permLabel) +
         settingsGroup("connections", "Collegamenti", paintCalendarCard(cfg) + paintTelegramCard(cfg) + paintHealthCard(), "Calendario " + calendarState + " · Telegram " + telegramState) +
         settingsGroup("device", "Telefono", paintNativeExtras()) +
+        usageCard() +
         settingsGroup("appearance", "Aspetto e accessibilità", aspettoCard) +
         "</section>";
     }
@@ -9736,6 +9790,15 @@
       var button = event.target.closest("[data-action]");
       if (!button) return;
       var action = button.getAttribute("data-action");
+      if (action === "usage-toggle") {
+        try { localStorage.setItem(usageKey, usageEnabled() ? "0" : "1"); }
+        catch (_) { alert("Impossibile salvare la preferenza."); return; }
+        usageSession = usagePrevious = "";
+        usageTrack(view, true);
+        viewNeedsPaint.settings = true;
+        render(true);
+        return;
+      }
       if (action === "view-editor" || action === "history" || action === "charts" || action === "weight" || action === "records" || action === "settings" || action === "theme" || action === "pick" || action === "step" || action === "meal-day" || action === "view-piano" || action === "view-peso" || action === "rest-default-minus" || action === "rest-default-plus" || action === "apply-progress" || action === "copy-last") {
         haptic(10);
       }
@@ -10115,6 +10178,12 @@
         render(true);
         return;
       }
+      if (action === "exercise-history") {
+        recordDetailName=button.dataset.name||"";
+        if(!recordDetailName)return;
+        editorScrollY=window.scrollY;
+        detailReturnView="editor";view="record-detail";viewNeedsPaint["record-detail"]=true;errorText="";render();return;
+      }
       if (action === "record-detail") {
         recordDetailName = button.getAttribute("data-name") || "";
         if (!recordDetailName) return;
@@ -10305,7 +10374,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.8", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.9", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10337,21 +10406,40 @@
         return;
       }
       if (action === "toggle-sub-picker") {
-        var subEx = ensureDraft(selected)[Number(button.dataset.ex)];
-        if (subEx) { subEx._showSub = !subEx._showSub; render(true); }
+        var subEx=ensureDraft(selected)[Number(button.dataset.ex)], peSub=window.PalestraEnhancements;
+        if(subEx&&peSub&&peSub.canSubstituteExercise(subEx)){subEx._showSub=!subEx._showSub;render(true);}
         return;
       }
       if (action === "apply-sub") {
-        var subEx2 = ensureDraft(selected)[Number(button.dataset.ex)];
-        var newName = button.dataset.name;
-        if (subEx2 && newName) {
-          subEx2.name = newName;
-          subEx2._showSub = false;
-          haptic(14);
-          persistDrafts();
-          render(true);
+        nativeConsumeSetLog();
+        var subList=ensureDraft(selected), subIdx=Number(button.dataset.ex), subEx2=subList[subIdx];
+        var peChange=window.PalestraEnhancements;
+        var replacement=peChange&&peChange.prepareExerciseSubstitution(subEx2,button.dataset.name,newSetId);
+        if(!replacement)return;
+        // A notification may still be armed for the original exercise. Cancel it
+        // and make sure no native write/receipt is outstanding before changing identity.
+        var nSub=nativeV3(), oldIds=(subEx2.sets||[]).map(function(st){return st.clientId;}).filter(Boolean);
+        if(nSub&&oldIds.length){
+          try{
+            if(typeof nSub.releaseSet!=="function"||typeof nSub.getSetLog!=="function")throw Error("Bridge non verificabile");
+            oldIds.forEach(function(id){nSub.releaseSet(id);});
+            var packet=JSON.parse(nSub.getSetLog()||"{}");
+            var held=(packet.done||[]).concat(packet.pending?[packet.pending]:[]).some(function(receipt){return receipt&&oldIds.indexOf(receipt.clientId)>=0;});
+            if(held)throw Error("Serie ancora attiva");
+          }catch(errSub){
+            editorNotice="Non sostituisco una serie con registrazione dal blocco schermo ancora in corso.";
+            render(true);return;
+          }
         }
-        return;
+        subList[subIdx]=replacement;
+        if(!persistDrafts()){
+          subList[subIdx]=subEx2;
+          editorNotice="Sostituzione non salvata. Riprova.";
+          render(true);return;
+        }
+        readySetSignature=null;
+        editorNotice="Variante selezionata: i carichi precedenti non sono stati copiati.";
+        haptic(14);render(true);return;
       }
       if (action === "save-checkin") {
         var peCi = window.PalestraEnhancements;
@@ -10382,7 +10470,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.8");
+          window.PalestraEnhancements.openChangelogModal("v3.53.9");
         }
         return;
       }
@@ -10697,7 +10785,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.8"
+          version: "v3.53.9"
         });
         return;
       }
@@ -10717,7 +10805,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.8"
+          version: "v3.53.9"
         });
         return;
       }
@@ -11715,7 +11803,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.8");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.9");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

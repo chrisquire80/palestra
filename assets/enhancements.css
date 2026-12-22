@@ -1680,3 +1680,19 @@ html[data-text-scale="xl"] .progress-switch {grid-template-columns:repeat(3,minm
 .settings-flow :is(.update-actions,.session-actions,.theme-picks)>button {
   min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
 }
+
+/* Esercizi: varianti indipendenti e confronti di carico leggibili. */
+.exercise-profile {font-size:var(--fs-xs);line-height:1.35;margin:4px 0 8px;overflow-wrap:anywhere;}
+.exercise-history-btn,.sub-picker .sub-chip {min-height:44px!important;}
+.sub-picker .sub-chip {white-space:normal;text-align:start;overflow-wrap:anywhere;max-width:100%;}
+.sub-picker-note {flex-basis:100%;margin:0;font-size:var(--fs-xs);}
+.exercise-series-comparison h3 {margin-top:0;}
+.exercise-series-comparison p {line-height:1.4;}
+.exercise-series-rows {display:grid;gap:8px;}
+.exercise-series-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:var(--fs-sm);font-variant-numeric:tabular-nums;}
+.exercise-series-row strong {grid-column:1/-1;}
+.exercise-series-row span {overflow-wrap:anywhere;}
+.exercise-series-row .up {color:var(--chalk-text);}
+.exercise-series-row .down {color:var(--down);}
+.records-detail .history-top {flex-wrap:wrap;gap:8px;}
+.records-detail .history-top h2 {max-width:100%;min-width:0;overflow-wrap:anywhere;}

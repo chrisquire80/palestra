@@ -76,7 +76,7 @@ async function run() {
     headless: 'new',
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
   });
-  const errors = [];
+  const errors = [], analyticsEvents=[];
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -85,6 +85,12 @@ async function run() {
     page.on('request', (req) => {
       const u = req.url();
       if (u.startsWith('http://127.0.0.1:' + port)) return req.continue();
+      // Intercept all analytics network traffic: never post test events to the real project.
+      if(u==="https://eu.i.posthog.com/i/v0/e/"&&req.method()==="POST"){
+        const body=JSON.parse(req.postData()||"{}");
+        analyticsEvents.push({event:body.event,properties:body.properties,headers:req.headers()});
+        return req.respond({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:'{"status":1}'});
+      }
       if (/script\.google/.test(u)) {
         return req.respond({
           status: 200,
@@ -100,7 +106,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.8');
+      localStorage.setItem('palestra-seen-version', 'v3.53.9');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -290,6 +296,55 @@ async function run() {
     const afterUndo = await page.$eval('.editor-operational .bar p',el=>el.textContent);
     assert.ok(afterUndo.includes('0/2 serie confermate'), JSON.stringify({target, afterUndo}));
     console.log('PASS one-tap guided confirmation, next set and undo');
+    // A replacement is an independent exercise: never carry its old load or confirmed sets.
+    const snapshot=await page.evaluate(()=>JSON.stringify(drafts));
+    await page.evaluate(()=>{const ex=ensureDraft(selected)[0];ex.sets[0].kg="77";persistDrafts();render(true);});
+    await page.$eval('[data-ex-card="0"] [data-action="toggle-sub-picker"]',el=>el.click());
+    const candidate=await page.$eval('[data-ex-card="0"] [data-action="apply-sub"]',el=>el.dataset.name);
+    await page.$eval('[data-ex-card="0"] [data-action="apply-sub"]',el=>el.click());
+    const substitution=await page.evaluate(()=>({name:drafts[selected][0].name,kg:drafts[selected][0].sets[0].kg,history:drafts[selected][0].lastSets.length}));
+    assert.equal(substitution.name,candidate);assert.equal(substitution.kg,"");assert.equal(substitution.history,0);
+    await page.evaluate(raw=>{drafts=JSON.parse(raw);persistDrafts();render(true);},snapshot);
+    // A genuine race: a notification is submitting the original set. The
+    // bridge double refuses release, as native SetLog does during SENDING.
+    await page.evaluate(()=>{
+      window.oldTestV3=nativeV3;
+      const id=ensureDraft(selected)[0].sets[0].clientId;
+      window.testSendingBridge={version:()=>6,getSetLog:()=>JSON.stringify({pending:{clientId:id,status:"sending"},done:[]}),
+        releaseSet(){},clearReadySet(){},armReadySet(){return false;},setSession(){}};
+      nativeV3=()=>window.testSendingBridge;
+    });
+    await page.$eval('[data-ex-card="0"] [data-action="toggle-sub-picker"]',el=>el.click());
+    await page.$eval('[data-ex-card="0"] [data-action="apply-sub"]',el=>el.click());
+    assert.match(await page.$eval('.editor-notice',el=>el.textContent),/registrazione dal blocco schermo ancora in corso/);
+    assert.equal(await page.evaluate(()=>drafts[selected][0].name),"Panca piana");
+    await page.evaluate(raw=>{nativeV3=window.oldTestV3;drafts=JSON.parse(raw);editorNotice="";persistDrafts();render(true);},snapshot);
+
+    await page.evaluate(()=>{ensureDraft(selected)[0].sets[0].done=true;render(true);});
+    assert.equal(await page.$('[data-ex-card="0"] [data-action="toggle-sub-picker"]'),null);
+    await page.evaluate(raw=>{drafts=JSON.parse(raw);persistDrafts();render(true);},snapshot);
+    await page.$eval('[data-ex-card="0"] [data-action="exercise-history"]',el=>el.click());
+    await page.waitForSelector('.exercise-series-comparison');
+    assert.match(await page.$eval('.exercise-series-comparison',el=>el.textContent),/Confronto serie per serie/);
+    const recentSnapshot=await page.evaluate(()=>JSON.stringify(data.recent));
+    await page.evaluate(()=>{
+      data.recent=[
+        {date:"2009-12-06",code:"A",items:[{name:"Panca piana",sets:[{kg:25,reps:8}]}]},
+        {date:"2009-12-05",code:"A",items:[{name:"Panca piana manubri",sets:[{kg:12,reps:8}]}]},
+        {date:"2009-12-01",code:"A",items:[{name:"Panca piana",sets:[{kg:20,reps:8}]}]}
+      ];
+      recordModel=null;render(true);
+    });
+    assert.match(await page.$eval('.exercise-series-comparison',el=>el.textContent),/20 → 25 kg.*\+5 kg/);
+    await page.setViewport({width:320,height:640,deviceScaleFactor:1,isMobile:true,hasTouch:true});
+    await page.evaluate(()=>document.documentElement.setAttribute('data-text-scale','xl'));
+    await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+    assert.ok(await page.$eval('.exercise-series-comparison',el=>el.scrollWidth<=el.clientWidth));
+    await page.evaluate(raw=>{data.recent=JSON.parse(raw);recordModel=null;document.documentElement.removeAttribute('data-text-scale');render(true);},recentSnapshot);
+    await page.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+    await page.$eval('[data-view-root="record-detail"] [data-action="back"]',el=>el.click());
+    assert.equal(await page.evaluate(()=>view),"editor");
+    console.log("PASS safe exercise variant replacement, confirmed-set protection and direct exercise history");
     console.log("PASS operational editor, first exercise visible, single expandable coach, timer and confirmed volume");
     await page.click('.tab-btn[data-action="today"]');
     await page.waitForSelector('[data-chart="muscle-balance"]');
@@ -402,11 +457,11 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.53.8'));
+    assert.ok(card.version.includes('Web v3.53.9'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.8')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.9')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
@@ -427,7 +482,7 @@ async function run() {
       }
     });
     assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.8'));
+    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.9'));
     assert.strictEqual(nativeStates[0].hasInstall,false);
     assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.50 disponibile'));
     assert.strictEqual(nativeStates[1].hasInstall,true);
@@ -534,6 +589,44 @@ async function run() {
     const donna = await selectedLook('Donna');
     assert.strictEqual(donna.distinct, true, 'selection still visible after reload');
     console.log('PASS body and goal settings persist and show the selection');
+
+    // Explicit consent, minimised payload, temporary session ID and opt-out.
+    assert.equal(analyticsEvents.length,0,"analytics must never run by default");
+    assert.equal(await page.$eval('[data-action="usage-toggle"]',el=>el.getAttribute("aria-pressed")),"false");
+    await page.$eval('[data-action="usage-toggle"]',el=>el.click());
+    await page.waitForNetworkIdle({idleTime:100});
+    assert.equal(await page.$eval('[data-action="usage-toggle"]',el=>el.getAttribute("aria-pressed")),"true");
+    for(const action of ["today","view-editor","progress-overview"]){
+      await page.$eval('.tab-btn[data-action="'+action+'"]',el=>el.click());
+      await page.waitForNetworkIdle({idleTime:100});
+    }
+    assert.ok(analyticsEvents.length>=3);
+    const firstId=analyticsEvents[0].properties.distinct_id;
+    for(const event of analyticsEvents){
+      assert.ok(["palestra_opened","palestra_screen_viewed"].includes(event.event));
+      assert.ok(event.properties.distinct_id===firstId&&firstId);
+      assert.equal(event.properties.$process_person_profile,false);
+      assert.equal(event.properties.$geoip_disable,true);
+      assert.equal(event.properties.$ip,null);
+      assert.ok(!event.headers.referer,"no referrer is transmitted");
+      assert.ok(!event.headers.cookie,"no cookie is transmitted");
+      assert.deepEqual(Object.keys(event.properties).sort(),
+        ["$geoip_disable","$ip","$process_person_profile","app","distinct_id",...(event.event==="palestra_screen_viewed"?["screen"]:[])].sort());
+      if(event.properties.screen)assert.ok(["today","overview","settings","history","charts","progress","records","report"].includes(event.properties.screen));
+    }
+    const beforeReload=analyticsEvents.length;
+    await page.reload({waitUntil:"networkidle0"});
+    assert.ok(analyticsEvents.slice(beforeReload).some(e=>e.event==="palestra_opened"&&e.properties.distinct_id!==firstId));
+    await page.$eval('.tab-btn[data-action="settings"]',el=>el.click());
+    await page.waitForNetworkIdle({idleTime:200});
+    await page.$eval('[data-action="usage-toggle"]',el=>el.click());
+    assert.equal(await page.$eval('[data-action="usage-toggle"]',el=>el.getAttribute("aria-pressed")),"false");
+    await page.waitForNetworkIdle({idleTime:200});
+    const afterDisable=analyticsEvents.length;
+    await page.$eval('.tab-btn[data-action="today"]',el=>el.click());
+    await page.reload({waitUntil:"networkidle0"});
+    assert.equal(analyticsEvents.length,afterDisable,"no further events after disabling or reopening");
+    console.log("PASS PostHog off by default, opt-in, minimal payload, session rotation, and opt-out");
 
     assert.strictEqual(errors.length, 0, 'Expected zero pageerrors, got: ' + errors.join(' | '));
     console.log('PASS zero uncaught browser pageerrors');
