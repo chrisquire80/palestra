@@ -2013,3 +2013,24 @@
 
 /* Focus visibile quando una sessione viene ripresa dalla card Oggi. */
 .editor-operational .resume-set-target:focus { outline:2px solid var(--chalk-text); outline-offset:3px; }
+
+/* Progressi: carichi osservati per sessione, selezionabili senza dipendenze. */
+.progress-focus-card { align-items:start; }
+.progress-load-label { font-weight:650; color:var(--ink); }
+.progress-load-exercise { width:100%; min-width:0; max-width:100%; min-height:44px; padding:.45rem .6rem; font:inherit; color:var(--ink); background:var(--field-bg); border:1px solid var(--line); border-radius:var(--r-sm); }
+.progress-load-chart { display:grid; grid-template-columns:repeat(auto-fit,minmax(46px,1fr)); gap:6px; width:100%; min-width:0; }
+.progress-load-point { display:grid; justify-items:center; grid-template-rows:auto 68px auto; align-items:end; gap:5px; min-width:44px; min-height:44px; padding:6px 3px; border:1px solid var(--line); border-radius:var(--r-sm); color:var(--ink); background:var(--field-bg); font-size:.75rem; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.progress-load-point[aria-pressed="true"] { border:2px solid var(--chalk-text); padding:5px 2px; font-weight:750; }
+.progress-load-track { height:68px; width:75%; min-width:12px; display:flex; align-items:end; border-radius:6px; background:var(--card-2); overflow:hidden; }
+.progress-load-track i { width:100%; background:var(--chalk-text); opacity:.5; border-radius:6px 6px 0 0; }
+.progress-load-point[aria-pressed="true"] .progress-load-track i { opacity:1; }
+.progress-load-point:focus-visible,.progress-load-exercise:focus-visible { outline:2px solid var(--chalk-text); outline-offset:2px; }
+.progress-load-detail { display:grid; gap:.5rem; width:100%; min-width:0; padding:12px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--card-2); }
+.progress-load-delta { display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
+.progress-load-sets { display:grid; gap:.3rem; }
+.progress-load-sets > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px; min-width:0; }
+.progress-load-detail button { min-height:44px; white-space:normal; }
+@media (max-width:350px) { .progress-load-chart { gap:4px; } }
+@keyframes progress-load-reveal { from { opacity:.78; } to { opacity:1; } }
+.progress-load-reveal { animation:progress-load-reveal 180ms ease-out both; }
+@media (prefers-reduced-motion:reduce) { .progress-load-reveal { animation:none!important; } }
