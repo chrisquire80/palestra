@@ -7,14 +7,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/coach.js?v=3.53.11"></script>
-  <script src="./assets/enhancements.js?v=3.53.11"></script>
-  <script src="./assets/calc.js?v=3.53.11"></script>
-  <script src="./assets/data.js?v=3.53.11"></script>
-  <script src="./assets/dashboard.js?v=3.53.11"></script>
-  <script src="./assets/progress.js?v=3.53.11"></script>
-  <script src="./assets/trainer-report.js?v=3.53.11"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.11"></script>
+  <script src="./assets/training-profile.js?v=3.53.12"></script>
+  <script src="./assets/coach.js?v=3.53.12"></script>
+  <script src="./assets/enhancements.js?v=3.53.12"></script>
+  <script src="./assets/calc.js?v=3.53.12"></script>
+  <script src="./assets/data.js?v=3.53.12"></script>
+  <script src="./assets/dashboard.js?v=3.53.12"></script>
+  <script src="./assets/progress.js?v=3.53.12"></script>
+  <script src="./assets/trainer-report.js?v=3.53.12"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.12"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -63,8 +64,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.11">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.11">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.12">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.12">
 </head>
 <body>
   <div class="shell">
@@ -73,7 +74,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.11</span></h1>
+          <h1>Palestra <span class="ver">v3.53.12</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2088,7 +2089,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.11</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.12</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -3878,7 +3879,7 @@
       return '<section class="today-screen"><div class="today-intro"><p class="eyebrow">' + esc(itDate(data.today)) + '</p><h2>Ciao Christian.</h2></div>' +
         '<article class="today-workout"><p>IL TUO ALLENAMENTO</p><h3>Scheda ' + esc(code) + '</h3><span>' + esc(w && (w.focus || w.name) || "") + '</span><div class="today-session-meta"><span>' + list.length + ' esercizi</span><span>' + (done ? done + "/" : "") + count + ' serie</span></div>' + nextHtml + '<button type="button" class="today-start" data-action="' + startAction + '">' + startLabel + ' <span aria-hidden="true">→</span></button></article>' +
         (startAction === "history" ? "" : '<div class="today-diary"><button class="ghost" type="button" data-action="history">Apri Diario ›</button></div>') +
-        (m ? paintGmToday() : "") + health +
+        (m ? paintGmToday() : "") + trainingProfileSummary(personal,inProgress||finishedPending||finishing) + health +
         '<article class="card today-card"><div class="today-card-title"><h3>Costanza</h3><button class="ghost" data-action="history" type="button">Diario ›</button></div><p class="muted">Ultimi 28 giorni · giorno e scheda registrata</p><div class="today-heat" role="group" aria-label="Allenamenti degli ultimi 28 giorni">' + heat + '</div>'+calendarDetail+'<div class="today-card-footer"><b>' + model.weekDays + ' giorni · ultimi 7</b><span class="muted">'+heatDays.filter(function(d){return d.sets>0;}).length+' / 28 giorni</span></div></article>' +
         muscles +
         '<div class="today-links"><button class="secondary" type="button" data-action="charts">Analizza progressi ›</button><button class="secondary" type="button" data-action="weight">Peso e dieta ›</button><button class="secondary" type="button" data-action="report">Report trainer ›</button></div></section>';
@@ -3992,6 +3993,8 @@
       var ssBtn = cardio ? "" : '<button class="ss-btn' + (ssGrp ? ' is-linked' : '') + '" type="button" data-action="superset-cycle" data-ex="' + index + '" title="Lega in superset o circuito (A, B, C)">🔗 ' + (ssGrp ? ('Superset ' + esc(ssGrp)) : 'Superset') + '</button>';
       var hasLockedEarly = (ex.sets || []).some(function (s) { return s.saved || s.queued; });
       var alternatives = !cardio && pe && pe.canSubstituteExercise(ex) ? pe.suggestExerciseSubstitutes(ex.name,ex.muscle) : [];
+      var trainingApi=window.PalestraTrainingProfile, equipmentPref=trainingProfile();
+      if(trainingApi&&equipmentPref&&pe)alternatives=trainingApi.orderAlternatives(alternatives,equipmentPref,pe.exerciseProfile);
       var subBtn = alternatives.length
         ? ' <button class="ss-btn" type="button" data-action="toggle-sub-picker" data-ex="' + index + '" aria-expanded="' + (!!ex._showSub) + '" title="Attrezzo occupato? Sostituisci">⇄ Sostituisci</button>'
         : "";
@@ -4001,7 +4004,7 @@
       var subPickerHtml = ex._showSub && alternatives.length
         ? ('<div class="sub-picker"><p class="muted sub-picker-note">Varianti dello stesso movimento. Scegli per oggi o imposta un Piano B locale per le prossime sessioni; nessun cambio automatico.</p>' + alternatives.map(function (cand) {
             var profile=pe.exerciseProfile(cand), saved=cand===backupName;
-            return '<div class="sub-picker-row"><strong>'+esc(cand)+'</strong><span class="muted">'+esc(profile.equipment||"")+'</span><div class="sub-picker-actions">'+
+            return '<div class="sub-picker-row"><strong>'+esc(cand)+'</strong><span class="muted">'+esc(profile.equipment||"")+(trainingApi&&equipmentPref&&trainingApi.compatible(cand,equipmentPref,pe.exerciseProfile)?' · Attrezzo dichiarato disponibile':'')+'</span><div class="sub-picker-actions">'+
               '<button class="secondary sub-chip" type="button" data-action="apply-sub" data-ex="'+index+'" data-name="'+esc(cand)+'" aria-label="Usa ora: '+esc(cand)+'">Usa ora</button>'+
               '<button class="ghost sub-chip" type="button" data-action="'+(saved?"remove-backup":"save-backup")+'" data-ex="'+index+'" data-name="'+esc(cand)+'" data-original="'+backupOriginal+'" aria-label="'+(saved?"Rimuovi Piano B: ":"Salva Piano B: ")+esc(cand)+'">'+(saved?"Rimuovi Piano B":"Salva Piano B")+'</button></div></div>';
           }).join("") + '</div>')
@@ -9168,7 +9171,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.11</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.12</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9211,6 +9214,99 @@
         '<button type="button" class="ghost" data-action="usage-toggle" aria-pressed="' + on + '">' +
         (on ? "Disattiva statistiche" : "Attiva statistiche") + '</button></article>';
     }
+    // Device-local, optional training preferences. No remote request or analytics payload.
+    var trainingProfileDraft=null, trainingProfileStep=0, trainingProfileNotice="";
+    function trainingProfile() {
+      var api=window.PalestraTrainingProfile;
+      if(!api)return null;
+      try{return api.load(localStorage);}catch(e){return api.normalize(null);}
+    }
+    function trainingProfileCard() {
+      var api=window.PalestraTrainingProfile,p=trainingProfile();
+      if(!api||!p)return "";
+      var feedback='<p class="profile-feedback muted" role="status" aria-live="polite">'+esc(trainingProfileNotice)+'</p>';
+      if(!trainingProfileDraft){
+        var summary=[api.GOALS[p.goal],api.LEVELS[p.experience],p.days?p.days+" giorni/settimana":"",p.equipment.join(", ")].filter(Boolean).join(" · ");
+        return '<article class="card training-profile-card" id="trainingProfile"><h3 id="trainingProfileTitle" tabindex="-1">Profilo allenamento</h3>'+
+          '<p class="muted">Personalizza i suggerimenti del Coach. Le preferenze restano su questo dispositivo; schede e storico non cambiano.</p>'+
+          (summary?'<p class="profile-saved-summary">'+esc(summary)+'</p>':'<p class="muted">Non configurato · facoltativo.</p>')+
+          '<div class="profile-actions"><button class="primary" type="button" data-action="profile-open">'+(summary?"Modifica profilo":"Configura profilo")+'</button>'+
+          (summary?'<button class="ghost" type="button" data-action="profile-reset">Cancella profilo</button>':'')+'</div>'+feedback+'</article>';
+      }
+      var q=trainingProfileDraft, step=trainingProfileStep;
+      var questions=[
+        {key:"goal",title:"Qual è il tuo obiettivo?",desc:"Scegli ciò che vuoi osservare nei progressi.",options:Object.keys(api.GOALS).map(function(k){return [k,api.GOALS[k]];})},
+        {key:"experience",title:"Quanta esperienza hai?",desc:"Il Coach adatta solo il modo in cui presenta i suggerimenti.",options:Object.keys(api.LEVELS).map(function(k){return [k,api.LEVELS[k]];})},
+        {key:"days",title:"Quanti giorni a settimana?",desc:"È un obiettivo di frequenza, non un obbligo. Confrontiamo i giorni registrati.",options:[1,2,3,4,5,6,7].map(function(k){return [String(k),k+(k===1?" giorno":" giorni")];})},
+        {key:"equipment",title:"Quali attrezzi hai a disposizione?",desc:"Puoi sceglierne più di uno. Evidenziamo solo le varianti con attrezzatura riconosciuta.",options:api.EQUIPMENT.map(function(k){return [k,k];})}
+      ];
+      var item=questions[step];
+      var buttons=item.options.map(function(opt){
+        var on=Array.isArray(q[item.key])?q[item.key].indexOf(opt[0])>=0:String(q[item.key])===opt[0];
+        return '<button class="profile-choice'+(on?" is-on":"")+'" type="button" data-action="profile-choice" data-profile-value="'+esc(opt[0])+'" aria-pressed="'+on+'"><span>'+esc(opt[1])+'</span><span class="profile-check" aria-hidden="true">'+(on?"✓":"○")+'</span></button>';
+      }).join("");
+      return '<article class="card training-profile-card" id="trainingProfile"><p class="profile-kicker">PROFILO ALLENAMENTO <span>Passo '+(step+1)+' di 4</span></p>'+
+        '<div class="profile-progress" role="progressbar" aria-label="Configurazione profilo" aria-valuemin="0" aria-valuemax="4" aria-valuenow="'+(step+1)+'"><i style="width:'+((step+1)*25)+'%"></i></div>'+
+        '<h3 id="trainingProfileTitle" tabindex="-1">'+esc(item.title)+'</h3><p class="muted">'+esc(item.desc)+'</p>'+
+        '<div class="profile-choices" role="group" aria-labelledby="trainingProfileTitle">'+buttons+'</div>'+
+        '<p class="muted">Tutte le risposte sono facoltative. Tocca di nuovo per deselezionare.</p>'+
+        '<div class="profile-actions">'+(step?'<button class="ghost" type="button" data-action="profile-prev">Indietro</button>':'')+
+        '<button class="primary" type="button" data-action="'+(step===3?"profile-save":"profile-next")+'">'+(step===3?"Salva profilo":"Avanti")+'</button>'+
+        '<button class="ghost" type="button" data-action="profile-cancel">Annulla</button></div>'+feedback+'</article>';
+    }
+    function trainingProfileSummary(model,active) {
+      var api=window.PalestraTrainingProfile,p=trainingProfile();
+      if(!api||!p)return "";
+      var summary=api.coachSummary(p,model);
+      if(!summary)return '<article class="card training-profile-summary"><h3>Il tuo Coach, su misura</h3><p class="muted">Indica obiettivo e attrezzatura, se vuoi. Nessun cambio automatico alle schede.</p><button class="ghost" type="button" data-action="profile-open">Personalizza Coach</button></article>';
+      var label=[api.GOALS[p.goal],api.LEVELS[p.experience]].filter(Boolean).join(" · ");
+      var suggested=!active&&data&&data.suggested&&workoutOf(data.suggested)?'<p><b>Scheda suggerita dal piano:</b> '+esc(data.suggested)+'</p>':"";
+      return '<article class="card training-profile-summary"><div class="profile-heading"><h3>Il tuo Coach, su misura</h3><button class="ghost" type="button" data-action="profile-open">Modifica profilo</button></div>'+
+        (label?'<p class="profile-saved-summary">'+esc(label)+'</p>':"")+suggested+
+        '<p>'+esc(summary.frequency)+'</p>'+(summary.goal?'<p>'+esc(summary.goal)+'</p>':"")+
+        (summary.experience?'<p class="muted">'+esc(summary.experience)+'</p>':"")+
+        '<p class="muted">'+esc(summary.recovery)+'</p>'+(p.equipment.length?'<p class="muted">Attrezzi: '+esc(p.equipment.join(", "))+'</p>':"")+
+        '<p class="muted">Nessun cambio automatico al piano.</p></article>';
+    }
+    function handleTrainingProfileAction(action,button) {
+      var api=window.PalestraTrainingProfile;
+      if(!api)return;
+      if(action==="profile-open"){
+        if(view!=="today"&&view!=="settings")return;
+        trainingProfileDraft=trainingProfile();trainingProfileStep=0;trainingProfileNotice="";view="settings";errorText="";
+      }else{
+        if(view!=="settings"||!button.closest("#trainingProfile"))return;
+        if(action==="profile-reset"){
+          if(trainingProfileDraft)return;
+          try{trainingProfileNotice=api.save(localStorage,api.normalize(null))?"Profilo cancellato.":"Profilo non cancellato. Riprova.";}catch(e){trainingProfileNotice="Profilo non cancellato. Riprova.";}
+        }else{
+          if(!trainingProfileDraft)return;
+          var d=trainingProfileDraft,s=trainingProfileStep,v=button.dataset.profileValue;
+          if(action==="profile-choice"){
+            if(s===0&&Object.prototype.hasOwnProperty.call(api.GOALS,v))d.goal=d.goal===v?"":v;
+            if(s===1&&Object.prototype.hasOwnProperty.call(api.LEVELS,v))d.experience=d.experience===v?"":v;
+            if(s===2&&/^[1-7]$/.test(v))d.days=d.days===Number(v)?0:Number(v);
+            if(s===3&&api.EQUIPMENT.indexOf(v)>=0)d.equipment=d.equipment.indexOf(v)>=0?d.equipment.filter(function(k){return k!==v;}):d.equipment.concat(v);
+          }else if(action==="profile-next"&&s<3){trainingProfileStep++;}
+          else if(action==="profile-prev"&&s>0){trainingProfileStep--;}
+          else if(action==="profile-cancel"){trainingProfileDraft=null;trainingProfileNotice="Modifiche non salvate.";}
+          else if(action==="profile-save"&&s===3){
+            var ok=false;try{ok=api.save(localStorage,d);}catch(e){}
+            if(ok){trainingProfileDraft=null;trainingProfileNotice="Profilo salvato su questo dispositivo.";}
+            else trainingProfileNotice="Profilo non salvato. Riprova.";
+          }
+        }
+      }
+      viewNeedsPaint.settings=true;viewNeedsPaint.today=true;viewNeedsPaint.editor=true;
+      render(true);
+      var root=viewRoots.settings, target=root&&root.querySelector("#trainingProfileTitle");
+      if(action==="profile-choice"&&root){
+        var same=Array.from(root.querySelectorAll("[data-profile-value]")).find(function(el){return el.dataset.profileValue===button.dataset.profileValue;});
+        if(same)target=same;
+      }
+      if(target){focusGuidedElement(target);target.scrollIntoView({block:action==="profile-choice"?"nearest":"start"});}
+    }
+
     function paintSettings() {
       var cfg = loadReminders();
       var perm = typeof Notification === "undefined" ? "non supportate" : Notification.permission;
@@ -9251,6 +9347,7 @@
       var telegramState = tg.linked && !tg.needsAuth && tg.authorized !== false ? "collegato" : "non collegato";
       return '<section class="history settings-flow"><div class="history-top"><h2>Impostazioni</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         settingsGroup("app", "App e aggiornamenti", appCard, "", true) +
+        trainingProfileCard() +
         settingsGroup("training", "Allenamento e recupero", paintRestSoundCard() + paintGmSettingsCard()) +
         settingsGroup("body", "Corpo e bilancio", paintBodyGoalCard()) +
         settingsGroup("reminders", "Promemoria", promemoriaCard, "Notifiche: " + permLabel) +
@@ -9829,6 +9926,7 @@
       var button = event.target.closest("[data-action]");
       if (!button) return;
       var action = button.getAttribute("data-action");
+      if (action.indexOf("profile-") === 0) { handleTrainingProfileAction(action,button); return; }
       if (action === "usage-toggle") {
         try { localStorage.setItem(usageKey, usageEnabled() ? "0" : "1"); }
         catch (_) { alert("Impossibile salvare la preferenza."); return; }
@@ -10432,7 +10530,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.11", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.12", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10572,7 +10670,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.11");
+          window.PalestraEnhancements.openChangelogModal("v3.53.12");
         }
         return;
       }
@@ -10887,7 +10985,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.11"
+          version: "v3.53.12"
         });
         return;
       }
@@ -10907,7 +11005,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.11"
+          version: "v3.53.12"
         });
         return;
       }
@@ -11912,7 +12010,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.11");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.12");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
