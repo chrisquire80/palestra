@@ -7,15 +7,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/training-profile.js?v=3.53.12"></script>
-  <script src="./assets/coach.js?v=3.53.12"></script>
-  <script src="./assets/enhancements.js?v=3.53.12"></script>
-  <script src="./assets/calc.js?v=3.53.12"></script>
-  <script src="./assets/data.js?v=3.53.12"></script>
-  <script src="./assets/dashboard.js?v=3.53.12"></script>
-  <script src="./assets/progress.js?v=3.53.12"></script>
-  <script src="./assets/trainer-report.js?v=3.53.12"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.12"></script>
+  <script src="./assets/training-profile.js?v=3.53.13"></script>
+  <script src="./assets/coach.js?v=3.53.13"></script>
+  <script src="./assets/enhancements.js?v=3.53.13"></script>
+  <script src="./assets/calc.js?v=3.53.13"></script>
+  <script src="./assets/data.js?v=3.53.13"></script>
+  <script src="./assets/dashboard.js?v=3.53.13"></script>
+  <script src="./assets/progress.js?v=3.53.13"></script>
+  <script src="./assets/trainer-report.js?v=3.53.13"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.13"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -64,8 +64,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.12">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.12">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.13">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.13">
 </head>
 <body>
   <div class="shell">
@@ -74,7 +74,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.12</span></h1>
+          <h1>Palestra <span class="ver">v3.53.13</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2089,7 +2089,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.12</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.13</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -3763,7 +3763,7 @@
       var model=api && api.build(entries,todayIso(),5);
       var head='<section class="history progress-overview"><div class="history-top progress-heading"><div><h2>Progressi</h2><p class="muted">Situazione al '+esc(itDateShort(todayIso()))+'</p></div></div>'+exportMenuHtml();
       var diary = '<button class="secondary progress-diary-entry" type="button" data-action="history">Apri diario</button>';
-      if(!model || !model.sessionCount) return head+diary+emptyState("Ancora nessuna sessione","Registra il primo allenamento per vedere i progressi.")+'</section>';
+      if(!model || !model.sessionCount) return head+profileLinkedCard("progress")+diary+emptyState("Ancora nessuna sessione","Registra il primo allenamento per vedere i progressi.")+'</section>';
       var focusCard='<article class="card progress-focus-card"><h3>Carichi per esercizio</h3>'+paintProgressLoad()+diary+'</article>';
       var w=model.complete, prev=model.previous, now=model.current;
       function sign(n){return n>0?"+":"";}
@@ -3793,7 +3793,7 @@
       }).join("");
       var overview='<article class="card progress-chart-card"><h3>Andamento per scheda</h3><p class="muted">Ultima sessione vs precedente della stessa scheda</p>'+routines+'</article>';
       var insight=model.weekDelta!=null?'<article class="card progress-insight-card"><h3>Analisi del periodo</h3><p>Il volume registrato nell’ultima settimana conclusa '+(Math.abs(model.weekDelta)<0.1?'è rimasto sostanzialmente stabile.':(model.weekDelta>0?'è aumentato ':'è diminuito ')+esc(progressPct(Math.abs(model.weekDelta)))+'%.')+' '+esc(seriesWord(prev.sets))+' → '+esc(seriesWord(w.sets))+'.'+(w.sessions!==prev.sessions?' Frequenza diversa: non confrontare come prestazione equivalente.':'')+'</p></article>':'';
-      return head+focusCard+hero+weekly+paintProgressCoach(model)+currentBlock+overview+insight+'<p class="muted progress-footnote">PR calcolati sullo storico disponibile, non sullo storico completo a vita.</p></section>';
+      return head+profileLinkedCard("progress")+focusCard+hero+weekly+paintProgressCoach(model)+currentBlock+overview+insight+'<p class="muted progress-footnote">PR calcolati sullo storico disponibile, non sullo storico completo a vita.</p></section>';
     }
 
     function coachDayBalance(date) {
@@ -3967,7 +3967,7 @@
         '<div class="editor-session-head"><p class="focus">' + esc(workout ? workout.focus : "") + '</p><label class="date">Data<input type="date" id="sessionDate" value="' + esc(dateValue) + '"></label></div>' +
         '<details class="editor-options" data-keep-open="session-options"><summary>Timer · ' + esc(formatRest(restDefault)) + ' · Opzioni</summary>' + restRow +
         '<p class="last-line">' + last + '</p><p class="prog-rule">I suggerimenti usano due sessioni comparabili e RIR registrato. Tocca il suggerimento o «ultima» per copiare i valori: non cambio i carichi da solo.</p></details>' +
-        readinessHtml + standaloneRecoveryHtml +
+        readinessHtml + standaloneRecoveryHtml + profileLinkedCard("editor") +
         sessionProgress(list) + sessionNavigation(list) +
         (editorNotice ? '<div class="editor-notice"><span>' + esc(editorNotice) + '</span><button class="ghost" type="button" data-action="dismiss-editor-notice" aria-label="Chiudi avviso">×</button></div>' : "") +
         (errorText ? '<p class="alert" role="alert">' + esc(errorText) + "</p>" : "") +
@@ -4424,7 +4424,7 @@
       return '<section class="history diary-view"><div class="history-top progress-heading"><div><h2>Diario</h2><p class="muted">Sessioni registrate</p></div></div>' +
         exportMenuHtml() +
         (errorText ? '<p class="alert">' + esc(errorText) + "</p>" : "") +
-        paintPendingSessionClocks() + toolbar +
+        paintPendingSessionClocks() + profileLinkedCard("diary") + toolbar +
         '<div id="historyList">' + paintHistoryList() + "</div>" +
         (histIns ? '<details class="progress-insight"><summary>Analisi tra sessioni</summary>' + histIns + '<button class="secondary progress-coach-shortcut" type="button" data-action="progress-coach-open">Apri Smart Coach</button></details>' : '') + "</section>";
     }
@@ -6666,7 +6666,7 @@
       var photosHtml = (!pianoOn && peW && typeof peW.renderProgressPhotosCardHtml === "function") ? peW.renderProgressPhotosCardHtml(latestW) : "";
       var checkinHtml = (!pianoOn && peW && typeof peW.renderWeeklyCheckinCardHtml === "function") ? peW.renderWeeklyCheckinCardHtml() : "";
       return '<section class="history weight-flow"><div class="history-top"><h2>Peso e dieta</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
-        tabs + alert + (pianoOn ? paintMealPlan() : (paintWeightLog() + wIns + checkinHtml + photosHtml)) + "</section>";
+        tabs + alert + profileLinkedCard("weight") + (pianoOn ? paintMealPlan() : (paintWeightLog() + wIns + checkinHtml + photosHtml)) + "</section>";
     }
 
 
@@ -7493,6 +7493,7 @@
         calendarSync: !!(cfg.calendarSync)
       };
       try { localStorage.setItem(REMINDER_KEY, JSON.stringify(clean)); } catch (err) {}
+      ["today","history","settings","editor","overview"].forEach(function(v){viewNeedsPaint[v]=true;});
       nativePushCoach();
       return clean;
     }
@@ -8527,7 +8528,7 @@
       } else if (calendarSyncNote) {
         live = '<p class="calendar-banner ' + (calendarSyncNoteKind === "ok" ? "is-ok" : "is-err") + '" role="status" aria-live="polite">' + esc(calendarSyncNote) + "</p>";
       }
-      return '<article class="card calendar-card"><h3>Google Calendar</h3>' +
+      return profileLinkedCard("calendar") + '<article class="card calendar-card"><h3>Google Calendar</h3>' +
         '<p class="muted">Crea un calendario secondario «Palestra» e ci scrive gli allenamenti salvati e i promemoria attivi, con un avviso 10 minuti prima. Non serve importare un file .ics; il calendario principale resta pulito. A sessione completata l’evento si aggiorna: stesso giorno e stessa scheda non vengono scritti due volte. Una modifica della sessione aggiorna lo stesso evento.</p>' +
         '<p class="muted">La copia settimanale su Drive non parte da qui. Si aggiunge una volta nello script del foglio, con un promemoria settimanale: salva il CSV dello storico nella cartella «Palestra» anche a app chiusa. Finché non è attivata, non viene scritto nessun file.</p>' +
         '<div class="remind-head"><h4>Sincronizza</h4>' +
@@ -9171,7 +9172,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.12</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.13</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9254,6 +9255,82 @@
         '<button class="primary" type="button" data-action="'+(step===3?"profile-save":"profile-next")+'">'+(step===3?"Salva profilo":"Avanti")+'</button>'+
         '<button class="ghost" type="button" data-action="profile-cancel">Annulla</button></div>'+feedback+'</article>';
     }
+    // A single read-only view model; no changes to selected workout, reminders,
+    // nutrition, history or health data. Explicit labels distinguish plan and diary.
+    function profileLinkedCard(place) {
+      var api=window.PalestraTrainingProfile,p=trainingProfile();
+      if(!api||!api.hasProfile(p)||!data)return "";
+      var pe=window.PalestraEnhancements,catalog;
+      var groups=[];
+      if((place==="editor"||place==="progress")&&pe){
+        catalog=exerciseCatalog();
+        groups=pe.computeWeeklyMuscleVolume(data.recent||[],todayIso(),function(name){return catalog[name];});
+      }
+      var m=api.weeklyContext(p,{today:todayIso(),recent:data.recent,trainingDays:loadReminders().training.days,
+        groups:groups,charts:place==="progress"&&p.goal==="strength"?progressLoadModel():[],weights:place==="weight"?data.weights:[]});
+      if(!m)return "";
+      var goal=api.GOALS[p.goal]||"Profilo allenamento";
+      function para(t){return '<p>'+esc(t)+'</p>';}
+      function muted(t){return '<p class="muted">'+esc(t)+'</p>';}
+      function btn(action,label){return '<button type="button" class="secondary" data-action="'+action+'">'+esc(label)+'</button>';}
+      var frequency=m.target?(m.registeredDays==null?"Storico non disponibile.":m.registeredDays+" / "+m.target+" giorni registrati negli ultimi 7"):"Frequenza non impostata.";
+      var planned=m.plannedDays?m.plannedDays+" giorni impostati nei promemoria":"Giorni di allenamento non impostati nei promemoria.";
+      var mismatch=m.mismatch?muted("Frequenza del profilo e giorni impostati non coincidono: puoi rivederli in Altro."):
+        "";
+      var upcoming=m.nextDates.length?muted("Prossimi giorni indicati: "+m.nextDates.map(itDateShort).join(" · ")):muted("Imposta i giorni nei promemoria per vedere le prossime date.");
+      var groupRows=m.recentGroups.length?'<ul class="profile-linked-list">'+m.recentGroups.map(function(g){
+        return '<li><span>'+esc(g.key)+'</span><b>'+esc(g.sets+" serie · "+(g.daysSince===0?"oggi":g.daysSince===1?"ieri":g.daysSince+" gg fa"))+'</b></li>';
+      }).join("")+'</ul>':muted("Nessuna serie principale classificata nello storico degli ultimi 7 giorni.");
+      var body="",title="";
+      if(place==="today"){
+        return '<div class="profile-linked-today" data-profile-context="today">'+
+          (m.target&&m.registeredDays!=null?'<div class="profile-linked-meter" role="progressbar" aria-label="Giorni registrati rispetto alla frequenza scelta" aria-valuemin="0" aria-valuemax="'+m.target+'" aria-valuenow="'+Math.min(m.registeredDays,m.target)+'" aria-valuetext="'+esc(frequency)+'"><i style="width:'+Math.min(100,m.registeredDays/m.target*100)+'%"></i></div>':"")+
+          para(frequency)+upcoming+mismatch+muted("Storico disponibile, non misura tutti gli allenamenti.")+
+          '<div class="profile-actions">'+btn("progress-overview","Progressi")+btn("settings","Giorni e calendario")+'</div></div>';
+      }
+      if(place==="editor"){
+        return '<details class="card profile-linked-card" data-profile-context="editor" data-keep-open="profile-editor"><summary>Coach · '+esc(goal)+'</summary>'+para(frequency)+
+          (p.equipment.length?muted("Attrezzi dichiarati: "+p.equipment.join(", ")):"")+
+          '<h4>Gruppi allenati di recente</h4>'+groupRows+muted("Serie principali registrate, non una misura del recupero. Nessun cambio automatico.")+'</details>';
+      }
+      if(place==="progress"){
+        title="Progressi e obiettivo";
+        body=para(goal);
+        if(p.goal==="strength"){
+          body+=para(m.comparableCount+" confronti per esercizio e scheda disponibili.");
+          var cc=progressLoadModel()[0];
+          if(cc&&cc.points.length>=2){var old=cc.points[cc.points.length-2],cur=cc.points[cc.points.length-1];
+            body+=para(cc.name+" · Scheda "+cc.code+": "+itNum(old.maxKg)+" → "+itNum(cur.maxKg)+" kg ("+itDateShort(old.date)+" → "+itDateShort(cur.date)+")");
+          }
+          body+=muted("Carico massimo a parità di serie e ripetizioni; non misura da solo la forza.");
+        }
+        else if(p.goal==="muscle")body+='<h4>Serie principali · ultimi 7 giorni</h4>'+groupRows;
+        else body+=para(frequency)+(m.previousDays!=null?muted("Nei 7 giorni precedenti: "+m.previousDays+" giorni registrati."):"")+muted("La frequenza registrata non è un punteggio di forma fisica.");
+        body+=muted("Misure tratte dallo storico disponibile; nessun obiettivo di carico automatico.");
+      }
+      if(place==="diary"){
+        title="Piano e Diario";
+        body=muted("Settimana dal "+itDateShort(m.weekStart))+para(planned)+para(m.weekDays==null?"Storico non disponibile.":m.weekDays+" giorni registrati questa settimana.");
+        if(m.matchedDays!=null)body+=para(m.matchedDays+" nei giorni impostati · "+m.offPlanDays+" fuori piano.");
+        body+=mismatch+muted("Giorni distinti nello storico disponibile, non singole serie. Non indica assenze o allenamenti non registrati.");
+      }
+      if(place==="calendar"){
+        title="Profilo e calendario";
+        body=para(m.target?"Obiettivo: "+m.target+" giorni ogni 7.":"Frequenza non impostata.")+para(planned)+upcoming+mismatch+muted("Anteprima da domani per 7 giorni. Nessun evento o promemoria viene creato o modificato da qui; usa i controlli esistenti.");
+      }
+      if(place==="weight"){
+        title="Obiettivo e peso";
+        body=para(goal);
+        if(m.weight){
+          var w=m.weight;
+          body+=para(itNum(w.first.kg)+" kg ("+itDateShort(w.first.date)+") → "+itNum(w.latest.kg)+" kg ("+itDateShort(w.latest.date)+")")+
+            muted("Variazione registrata: "+(w.delta>0?"+":"")+itNum(w.delta)+" kg · ultime 4 settimane.");
+        }else body+=muted("Servono almeno due pesate non ambigue negli ultimi 28 giorni.");
+        body+=muted("Il peso non distingue massa muscolare e grasso. Il piano alimentare non viene cambiato automaticamente.")+
+          '<div class="profile-actions">'+btn("weight-load","Peso e carichi")+'</div>';
+      }
+      return title?'<article class="card profile-linked-card" data-profile-context="'+place+'"><h3>'+esc(title)+'</h3>'+body+'</article>':"";
+    }
     function trainingProfileSummary(model,active) {
       var api=window.PalestraTrainingProfile,p=trainingProfile();
       if(!api||!p)return "";
@@ -9263,7 +9340,7 @@
       var suggested=!active&&data&&data.suggested&&workoutOf(data.suggested)?'<p><b>Scheda suggerita dal piano:</b> '+esc(data.suggested)+'</p>':"";
       return '<article class="card training-profile-summary"><div class="profile-heading"><h3>Il tuo Coach, su misura</h3><button class="ghost" type="button" data-action="profile-open">Modifica profilo</button></div>'+
         (label?'<p class="profile-saved-summary">'+esc(label)+'</p>':"")+suggested+
-        '<p>'+esc(summary.frequency)+'</p>'+(summary.goal?'<p>'+esc(summary.goal)+'</p>':"")+
+        profileLinkedCard("today")+(summary.goal?'<p>'+esc(summary.goal)+'</p>':"")+
         (summary.experience?'<p class="muted">'+esc(summary.experience)+'</p>':"")+
         '<p class="muted">'+esc(summary.recovery)+'</p>'+(p.equipment.length?'<p class="muted">Attrezzi: '+esc(p.equipment.join(", "))+'</p>':"")+
         '<p class="muted">Nessun cambio automatico al piano.</p></article>';
@@ -9297,7 +9374,7 @@
           }
         }
       }
-      viewNeedsPaint.settings=true;viewNeedsPaint.today=true;viewNeedsPaint.editor=true;
+      ["settings","today","editor","overview","history","weight","charts"].forEach(function(v){viewNeedsPaint[v]=true;});
       render(true);
       var root=viewRoots.settings, target=root&&root.querySelector("#trainingProfileTitle");
       if(action==="profile-choice"&&root){
@@ -10530,7 +10607,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.12", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.13", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10670,7 +10747,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.12");
+          window.PalestraEnhancements.openChangelogModal("v3.53.13");
         }
         return;
       }
@@ -10985,7 +11062,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.12"
+          version: "v3.53.13"
         });
         return;
       }
@@ -11005,7 +11082,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.12"
+          version: "v3.53.13"
         });
         return;
       }
@@ -12010,7 +12087,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.12");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.13");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

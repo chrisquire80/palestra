@@ -1756,3 +1756,17 @@ html[data-text-scale="xl"] .progress-switch {grid-template-columns:repeat(3,minm
 .profile-saved-summary{font-weight:700;color:var(--chalk-text)}
 .profile-feedback:empty{display:none}
 @media(max-width:360px){.profile-actions button{flex:1 1 100%}}
+
+/* Profile linked context: compact, responsive, existing theme tokens. */
+.profile-linked-card,.profile-linked-today{min-width:0;overflow-wrap:anywhere}
+.profile-linked-card h3,.profile-linked-card h4{margin:0 0 8px}
+.profile-linked-card p,.profile-linked-today p{margin:7px 0}
+.profile-linked-card summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.profile-linked-card summary::before{content:"▸";margin-inline-end:8px}
+.profile-linked-card[open] summary::before{content:"▾"}
+.profile-linked-card summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.profile-linked-card button,.profile-linked-today button{min-height:44px}
+.profile-linked-list{list-style:none;padding:0;margin:6px 0}
+.profile-linked-list li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;padding:6px 0}
+.profile-linked-meter{height:8px;border-radius:20px;background:var(--line,#666);overflow:hidden;margin:12px 0 6px}
+.profile-linked-meter i{display:block;height:100%;border-radius:20px;background:var(--chalk-text,#789b22)}
