@@ -106,7 +106,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.13');
+      localStorage.setItem('palestra-seen-version', 'v3.53.14');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -250,7 +250,7 @@ async function run() {
     const guideAction = '.focus-overlay [data-action="focus-confirm"]';
     await page.waitForSelector(guideAction);
     assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)),'Keyboard opening transfers focus into dialog');
-    const modalAudit=await page.$eval('.focus-overlay',el=>({overflow:el.scrollWidth>el.clientWidth,navInert:document.querySelector('.tabbar').inert,touch:Array.from(el.querySelectorAll('button:not([disabled])')).every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44)}));
+    const modalAudit=await page.$eval('.focus-overlay',el=>({overflow:el.scrollWidth>el.clientWidth,navInert:document.querySelector('.tabbar').inert,touch:Array.from(el.querySelectorAll('button:not([disabled])')).filter(b=>b.getClientRects().length).every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44)}));
     console.log('GUIDED 320px audit',JSON.stringify(modalAudit));
     assert.ok(!modalAudit.overflow&&modalAudit.navInert&&modalAudit.touch,JSON.stringify(modalAudit));
     assert.ok(await page.$eval('.focus-overlay', el =>
@@ -277,11 +277,29 @@ async function run() {
     assert.notEqual(advanced, target.id, 'Guided confirmation must advance to the next set');
     await page.waitForSelector('.focus-rest-clock [data-focus-rest-value]');
     assert.match(await page.$eval('.focus-rest-next',el=>el.textContent), /Prossima serie:/);
-    assert.ok(await page.$eval('.focus-overlay',el=>el.scrollWidth<=el.clientWidth),
-      'Rest view must fit a 320px screen');
+    assert.ok(await page.$eval('.focus-overlay',el=>el.classList.contains('is-resting')));
+    assert.equal(await page.$eval('.focus-overlay .focus-set-content',el=>getComputedStyle(el).display),'none');
+    const beforeRest=await page.evaluate(()=>window.__palestraTest.restState());
+    await page.$eval('.focus-rest-pill [data-action="rest-plus"]',el=>el.click());
+    const afterRest=await page.evaluate(()=>window.__palestraTest.restState());
+    assert.ok(afterRest.endAt>beforeRest.endAt);
+    assert.ok(await page.$eval('.focus-rest-ring',el=>parseFloat(el.style.getPropertyValue('--rest-percent'))>0));
     assert.ok(await page.$eval('.focus-rest-clock [data-focus-rest-value]',el=>parseFloat(getComputedStyle(el).fontSize)>=40),
       'Rest countdown remains visually dominant');
+    await page.$eval('.focus-rest-skip',el=>el.click());
+    assert.equal(await page.$eval('.focus-overlay',el=>el.classList.contains('is-resting')),false);
+    assert.equal(await page.$eval('.focus-rest-pill',el=>el.hidden),true);
+    assert.notEqual(await page.$eval('.focus-overlay .focus-set-content',el=>getComputedStyle(el).display),'none');
+    assert.equal(await page.$eval(guideAction,el=>el.dataset.clientId),advanced);
+    assert.ok(await page.$eval('.focus-overlay',el=>el.contains(document.activeElement)));
+
+    assert.ok(await page.$eval('.focus-overlay',el=>el.scrollWidth<=el.clientWidth),
+      'Rest view must fit a 320px screen');
+
     assert.ok(!(await page.$('.training-progress-pulse')), 'Reduced motion must suppress feedback');
+    await page.evaluate(()=>window.__palestraTest.startRest({ex:"Panca",set:1,of:2}));
+    assert.ok(await page.$eval('.focus-overlay',el=>el.classList.contains('is-resting')));
+
     await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
     await page.keyboard.press('Escape');
     assert.ok(!(await page.$('.focus-overlay')));
@@ -457,11 +475,11 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.53.13'));
+    assert.ok(card.version.includes('Web v3.53.14'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.13')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.14')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
@@ -482,7 +500,7 @@ async function run() {
       }
     });
     assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.13'));
+    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.14'));
     assert.strictEqual(nativeStates[0].hasInstall,false);
     assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.50 disponibile'));
     assert.strictEqual(nativeStates[1].hasInstall,true);

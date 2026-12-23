@@ -7,15 +7,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/training-profile.js?v=3.53.13"></script>
-  <script src="./assets/coach.js?v=3.53.13"></script>
-  <script src="./assets/enhancements.js?v=3.53.13"></script>
-  <script src="./assets/calc.js?v=3.53.13"></script>
-  <script src="./assets/data.js?v=3.53.13"></script>
-  <script src="./assets/dashboard.js?v=3.53.13"></script>
-  <script src="./assets/progress.js?v=3.53.13"></script>
-  <script src="./assets/trainer-report.js?v=3.53.13"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.13"></script>
+  <script src="./assets/training-profile.js?v=3.53.14"></script>
+  <script src="./assets/coach.js?v=3.53.14"></script>
+  <script src="./assets/enhancements.js?v=3.53.14"></script>
+  <script src="./assets/calc.js?v=3.53.14"></script>
+  <script src="./assets/data.js?v=3.53.14"></script>
+  <script src="./assets/dashboard.js?v=3.53.14"></script>
+  <script src="./assets/progress.js?v=3.53.14"></script>
+  <script src="./assets/trainer-report.js?v=3.53.14"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.14"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -64,8 +64,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.13">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.13">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.14">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.14">
 </head>
 <body>
   <div class="shell">
@@ -74,7 +74,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.13</span></h1>
+          <h1>Palestra <span class="ver">v3.53.14</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2089,7 +2089,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.13</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.14</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -3407,8 +3407,25 @@
       var bar = document.getElementById("timerBar");
       if (!bar) return;
       var parts = restParts();
-      var focusVal=document.querySelector('[data-focus-rest-value]');
-      if(focusVal){focusVal.textContent=restRunning?formatRest(restLeft):(restJustFinished?"Finito":"—");var pill=focusVal.closest(".focus-rest-pill");if(pill)pill.hidden=!restRunning&&!restJustFinished;}
+      var focusDlg=guidedDialog(), focusApi=window.PalestraEnhancements;
+      if(focusDlg&&focusApi){
+        var focusState=focusApi.focusRestDisplay(restLeft,restTotal,restRunning,restJustFinished);
+        var focusVal=focusDlg.querySelector('[data-focus-rest-value]'), pill=focusDlg.querySelector(".focus-rest-pill");
+        var wasResting=focusDlg.classList.contains("is-resting"), focused=document.activeElement;
+        if(focusVal&&pill){
+          focusVal.textContent=focusState.value;
+          pill.hidden=!focusState.visible;
+          var ring=pill.querySelector(".focus-rest-ring"), total=pill.querySelector("[data-focus-rest-total]");
+          if(ring){ring.style.setProperty("--rest-percent",focusState.percent+"%");ring.dataset.focusRestPhase=focusState.phase;}
+          if(total)total.textContent=focusState.total;
+          focusDlg.classList.toggle("is-resting",focusState.visible);
+          var doneHint=focusDlg.querySelector("[data-focus-rest-done]");
+          if(doneHint)doneHint.hidden=!restJustFinished||focusState.visible;
+          if(wasResting!==focusState.visible&&focusDlg.contains(focused)&&!focusDlg.inert){
+            focusGuidedElement(focusDlg.querySelector(focusState.visible?".focus-rest-title":".focus-title"));
+          }
+        }
+      }
       var sig = (restRunning ? 1 : 0) + "|" + (restJustFinished ? 1 : 0) + "|" + restLeft + "|" + restDefault + "|" + restTotal + "|" + (restSound.watchOnly ? 1 : 0) + "|" + parts.label;
       if (sig === _lastTimerSig) return;
       _lastTimerSig = sig;
@@ -3550,7 +3567,7 @@
       if (dialog.contains(document.activeElement)) return;
       var same = key ? guidedFocusable(dialog).filter(function(el){return [el.dataset.action,el.dataset.field,el.dataset.delta].join("|") === key;})[0] : null;
       if (key && key.split("|")[0] === "focus-confirm") same = null;
-      focusGuidedElement(same || dialog.querySelector(".focus-title") || dialog);
+      focusGuidedElement(same || dialog.querySelector(dialog.classList.contains("is-resting")?".focus-rest-title":".focus-title") || dialog);
     }
     document.addEventListener("keydown", function(event){
       var dialog=guidedDialog();
@@ -3947,7 +3964,7 @@
       }
       var hasVolCtrl = !!(window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function");
       var focusOverlayHtml = (pe && focusModeOpen && typeof pe.renderFocusOverlayHtml === "function")
-        ? pe.renderFocusOverlayHtml(list, focusExIndex, { running: restRunning, left: restLeft, volumeHint: hasVolCtrl, sessionClockHtml: sessionClockLabel(), platePrefs: loadJsonPref("palestra-plate-stock"), backupName: pe.preferredExerciseBackup(loadJsonPref("palestra-exercise-backups"), selected, list[focusExIndex]), backupNotice: editorNotice }, voiceStatusMsg)
+        ? pe.renderFocusOverlayHtml(list, focusExIndex, { running: restRunning, left: restLeft, total: restTotal, finished: restJustFinished, volumeHint: hasVolCtrl, sessionClockHtml: sessionClockLabel(), platePrefs: loadJsonPref("palestra-plate-stock"), backupName: pe.preferredExerciseBackup(loadJsonPref("palestra-exercise-backups"), selected, list[focusExIndex]), backupNotice: editorNotice }, voiceStatusMsg)
         : "";
       var restMinusOff = restDefault <= REST_MIN ? " disabled" : "";
       var restPlusOff = restDefault >= REST_MAX ? " disabled" : "";
@@ -4098,6 +4115,8 @@
       var intervalNote=intervals.length?'<p class="muted">Intervallo medio tra conferme serie: '+esc(formatRest(Math.round(intervals.reduce(function(a,b){return a+b;},0)/intervals.length)))+' (include esecuzione e recupero; non è il solo recupero).</p>':"";
       var rests=(loadJsonPref("palestra-rest-observations")||{})[summary.date+"|"+summary.code]||[];
       if(rests.length)intervalNote+='<p class="muted">Recuperi cronometrati: '+rests.length+' · media '+esc(formatRest(Math.round(rests.reduce(function(n,r){return n+r.seconds;},0)/rests.length)))+' (non include le pause oltre il timer).</p>';
+      var focusRecordHtml=peConfirm&&summary.focusRecord&&!summary.queued&&!summary.replayed&&!isPartialConfirm
+        ? peConfirm.renderFocusRecordHtml(summary.focusRecord) : "";
       var sessionGridHtml = peConfirm
         ? peConfirm.renderSessionSummaryGridHtml(summary, prs, durMinConfirm, {
             queued: !!(summary && summary.queued),
@@ -4113,6 +4132,7 @@
         '<p><strong>' + esc(seriesWord(summary.sets)) + '</strong>' + (summary.complete ? ' · <span class="session-duration-confirm">' + esc(sessionClockText(summary.sessionClock)) + '</span>' : "") + '</p></div>' +
         '<div class="confirm-actions session-primary">' + mainBtn + '</div>' +
         celebrate +
+        focusRecordHtml +
         gmConfirmHtml +
         sessionGridHtml + intervalNote +
         '<div class="stat"><b>' + esc(seriesWord(summary.sets)) + '</b><span class="muted">' + esc(itNum(summary.tonnage)) + " kg di tonnellaggio</span></div>" +
@@ -9172,7 +9192,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.13</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.14</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -10607,7 +10627,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.13", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.14", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10657,7 +10677,7 @@
         var perSide=calcResult.plates.reduce(function(sum,kg){return sum+kg;},0);
         var grouped=calcResult.plates.reduce(function(map,kg){map[kg]=(map[kg]||0)+1;return map;},{});
         var plateText=Object.keys(grouped).sort(function(a,b){return Number(b)-Number(a);}).map(function(kg){return fmtPlate(kg)+" kg × "+grouped[kg];}).join(" · ");
-        calcOut.innerHTML='<span class="plate-result-tag">'+(calcResult.status==="exact"?"Esatto: ":"Carico più vicino disponibile: ")+'</span><strong>'+esc(fmtPlate(calcResult.totalKg))+' kg totali</strong><span> = bilanciere '+esc(fmtPlate(calcBar.replace(",",".")))+' kg + '+esc(fmtPlate(perSide))+' kg per lato. </span><span class="plate-side">'+(plateText?"Per ogni lato: "+esc(plateText)+".":"Solo bilanciere.")+'</span><span class="muted"> Nessun carico modificato.</span>';
+        calcOut.innerHTML=calcPe.renderPlateDiagramHtml(calcResult,calcBar)+'<span class="plate-result-tag">'+(calcResult.status==="exact"?"Esatto: ":"Carico più vicino disponibile: ")+'</span><strong>'+esc(fmtPlate(calcResult.totalKg))+' kg totali</strong><span> = bilanciere '+esc(fmtPlate(calcBar.replace(",",".")))+' kg + '+esc(fmtPlate(perSide))+' kg per lato. </span><span class="plate-side">'+(plateText?"Per ogni lato: "+esc(plateText)+".":"Solo bilanciere.")+'</span><span class="muted"> Nessun carico modificato.</span>';
         return;
       }
       if(action==="save-backup"||action==="remove-backup"){
@@ -10747,7 +10767,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.13");
+          window.PalestraEnhancements.openChangelogModal("v3.53.14");
         }
         return;
       }
@@ -11062,7 +11082,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.13"
+          version: "v3.53.14"
         });
         return;
       }
@@ -11082,7 +11102,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.13"
+          version: "v3.53.14"
         });
         return;
       }
@@ -11454,6 +11474,13 @@
       }
       // Acknowledge only after the server confirmed and local state is reconciled.
       await settleQueue([staged], []);
+      // Fresh confirmed server state only; no optimistic, replayed or partial badge.
+      if(isComplete&&!isPartial&&!res.replayed&&res.state&&Array.isArray(res.state.recent)&&window.PalestraProgress&&window.PalestraEnhancements){
+        try {
+          var focusCharts=window.PalestraProgress.exerciseLoadSeries(res.state.recent, payload.date);
+          summary.focusRecord=window.PalestraEnhancements.confirmedFocusRecord(summary,prs,focusCharts);
+        } catch(ignoreFocusRecord) { /* decoration must never affect saved data */ }
+      }
       } catch (reconcileError) {
         // The remote mutation may already be committed. Keep the durable exact
         // request for replay and never prompt a second save on this failure.
@@ -12087,7 +12114,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.13");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.14");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

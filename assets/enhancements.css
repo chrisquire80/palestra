@@ -1770,3 +1770,77 @@ html[data-text-scale="xl"] .progress-switch {grid-template-columns:repeat(3,minm
 .profile-linked-list li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;padding:6px 0}
 .profile-linked-meter{height:8px;border-radius:20px;background:var(--line,#666);overflow:hidden;margin:12px 0 6px}
 .profile-linked-meter i{display:block;height:100%;border-radius:20px;background:var(--chalk-text,#789b22)}
+
+/* Focus — two distinct phases, large numbers and confirmed feedback. */
+.focus-overlay .focus-set-content {display:grid;gap:clamp(.65rem,1.8vh,1.05rem);min-width:0;}
+.focus-overlay .focus-set-content .muscle {margin:0;}
+.focus-overlay .focus-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.focus-overlay .focus-metrics.is-cardio {grid-template-columns:1fr;}
+.focus-overlay .focus-metric {min-width:0;gap:.45rem;border-radius:20px;}
+.focus-overlay .focus-ctrl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;}
+.focus-overlay .focus-num {grid-column:1/-1;grid-row:1;text-align:center;font-size:clamp(2.6rem,13vw,4.35rem);line-height:1.04;}
+.focus-overlay .focus-ctrl .focus-step {grid-row:2;min-height:48px;min-width:44px;width:100%;padding:4px;}
+.focus-overlay .focus-lbl {text-align:left;font-weight:700;letter-spacing:.035em;}
+.focus-overlay .focus-session-progress {flex-shrink:0;}
+.focus-overlay .focus-last {margin:0;}
+.focus-overlay .focus-set-content > .focus-last {background:var(--card-2);border:1px solid var(--line);border-radius:16px;padding:.85rem;}
+.focus-overlay .focus-done-btn {min-height:64px;font-size:1.18rem;}
+.focus-overlay .focus-rest-pill {width:100%;min-width:0;padding:clamp(.5rem,2vw,1.1rem);background:var(--bg);border:0;gap:.95rem;}
+.focus-overlay .focus-rest-pill[hidden],.focus-overlay [data-focus-rest-done][hidden] {display:none;}
+.focus-overlay.is-resting .focus-set-content,.focus-overlay.is-resting .focus-bottom,.focus-overlay.is-resting .focus-next-ex-btn,.focus-overlay.is-resting .focus-mic-btn {display:none;}
+.focus-overlay .focus-rest-title {font-size:clamp(1.7rem,7vw,2.4rem);line-height:1.12;margin:0;text-align:center;}
+.focus-overlay .focus-rest-title:focus {outline:3px solid var(--chalk-text);outline-offset:3px;}
+.focus-rest-caption {margin:0;text-transform:uppercase;font-size:.82rem;font-weight:700;letter-spacing:.05em;color:var(--muted);}
+.focus-rest-ring {position:relative;display:grid;place-items:center;width:min(78vw,320px);aspect-ratio:1;max-width:100%;border-radius:50%;background:conic-gradient(var(--chalk-text) var(--rest-percent,0%),var(--line) 0%);--rest-inset:12px;}
+.focus-rest-ring[data-focus-rest-phase="ending"] {background:conic-gradient(var(--warn,#e2ad5c) var(--rest-percent,0%),var(--line) 0%);}
+.focus-rest-ring::before {content:"";position:absolute;inset:var(--rest-inset);background:var(--bg);border-radius:50%;}
+.focus-rest-ring .focus-rest-clock {position:relative;z-index:1;justify-items:center;max-width:86%;gap:.3rem;}
+.focus-rest-ring .focus-rest-clock [data-focus-rest-value] {font-size:clamp(2.65rem,15vw,4.8rem);color:var(--ink);font-weight:900;line-height:1.05;}
+.focus-rest-ring small {font-size:.85rem;color:var(--muted);}
+.focus-overlay .focus-rest-acts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;width:100%;}
+.focus-overlay .focus-rest-acts button {min-height:54px;font-size:1.1rem;background:var(--card-2);}
+.focus-rest-more {width:100%;text-align:left;}
+.focus-rest-more summary {min-height:44px;display:flex;align-items:center;color:var(--muted);justify-content:center;cursor:pointer;}
+.focus-rest-more summary::after {content:" +";margin-inline-start:.35rem;}
+.focus-rest-more[open] summary::after {content:" −";}
+.focus-overlay .focus-rest-next {width:100%;background:var(--card-2);border:1px solid var(--line);padding:1rem;border-radius:17px;text-align:left;overflow-wrap:anywhere;line-height:1.5;}
+.focus-rest-next b {display:block;color:var(--chalk-text);margin-bottom:.3rem;}
+.focus-overlay .focus-rest-skip {width:100%;min-height:64px;text-align:center;font-size:1.12rem;}
+.focus-rest-done {text-align:center;background:var(--brand-soft);color:var(--brand-soft-ink);padding:.6rem;border-radius:12px;margin:0;}
+.focus-plate-diagram {width:100%;min-width:0;text-align:center;background:var(--card-2);border-radius:16px;padding:.5rem;}
+.focus-plate-diagram svg {display:block;width:100%;height:auto;}
+.focus-plate-labels {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem;font-size:.68rem;overflow-wrap:anywhere;}
+.focus-plate-labels b {color:var(--chalk-text);}
+.focus-plate-labels span {color:var(--muted);}
+.focus-record-card {display:grid;gap:.7rem;justify-items:center;text-align:center;border:1px solid var(--line);border-radius:24px;padding:1.1rem;background:var(--card-2);margin:1rem 0;min-width:0;overflow-wrap:anywhere;}
+.focus-record-card h3,.focus-record-card p {margin:0;}
+.focus-record-card h3 {font-size:clamp(1.45rem,6vw,2rem);}
+.focus-record-tag {color:var(--brand-soft-ink);background:var(--brand-soft);padding:.4rem .8rem;border-radius:999px;font-weight:700;font-size:.85rem;}
+.focus-record-medal {width:100px;height:100px;border-radius:50%;background:radial-gradient(circle,var(--card-2) 12%,var(--muted) 13% 22%,var(--card-2) 23% 38%,var(--chalk-text) 39% 57%,var(--brand-soft) 58% 69%,var(--line) 70%);margin:.4rem;}
+.focus-record-kg {font-size:clamp(2.7rem,14vw,4rem);color:var(--chalk-text);font-variant-numeric:tabular-nums;line-height:1.05;}
+.focus-record-delta {font-weight:700;}
+.focus-record-compare {width:100%;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:.85rem;text-align:left;display:grid;gap:.45rem;}
+.focus-record-compare p {color:var(--muted);font-size:.85rem;}
+.focus-record-compare div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3rem;}
+.focus-record-compare i {height:7px;display:block;background:var(--line);border-radius:4px;overflow:hidden;}
+.focus-record-compare em {display:block;height:100%;background:var(--muted);border-radius:4px;}
+.focus-record-compare i:last-child em {background:var(--chalk-text);}
+.focus-record-card button {width:100%;min-height:56px;}
+@media (max-width:360px) {
+  .focus-overlay .focus-metrics {gap:6px;}
+  .focus-overlay .focus-metric {padding:.6rem;}
+  .focus-overlay .focus-ctrl {gap:.25rem;}
+}
+@media (max-width:360px) and (max-height:680px) {
+  .focus-overlay .focus-rest-ring {width:min(72vw,250px);}
+}
+.focus-rest-clock .sr-only {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.focus-overlay .focus-rest-bottom {display:none;}
+.focus-overlay.is-resting .focus-rest-bottom {display:block;position:sticky;bottom:0;z-index:2;background:var(--bg);padding-top:8px;flex-shrink:0;}
+.focus-overlay.is-resting > .focus-last {display:none;}
+.focus-overlay .focus-set-row .set-live-delta {white-space:normal;overflow-wrap:anywhere;}
+@media (max-width:360px) {
+  .focus-overlay .focus-set-content {gap:.55rem;}
+  .focus-overlay .focus-rest-pill {gap:.65rem;}
+  .focus-overlay .focus-rest-ring {width:min(68vw,250px);}
+}

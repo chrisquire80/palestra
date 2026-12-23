@@ -309,7 +309,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.13");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.14");
 });
 
 test("Today Coach condenses unavailable health and history but keeps observed zero and older signals", () => {
@@ -522,4 +522,34 @@ test("dischi: movimento ambiguo richiede conferma esplicita, senza presumere att
   }
   assert.strictEqual(pe.barbellCalculatorMode({name:"Panca piana",kind:"cardio"}),"none");
   assert.strictEqual(pe.barbellCalculatorMode({name:"Panca piana bilanciere",kind:"strength"}),"explicit");
+});
+
+test("Focus countdown ring uses real remaining seconds and total only",()=>{
+  assert.deepStrictEqual(pe.focusRestDisplay(72,90,true,false),{visible:true,value:"01:12",total:"01:30",percent:80,phase:"normal"});
+  assert.deepStrictEqual(pe.focusRestDisplay(3,90,true,false),{visible:true,value:"00:03",total:"01:30",percent:3,phase:"ending"});
+  assert.equal(pe.focusRestDisplay(120,90,true,false).percent,100);
+  assert.equal(pe.focusRestDisplay(0,90,false,true).visible,false);
+});
+test("Focus plate diagram only depicts validated symmetric calculated plates",()=>{
+  const svg=pe.renderPlateDiagramHtml({status:"exact",totalKg:60,plates:[20]},20);
+  assert.ok(svg.includes('class="focus-plate-diagram"')&&svg.includes('aria-hidden="true"'));
+  assert.ok(svg.includes('data-plate-count="1"')&&svg.includes('data-total-kg="60"'));
+  assert.equal(pe.renderPlateDiagramHtml({status:"exact",totalKg:62,plates:[20]},20),"");
+  assert.equal(pe.renderPlateDiagramHtml({status:"invalid"},20),"");
+  assert.ok(pe.renderPlateDiagramHtml({status:"nearest",totalKg:60,plates:[20]},20).includes('data-total-kg="60"'));
+});
+test("Focus record requires final confirmed save and strict historical record at equal reps",()=>{
+  const s={complete:true,date:"2009-12-08",code:"A"};
+  const pr=[{name:"Panca",items:[{type:"load",value:60,previous:57.5}]}];
+  const chart={name:"Panca",code:"A",reps:[10,10],points:[{date:"2009-12-01",maxKg:57.5,sets:[{kg:57.5,reps:10},{kg:55,reps:10}]},{date:s.date,maxKg:60,sets:[{kg:60,reps:10},{kg:57.5,reps:10}]}]};
+  const record=pe.confirmedFocusRecord(s,pr,[chart]);
+  assert.deepStrictEqual(record,{name:"Panca",kg:60,previous:57.5,reps:10,delta:2.5});
+  assert.ok(pe.renderFocusRecordHtml(record).includes("Record confermato"));
+  for(const flags of [{queued:true},{replayed:true},{partial:true},{complete:false}]) assert.equal(pe.confirmedFocusRecord({...s,...flags},pr,[chart]),null);
+  assert.equal(pe.confirmedFocusRecord(s,[],[chart]),null);
+  assert.equal(pe.confirmedFocusRecord(s,pr,[{...chart,reps:[8,10]}]),null);
+  assert.equal(pe.confirmedFocusRecord(s,pr,[{...chart,code:"B"}]),null);
+  assert.equal(pe.confirmedFocusRecord(s,pr,[{...chart,points:chart.points.slice(0,1)}]),null);
+  assert.equal(pe.confirmedFocusRecord(s,pr,[chart,chart]),null);
+  assert.equal(pe.confirmedFocusRecord(s,[{name:"Panca",items:[{type:"epley",value:60,previous:57.5}]}],[chart]),null);
 });
