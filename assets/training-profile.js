@@ -46,5 +46,46 @@
     var recovery=fresh===3?"Dati di recupero odierni disponibili: consultali, senza giudizio automatico.":fresh>0?"Dati di recupero parziali: non stimiamo la prontezza.":"Dati di recupero odierni non disponibili.";
     return {goal:goals[p.goal]||"",experience:levels[p.experience]||"",frequency:frequency,recovery:recovery};
   }
-  return {KEY:KEY,GOALS:GOALS,LEVELS:LEVELS,EQUIPMENT:EQUIPMENT,normalize:normalize,hasProfile:hasProfile,load:load,save:save,compatible:compatible,orderAlternatives:orderAlternatives,coachSummary:coachSummary};
+  // Read-only context for all profile-linked views. Days are calendar days,
+  // not individual records or sets; partial/queued sessions are not counted.
+  function validDay(d){
+    return typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T12:00:00Z"))&&new Date(d+"T12:00:00Z").toISOString().slice(0,10)===d;
+  }
+  function shiftDay(d,n){var t=new Date(d+"T12:00:00Z");t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);}
+  function weekday(d){return new Date(d+"T12:00:00Z").getUTCDay()||7;}
+  function positive(v){if(v==null||String(v).trim()==="")return null;var n=Number(String(v).replace(",","."));return Number.isFinite(n)&&n>0?n:null;}
+  function weeklyContext(profile,input){
+    var p=normalize(profile),o=input||{},today=o.today;
+    if(!hasProfile(p)||!validDay(today))return null;
+    var start=shiftDay(today,1-weekday(today)),rolling=shiftDay(today,-6),priorStart=shiftDay(today,-13);
+    var historyKnown=Array.isArray(o.recent),dates=Object.create(null);
+    (historyKnown?o.recent:[]).forEach(function(s){
+      if(!s||!validDay(s.date)||s.date>today||s.date<priorStart||s.partial||s.complete===false||s.queued||s.skipped||!positive(s.sets))return;
+      dates[s.date]=true;
+    });
+    var all=Object.keys(dates).sort(),registered=all.filter(function(d){return d>=rolling;}),current=all.filter(function(d){return d>=start;}),prior=all.filter(function(d){return d<rolling;});
+    var days=Array.from(new Set((Array.isArray(o.trainingDays)?o.trainingDays:[]).filter(function(n){return Number.isInteger(n)&&n>=1&&n<=7;}))).sort(function(a,b){return a-b;});
+    var next=[];
+    for(var i=1;i<=7;i++){var date=shiftDay(today,i);if(days.indexOf(weekday(date))>=0)next.push(date);}
+    var groups=(Array.isArray(o.groups)?o.groups:[]).filter(function(g){
+      return g&&typeof g.key==="string"&&g.key!=="Non classificato"&&positive(g.sets)!=null&&Number.isInteger(g.daysSince)&&g.daysSince>=0&&g.daysSince<7;
+    }).map(function(g){return {key:g.key,sets:g.sets,daysSince:g.daysSince};}).sort(function(a,b){return a.daysSince-b.daysSince||a.key.localeCompare(b.key);});
+    var weights=Object.create(null),ambiguous=false;
+    (Array.isArray(o.weights)?o.weights:[]).forEach(function(w){
+      if(!w||!validDay(w.date)||w.date>today||w.date<shiftDay(today,-27))return;
+      var kg=positive(w.kg);if(kg===null)return;
+      if(weights[w.date]!=null&&weights[w.date]!==kg)ambiguous=true;
+      weights[w.date]=kg;
+    });
+    var wd=Object.keys(weights).sort(),weight=null;
+    if(!ambiguous&&wd.length>=2){var f=wd[0],l=wd[wd.length-1];weight={first:{date:f,kg:weights[f]},latest:{date:l,kg:weights[l]},delta:Math.round((weights[l]-weights[f])*100)/100};}
+    var matched=days.length&&historyKnown?current.filter(function(d){return days.indexOf(weekday(d))>=0;}).length:null;
+    return {goal:p.goal,goalMetric:p.goal==="strength"?"carichi":p.goal==="muscle"?"serie":"giorni",
+      target:p.days,registeredDays:historyKnown?registered.length:null,previousDays:historyKnown?prior.length:null,weekDays:historyKnown?current.length:null,
+      weekStart:start,plannedDays:days.length,matchedDays:matched,offPlanDays:matched==null?null:current.length-matched,
+      mismatch:!!(p.days&&days.length&&p.days!==days.length),nextDates:next,
+      comparableCount:(Array.isArray(o.charts)?o.charts:[]).filter(function(c){return c&&Array.isArray(c.points)&&c.points.length>=2;}).length,
+      recentGroups:groups,weight:weight};
+  }
+  return {KEY:KEY,GOALS:GOALS,LEVELS:LEVELS,EQUIPMENT:EQUIPMENT,normalize:normalize,hasProfile:hasProfile,load:load,save:save,compatible:compatible,orderAlternatives:orderAlternatives,coachSummary:coachSummary,weeklyContext:weeklyContext};
 }));
