@@ -107,7 +107,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.13');
+      localStorage.setItem('palestra-seen-version', 'v3.53.14');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -216,6 +216,8 @@ async function run() {
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.plateValue),"bar");
     await page.$eval(gpanel+' [data-action="calculate-plates"]',el=>el.click());
     assert.match(await page.$eval(gpanel+' .plate-result',el=>el.textContent),/60 kg totali/);
+    assert.equal(await page.$eval(gpanel+' .focus-plate-diagram',el=>el.dataset.totalKg),'60');
+    assert.ok(await page.$eval(gpanel+' .focus-plate-diagram svg',el=>el.getAttribute('aria-hidden')==='true'));
     await page.$eval(gpanel+' summary',el=>el.click());
     await page.evaluate(()=>applyTheme("dark"));
     await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>setTimeout(r,400));});

@@ -622,6 +622,53 @@
       clientId && String(set.clientId)===String(clientId) && Number(now)-Number(last)>=600);
   }
 
+  function focusRestDisplay(left,total,running,finished) {
+    var l=Math.max(0,Math.ceil(Number(left)||0)),t=Math.max(l,Math.ceil(Number(total)||0));
+    if(!Number.isFinite(l)||!Number.isFinite(t)){l=0;t=0;}
+    function clock(n){return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
+    return {visible:!!running&&l>0,value:clock(l),total:clock(t),percent:t?Math.round(l/t*100):0,
+      phase:running&&l<=10?"ending":"normal"};
+  }
+  // The drawing never proposes a different load from the calculator result.
+  function renderPlateDiagramHtml(result,bar) {
+    bar=plateKgCents(bar,100);
+    if(!result||!["exact","nearest"].includes(result.status)||bar==null||!Array.isArray(result.plates)||result.plates.length>24)return "";
+    var weights=result.plates.map(function(w){return plateKgCents(w,50);});
+    var total=plateKgCents(result.totalKg,1000);
+    if(weights.some(function(w){return w==null;})||total==null||bar+2*weights.reduce(function(n,w){return n+w;},0)!==total)return "";
+    var n=weights.length,w=Math.min(19,110/Math.max(1,n)),parts='<rect x="15" y="58" width="290" height="10" rx="4" fill="var(--muted)"/><rect x="20" y="60" width="280" height="2" rx="1" fill="var(--ink)" opacity=".55"/>';
+    weights.forEach(function(v,i){
+      var h=24+Math.min(62,Math.sqrt(v/100)*10), y=63-h/2, x=132-(i+1)*w;
+      [x,320-x-w+2].forEach(function(px){parts+='<rect x="'+px.toFixed(2)+'" y="'+y.toFixed(2)+'" width="'+(w-2).toFixed(2)+'" height="'+h.toFixed(2)+'" rx="2" fill="var(--chalk)" stroke="var(--brand-soft-ink)" stroke-width=".8"/>';});
+    });
+    function kg(v){return (v/100).toLocaleString("it-IT",{maximumFractionDigits:2});}
+    var side=weights.reduce(function(a,b){return a+b;},0);
+    return '<div class="focus-plate-diagram" data-plate-count="'+n+'" data-total-kg="'+total/100+'"><svg viewBox="0 0 320 126" aria-hidden="true" focusable="false">'+parts+'</svg><div class="focus-plate-labels"><b>'+escHtml(kg(side))+' kg per lato</b><span>Barra '+escHtml(kg(bar))+' kg</span><b>'+escHtml(kg(side))+' kg per lato</b></div></div>';
+  }
+  // Require the server's load PR and an exact, same-prescription confirmed
+  // historical comparison. No first record, partial, replay or optimistic UI.
+  function confirmedFocusRecord(summary,prs,charts) {
+    if(!summary||summary.complete!==true||summary.queued||summary.replayed||summary.partial||!Array.isArray(prs)||!Array.isArray(charts))return null;
+    var candidates=[];
+    charts.forEach(function(c){
+      if(!c||c.code!==summary.code||!Array.isArray(c.reps)||!c.reps.length||!c.reps.every(function(r){return Number.isInteger(r)&&r>0&&r===c.reps[0];})||!Array.isArray(c.points)||c.points.length<2)return;
+      var p=c.points[c.points.length-1],prevs=c.points.slice(0,-1);
+      if(!p||p.date!==summary.date||!prevs.every(function(x){return x&&x.date<p.date&&Number.isFinite(x.maxKg)&&x.maxKg>0;}))return;
+      var previous=Math.max.apply(null,prevs.map(function(x){return x.maxKg;}));
+      if(!Number.isFinite(p.maxKg)||p.maxKg<=previous)return;
+      var matches=prs.filter(function(pr){return pr&&exactExerciseName(pr.name)===exactExerciseName(c.name);});
+      if(matches.length!==1||!Array.isArray(matches[0].items)||!matches[0].items.some(function(it){return it&&it.type==="load"&&toNum(it.value)===p.maxKg&&toNum(it.previous)===previous;}))return;
+      candidates.push({name:c.name,kg:p.maxKg,previous:previous,reps:c.reps[0],delta:Math.round((p.maxKg-previous)*100)/100});
+    });
+    if(candidates.some(function(r,i){return candidates.some(function(x,j){return j!==i&&exactExerciseName(x.name)===exactExerciseName(r.name);});}))return null;
+    return candidates.sort(function(a,b){return b.delta-a.delta||a.name.localeCompare(b.name);})[0]||null;
+  }
+  function renderFocusRecordHtml(r) {
+    if(!r)return "";
+    function f(v){return escHtml(Number(v).toLocaleString("it-IT",{maximumFractionDigits:2}));}
+    return '<article class="focus-record-card" aria-label="Record confermato"><p class="focus-record-tag">Record confermato</p><h3>Nuovo traguardo</h3><p class="muted">'+escHtml(r.name)+' · '+f(r.reps)+' ripetizioni</p><div class="focus-record-medal" aria-hidden="true"></div><strong class="focus-record-kg">'+f(r.kg)+' kg</strong><p class="focus-record-delta">+'+f(r.delta)+' kg rispetto al precedente</p><div class="focus-record-compare"><p>Confronto a parità di ripetizioni</p><div>Prima <b>'+f(r.previous)+' kg × '+f(r.reps)+'</b></div><i aria-hidden="true"><em style="width:'+Math.round(100*r.previous/r.kg)+'%"></em></i><div>Oggi <b>'+f(r.kg)+' kg × '+f(r.reps)+'</b></div><i aria-hidden="true"><em style="width:100%"></em></i></div><button class="primary" data-action="record-detail" data-name="'+escHtml(r.name)+'" type="button">Vedi progressi</button></article>';
+  }
+
   function renderFocusOverlayHtml(list, focusExIdx, restInfo, voiceMsg) {
     if (!Array.isArray(list) || !list.length) return "";
     var idx = Math.max(0, Math.min(list.length - 1, Number(focusExIdx) || 0));
@@ -637,7 +684,7 @@
       ? ("Ultima volta: " + (cardio ? (lastSet.reps + " min") : ((lastSet.kg || "0") + " kg × " + (lastSet.reps || "0") + (lastSet.rir ? (" · RIR " + lastSet.rir) : ""))))
       : "";
     var cmp = liveSetComparison(ex, set, setIdx);
-    var cmpHtml = cmp ? ('<span class="set-live-delta ' + cmp.cls + '">' + escHtml(cmp.text) + '</span>') : "";
+    var cmpHtml = cmp ? ('<span class="set-live-delta ' + cmp.cls + '">' + escHtml(cmp.cls==="is-pr"?"Obiettivo in aumento":cmp.text) + '</span>') : "";
     var targetIdx = exerciseHasPendingSet(ex) ? idx : nextIncompleteExerciseIndex(list, idx + 1);
     var target = targetIdx >= 0 ? list[targetIdx] : null;
     var targetSetIdx = target ? activeSetIndexOf(target) : -1;
@@ -649,22 +696,15 @@
     var restNext = target
       ? '<b>Prossima serie:</b> ' + escHtml(target.name + " · serie " + (targetSetIdx + 1) + " di " + target.sets.length + (targetDose ? " · " + targetDose : ""))
       : "Tutte le serie previste sono confermate. Torna alla scheda per concludere.";
-    var restHtml = "";
-    if (restInfo && restInfo.running && restInfo.left > 0) {
-      var mm = Math.floor(restInfo.left / 60);
-      var ss = restInfo.left % 60;
-      var formatted = (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
-      restHtml = '<div class="focus-rest-pill">' +
-        '<p class="focus-rest-clock"><span>Recupero</span><b class="tabular-nums" data-focus-rest-value>' + formatted + '</b>' +
-        (restInfo.volumeHint ? '<small style="display:block;font-size:0.7rem;opacity:0.75">Tasti Volume ± = ±15s</small>' : '') +
-        '</p>' +
-        '<p class="focus-rest-next">' + restNext + '</p>' +
-        '<div class="focus-rest-acts">' +
-        '<button type="button" data-action="rest-minus">−15s</button>' + '<button type="button" data-action="rest-minus-30">−30s</button>' +
-        '<button type="button" data-action="rest-plus">+15s</button>' + '<button type="button" data-action="rest-plus-30">+30s</button>' +
-        '<button type="button" data-action="rest-skip">Ferma</button>' +
-        '</div></div>';
-    }
+    var rest=focusRestDisplay(restInfo&&restInfo.left,restInfo&&restInfo.total,restInfo&&restInfo.running,restInfo&&restInfo.finished);
+    var restHtml = '<section class="focus-rest-pill"'+(rest.visible?"":" hidden")+' aria-label="Recupero">'+
+      '<h2 class="focus-rest-title" tabindex="-1">Riprendi fiato</h2><p class="focus-rest-caption">Recupero in corso</p>'+
+      '<div class="focus-rest-ring" data-focus-rest-phase="'+rest.phase+'" style="--rest-percent:'+rest.percent+'%"><div class="focus-rest-clock"><span class="sr-only">Tempo rimanente</span><b class="tabular-nums" data-focus-rest-value>'+rest.value+'</b><small>rimasti su <span data-focus-rest-total>'+rest.total+'</span></small></div></div>'+
+      (restInfo&&restInfo.volumeHint?'<small class="muted">Tasti Volume ± = ±15s</small>':'')+
+      '<p class="focus-rest-next">'+restNext+'</p>'+
+      '<div class="focus-rest-acts"><button type="button" data-action="rest-minus">−15s</button><button type="button" data-action="rest-plus">+15s</button></div>'+
+      '<details class="focus-rest-more"><summary>Altre regolazioni</summary><div class="focus-rest-acts"><button type="button" data-action="rest-minus-30">−30s</button><button type="button" data-action="rest-plus-30">+30s</button></div></details>'+
+      '</section>';
     var kgBlock = cardio ? "" :
       '<div class="focus-metric"><span class="focus-lbl">Chilogrammi</span>' +
       '<div class="focus-ctrl">' +
@@ -674,7 +714,7 @@
       '</div></div>';
 
     var voiceHtml = voiceMsg ? ('<p class="focus-voice-msg">' + escHtml(voiceMsg) + '</p>') : "";
-    var doneLabel = ex.skipped ? "Esercizio saltato" : (!exerciseHasPendingSet(ex) ? "Esercizio completato ✓" : "SERIE FATTA ✓");
+    var doneLabel = ex.skipped ? "Esercizio saltato" : (!exerciseHasPendingSet(ex) ? "Esercizio completato ✓" : "Fatto");
     var progress = guidedProgress(list);
     var nextGuide = exerciseHasPendingSet(ex) ? ex : (nextIncompleteExerciseIndex(list, idx + 1)>=0 ? list[nextIncompleteExerciseIndex(list, idx+1)] : null);
     var nextText = nextGuide ? (nextGuide===ex ? "In corso: serie "+(setIdx+1)+" di "+ex.sets.length : "Prossimo: "+nextGuide.name) : "Tutte le serie confermate · torna alla scheda per salvare";
@@ -683,7 +723,7 @@
       ? '<button class="primary focus-next-ex-btn" type="button" data-action="focus-next-incomplete">Prossimo esercizio: ' + escHtml(list[nextIdx].name || "") + ' ›</button>'
       : "";
 
-    return '<div class="focus-overlay" tabindex="-1" role="dialog" aria-modal="true" aria-label="Allenamento guidato">' +
+    return '<div class="focus-overlay'+(rest.visible?" is-resting":"")+'" tabindex="-1" role="dialog" aria-modal="true" aria-label="Allenamento guidato">' +
       '<div class="focus-top">' +
       '<button class="ghost" type="button" data-action="focus-close">‹ Esci</button>' +
       '<span class="focus-pos tabular-nums">Esercizio ' + (idx + 1) + ' / ' + list.length + '</span>' +
@@ -692,23 +732,24 @@
       (restInfo && restInfo.sessionClockHtml ? '<div class="focus-session-clock">'+restInfo.sessionClockHtml+'</div>' : '') +
       '<div class="focus-session-progress" role="progressbar" aria-label="Serie confermate" aria-valuemin="0" aria-valuemax="' + Math.max(1,progress.total) + '" aria-valuenow="' + progress.confirmed + '"><i style="width:' + Math.round(progress.total ? progress.confirmed/progress.total*100 : 0) + '%"></i></div>' + '<p class="focus-last muted" aria-live="polite">' + progress.confirmed + '/' + progress.total + ' serie confermate · ' + escHtml(nextText) + '</p>' +
       '<div class="focus-card" data-focus-swipe="1">' +
-      restHtml +
-      '<p class="muscle">' + escHtml(ex.muscle || "Esercizio") + (ex.superset ? (' · Superset ' + escHtml(ex.superset)) : '') + '</p>' +
+      restHtml + '<p data-focus-rest-done class="focus-rest-done muted" role="status"'+(restInfo&&restInfo.finished?'':' hidden')+'>Recupero finito</p>'+
+      '<div class="focus-set-content"><p class="muscle">' + escHtml(ex.muscle || "Esercizio") + (ex.superset ? (' · Superset ' + escHtml(ex.superset)) : '') + '</p>' +
       '<h2 class="focus-title" tabindex="-1">' + escHtml(ex.name) + '</h2>' +
       '<div class="focus-set-row"><span class="focus-set-badge tabular-nums">Serie ' + (setIdx + 1) + ' di ' + (ex.sets ? ex.sets.length : 1) + '</span>' + cmpHtml + '</div>' +
-      (lastTxt ? ('<p class="focus-last muted">' + escHtml(lastTxt) + '</p>') : '') +
-      voiceHtml +
-      kgBlock +
-      (!locked ? renderBarbellCalculatorHtml(ex,set,idx,setIdx,"guide",restInfo&&restInfo.platePrefs) : "") +
-      (restInfo&&restInfo.backupNotice ? '<p class="focus-backup-notice muted" role="status">'+escHtml(restInfo.backupNotice)+'</p>' : "")+
-      renderPreferredExerciseBackupHtml(ex,idx,restInfo&&restInfo.backupName) +
+      '<div class="focus-metrics'+(cardio?' is-cardio':'')+'">'+kgBlock +
       '<div class="focus-metric"><span class="focus-lbl">' + (cardio ? 'Minuti' : 'Ripetizioni') + '</span>' +
       '<div class="focus-ctrl">' +
       '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" aria-label="−1, diminuisci ' + (cardio ? 'i minuti' : 'le ripetizioni') + '" data-delta="-1"' + dis + '>−1</button>' +
       '<b class="focus-num tabular-nums">' + escHtml(set.reps || "0") + '</b>' +
       '<button class="focus-step" type="button" data-action="step" data-ex="' + idx + '" data-set="' + setIdx + '" data-field="reps" aria-label="+1, aumenta ' + (cardio ? 'i minuti' : 'le ripetizioni') + '" data-delta="1"' + dis + '>+1</button>' +
-      '</div></div>' +
-      '</div>' + nextHtml +
+      '</div></div></div>' +
+      (lastTxt ? ('<p class="focus-last muted">' + escHtml(lastTxt) + '</p>') : '') +
+      voiceHtml +
+      (!locked ? renderBarbellCalculatorHtml(ex,set,idx,setIdx,"guide",restInfo&&restInfo.platePrefs) : "") +
+      (restInfo&&restInfo.backupNotice ? '<p class="focus-backup-notice muted" role="status">'+escHtml(restInfo.backupNotice)+'</p>' : "")+
+      renderPreferredExerciseBackupHtml(ex,idx,restInfo&&restInfo.backupName) +
+      '</div></div>' + nextHtml +
+      '<div class="focus-rest-bottom"><button class="primary focus-rest-skip" type="button" data-action="rest-skip">Salta recupero</button></div>'+
       '<div class="focus-bottom">' +
       '<button class="secondary focus-nav" type="button" aria-label="‹ Esercizio precedente" data-action="focus-prev"' + (idx <= 0 ? ' disabled' : '') + '>‹</button>' +
       '<button class="primary focus-done-btn" type="button" data-action="focus-confirm" data-ex="' + idx + '" data-set="' + setIdx + '" data-client-id="' + escHtml(set.clientId || "") + '"' + (locked || !set.clientId ? " disabled" : "") + '>' + escHtml(doneLabel) + '</button>' +
@@ -732,7 +773,7 @@
       swipeEl = null;
       swipeMode = "";
       var fc = e.target && e.target.closest ? e.target.closest("[data-focus-swipe]") : null;
-      if (fc) { swipeEl = fc; swipeMode = "focus"; return; }
+      if (fc) { if(!fc.closest(".is-resting")){swipeEl = fc; swipeMode = "focus";} return; }
       var setRow = e.target && e.target.closest ? e.target.closest(".set:not(.is-done):not(.is-saved)") : null;
       if (setRow && !e.target.closest("input,button")) { swipeEl = setRow; swipeMode = "set"; }
     }, { passive: true });
@@ -1245,6 +1286,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.14",date:"23 dicembre 2026",title:"Palestra Focus",items:["Serie: carico e ripetizioni più leggibili, pulsante Fatto sempre raggiungibile.","Dischi: illustrazione della combinazione calcolata dopo conferma del bilanciere libero.","Recupero: anello del tempo reale e prossima serie, con regolazioni e salto del timer.","Record: traguardo di carico da storico confermato a parità di ripetizioni."]},
     {version:"v3.53.13",date:"23 dicembre 2026",title:"Un Coach collegato a tutta l’app",items:["Oggi: frequenza registrata e prossimi giorni del programma impostato nei promemoria.","Allenati e Progressi: storico per gruppi muscolari e indicatori coerenti con l’obiettivo; confronto dei carichi solo omogeneo.","Diario: confronto tra giorni registrati e giorni del piano; Peso e dieta: contesto dell’obiettivo e andamento delle pesate.","Nessun cambio automatico a schede, carichi, promemoria, calendario o dieta."]},
     {version:"v3.53.12",date:"23 dicembre 2026",title:"Profilo allenamento e Coach su misura",items:["Profilo facoltativo di quattro domande: obiettivo, esperienza, frequenza e attrezzi. Modificabile o cancellabile in Altro; resta solo sul dispositivo.","Il Coach presenta lo storico e i dati disponibili in base alle preferenze, senza modificare automaticamente schede o carichi.","Le alternative dello stesso movimento con attrezzi dichiarati disponibili vengono evidenziate per prime; le altre rimangono selezionabili."]},
     {version:"v3.53.11",date:"23 dicembre 2026",title:"Piano B e dischi del bilanciere",items:["Salva un’alternativa per scheda ed esercizio: resta una scelta locale e puoi usarla con un tocco senza ereditare i carichi precedenti.","Calcola i dischi per lato solo per bilanciere libero: per nomi ambigui (come Panca piana) conferma tu l’attrezzo, poi indica barra e dischi disponibili. Il risultato non cambia i kg della serie.","Opzioni secondarie raggruppate e alternative in righe leggibili; accesso anche dall’allenamento guidato."]},
@@ -1709,7 +1751,7 @@
       '<label for="'+id+'-stock">Dischi disponibili per lato (kg)</label><input id="'+id+'-stock" data-plate-value="stock" maxlength="180" placeholder="20; 10; 5; 2,5" value="'+escHtml(prefs.stock||"")+'">'+
       '<p class="muted">Separali con ; e ripeti i pesi se hai più dischi. 0 se hai solo la barra.</p>'+
       '<button class="secondary" type="button" data-action="calculate-plates" data-ex="'+idx+'" data-set="'+setIdx+'" data-client-id="'+escHtml(set.clientId||"")+'"'+(confirm?' disabled':'')+'>Calcola dischi</button>'+
-      '<p class="plate-result" role="status" aria-live="polite"></p></div></details>';
+      '<div class="plate-result" role="status" aria-live="polite"></div></div></details>';
   }
 
   function renderPreferredExerciseBackupHtml(ex,idx,name) {
@@ -1901,6 +1943,10 @@
     renderPersonalCoachHtml: coach.renderPersonalCoachHtml,
     renderEditorCoachHtml: coach.renderEditorCoachHtml,
     renderFocusOverlayHtml: renderFocusOverlayHtml,
+    focusRestDisplay: focusRestDisplay,
+    renderPlateDiagramHtml: renderPlateDiagramHtml,
+    confirmedFocusRecord: confirmedFocusRecord,
+    renderFocusRecordHtml: renderFocusRecordHtml,
     guidedProgress: guidedProgress,
     guidedTargetAfterDone: guidedTargetAfterDone,
     guidedConfirmAllowed: guidedConfirmAllowed,
