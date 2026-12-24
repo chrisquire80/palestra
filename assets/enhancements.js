@@ -1286,6 +1286,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.16",date:"24 dicembre 2026",title:"Invio e sincronizzazione",items:["Invia mostra lo stato del tentativo e il motivo dell’attesa.","Gli invii non confermati restano conservati e riprovabili.","Compatibilità con le date e i valori dei pasti restituiti dal foglio."]},
     {version:"v3.53.15",date:"24 dicembre 2026",title:"Pasti: conferma affidabile",items:["Le spunte dei pasti cambiano soltanto dopo la conferma del server.","Offline: richiesta in attesa, non conteggiata come confermata.","Health Connect riceve solo modifiche confermate; gli errori non alterano la spunta."]},
     {version:"v3.53.14",date:"23 dicembre 2026",title:"Palestra Focus",items:["Serie: carico e ripetizioni più leggibili, pulsante Fatto sempre raggiungibile.","Dischi: illustrazione della combinazione calcolata dopo conferma del bilanciere libero.","Recupero: anello del tempo reale e prossima serie, con regolazioni e salto del timer.","Record: traguardo di carico da storico confermato a parità di ripetizioni."]},
     {version:"v3.53.13",date:"23 dicembre 2026",title:"Un Coach collegato a tutta l’app",items:["Oggi: frequenza registrata e prossimi giorni del programma impostato nei promemoria.","Allenati e Progressi: storico per gruppi muscolari e indicatori coerenti con l’obiettivo; confronto dei carichi solo omogeneo.","Diario: confronto tra giorni registrati e giorni del piano; Peso e dieta: contesto dell’obiettivo e andamento delle pesate.","Nessun cambio automatico a schede, carichi, promemoria, calendario o dieta."]},

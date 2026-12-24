@@ -24,7 +24,7 @@ async function run(){
   });
   const errors=[];page.on('pageerror',e=>errors.push(String(e.message||e)));
   await page.evaluateOnNewDocument(()=>{
-   sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.15');
+   sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.16');
    window.hcCalls=[];window.PalestraNative={version:()=>16,startRest:()=>{},writeNutrition:json=>window.hcCalls.push(['write',JSON.parse(json)]),deleteNutrition:id=>window.hcCalls.push(['delete',id])};
   });
   const url='http://127.0.0.1:'+server.address().port+'/index.html';await page.goto(url,{waitUntil:'networkidle0'});
@@ -37,11 +37,11 @@ async function run(){
   const pending=await page.evaluate(()=>({done:mealIsDone('Pasto test','2026-12-14'),hc:hcCalls.length}));
   assert.deepEqual(pending,{done:false,hc:0},'No confirmed or HC state before response');
   await page.evaluate(()=>window.finishMeal({ok:false,error:'Rifiutato'}));
-  await page.waitForFunction(()=>!document.querySelector('[data-action="meal-confirm"]').disabled);
-  assert.deepEqual(await page.evaluate(()=>({done:mealIsDone('Pasto test','2026-12-14'),hc:hcCalls.length,queued:loadQueue().length})),{done:false,hc:0,queued:0},'Rejected meal must not be recorded');
+  await page.waitForFunction(()=>document.querySelector('#pendingStatus').textContent.includes('rifiutata'));
+  assert.deepEqual(await page.evaluate(()=>({done:mealIsDone('Pasto test','2026-12-14'),hc:hcCalls.length,queued:loadQueue().length})),{done:false,hc:0,queued:1},'Rejected meal must remain queued without local or native confirmation');
   await page.evaluate(()=>{delete window.finishMeal;});
-  await page.click(sel);await page.waitForFunction(()=>typeof window.finishMeal==='function');
-  await page.evaluate(()=>window.finishMeal({ok:true,mealChecks:[{date:'2026-12-14',meal:'Pasto test',done:true}]}));
+  await page.click('[data-action="flush"]');await page.waitForFunction(()=>typeof window.finishMeal==='function');
+  await page.evaluate(()=>window.finishMeal({ok:true,mealChecks:[{date:'2026-12-14',meal:'Pasto test',done:'TRUE'}]}));
   await page.waitForFunction(()=>document.querySelector('[data-action="meal-confirm"]').getAttribute('aria-pressed')==='true'&&!document.querySelector('[data-action="meal-confirm"]').disabled);
   assert.equal(await page.evaluate(()=>hcCalls.length),1);
   assert.deepEqual(errors,[]);

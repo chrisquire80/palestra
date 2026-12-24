@@ -236,6 +236,8 @@
     }
     .banner p { margin: 0; flex: 1; }
     .banner button { min-height: 44px; padding: 0 10px; }
+    #pendingStatus { display: block; margin-top: 3px; overflow-wrap: anywhere; }
+    #pendingStatus:empty { display: none; }
     .status, .confirm, .history, .error-box { padding: 16px 4px 12px; }
     .status h2, .confirm h2, .error-box h2, .history h2 {
       margin: 0 0 8px;
