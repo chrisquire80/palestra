@@ -1,6 +1,6 @@
-/* Palestra service worker v3.53.14 */
-const APP_VERSION = 'v3.53.14';
-const CACHE = 'palestra-shell-v3.53.14';
+/* Palestra service worker v3.53.15 */
+const APP_VERSION = 'v3.53.15';
+const CACHE = 'palestra-shell-v3.53.15';
 // Independent cache revision for an asset-only hotfix; HTML shell stays unchanged.
 const SHELL_CACHE = CACHE + '-r1';
 const SHELL = [

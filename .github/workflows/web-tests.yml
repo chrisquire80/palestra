@@ -38,6 +38,7 @@ jobs:
           node android/test/trainer-report-test.js
           node android/test/calorie-balance-test.js
           node android/test/dashboard-test.js
+          node android/test/meal-check-regression-test.js
           node android/test/duration-regression-test.js
           node android/test/offline-completion-regression-test.js
           node android/test/sync-durable-regression-test.js
@@ -60,5 +61,6 @@ jobs:
           CHROME_PATH="$CHROME_PATH" node android/test/training-profile-e2e.js
           CHROME_PATH="$CHROME_PATH" node android/test/pwa-export-chart-test.js
           CHROME_PATH="$CHROME_PATH" node test/sw-update-toast-e2e.js
+          CHROME_PATH="$CHROME_PATH" node android/test/meal-check-e2e.js
           CHROME_PATH="$CHROME_PATH" node android/test/queue-regression-e2e.js
           CHROME_PATH="$CHROME_PATH" node android/test/session-clock-e2e.js
