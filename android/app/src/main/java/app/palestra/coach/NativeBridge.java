@@ -17,6 +17,9 @@ import android.webkit.JavascriptInterface;
  */
 final class NativeBridge {
     static final int API_VERSION = 16;
+    // Keep confirmed nutrition writes/deletes in user order, even during slow Health Connect calls.
+    private static final java.util.concurrent.ExecutorService NUTRITION_QUEUE =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
     private final MainActivity activity;
     private final Context app;
 
@@ -217,16 +220,16 @@ final class NativeBridge {
 
     @JavascriptInterface
     public void writeNutrition(String json) {
-        new Thread(new Runnable() {
+        NUTRITION_QUEUE.execute(new Runnable() {
             @Override public void run() { HealthBridge.writeNutrition(app, json); }
-        }, "hc-write-nutrition").start();
+        });
     }
 
     @JavascriptInterface
     public void deleteNutrition(String clientRecordId) {
-        new Thread(new Runnable() {
+        NUTRITION_QUEUE.execute(new Runnable() {
             @Override public void run() { HealthBridge.deleteNutrition(app, clientRecordId); }
-        }, "hc-del-nutrition").start();
+        });
     }
 
     @JavascriptInterface

@@ -30,7 +30,7 @@ async function run() {
       Date.now=()=>Date.parse('2026-12-19T08:00:00Z')+Number(sessionStorage.getItem('test-elapsed')||0);
       sessionStorage.setItem('palestra-test','1');
       localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');
-      localStorage.setItem('palestra-seen-version','v3.53.14');
+      localStorage.setItem('palestra-seen-version','v3.53.15');
       Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>!sessionStorage.getItem('test-offline')});
     });
     const url='http://127.0.0.1:'+server.address().port+'/index.html';

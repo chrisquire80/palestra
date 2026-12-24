@@ -7,15 +7,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/training-profile.js?v=3.53.14"></script>
-  <script src="./assets/coach.js?v=3.53.14"></script>
-  <script src="./assets/enhancements.js?v=3.53.14"></script>
-  <script src="./assets/calc.js?v=3.53.14"></script>
-  <script src="./assets/data.js?v=3.53.14"></script>
-  <script src="./assets/dashboard.js?v=3.53.14"></script>
-  <script src="./assets/progress.js?v=3.53.14"></script>
-  <script src="./assets/trainer-report.js?v=3.53.14"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.14"></script>
+  <script src="./assets/training-profile.js?v=3.53.15"></script>
+  <script src="./assets/coach.js?v=3.53.15"></script>
+  <script src="./assets/enhancements.js?v=3.53.15"></script>
+  <script src="./assets/calc.js?v=3.53.15"></script>
+  <script src="./assets/data.js?v=3.53.15"></script>
+  <script src="./assets/dashboard.js?v=3.53.15"></script>
+  <script src="./assets/progress.js?v=3.53.15"></script>
+  <script src="./assets/trainer-report.js?v=3.53.15"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.15"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -64,8 +64,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.14">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.14">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.15">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.15">
 </head>
 <body>
   <div class="shell">
@@ -74,7 +74,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.14</span></h1>
+          <h1>Palestra <span class="ver">v3.53.15</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -609,6 +609,10 @@
       for (i = 0; i < items.length; i++) {
         var item = items[i];
         if (item.needsUserConfirm && !manual) { next.push(item); continue; }
+        if (item.action === "saveMealCheck") {
+          if (!(await flushMealCheck(item))) next.push(item);
+          continue;
+        }
         try {
           var res = await rpc(item.action, item.payload);
           if (res && res.needsConfirm) {
@@ -728,6 +732,7 @@
         }
       }
       await settleQueue(items, next);
+      if (items.some(function (item) { return item.action === "saveMealCheck"; })) invalidateViews();
       flushing = false;
       if (view !== "loading") render(true);
     }
@@ -2089,7 +2094,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.14</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.15</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -2608,41 +2613,33 @@
       return "palestra-meal-" + dateIso + "-" + slug;
     }
 
-    function nativeWriteNutrition(mealName, dateIso) {
+    // Capture the exact plan and time at the user's tap, not the plan visible
+    // hours later when an offline request is replayed.
+    function mealNutritionSnapshot(mealName, dateIso) {
       var n = nativeV3();
-      if (!n || typeof n.writeNutrition !== "function" || !mealName || !dateIso) return;
+      if (!n || typeof n.writeNutrition !== "function" || !mealName || !dateIso) return null;
       var day = selectedPlanDay();
-      var meals = (day && day.meals) || [];
-      var found = null;
-      for (var i = 0; i < meals.length; i++) {
-        if (meals[i] && meals[i].name === mealName) { found = meals[i]; break; }
-      }
-      if (!found || !found.macros) return;
-      var m = found.macros;
-      var kcal = Number(m.kcal) || 0;
-      var prot = Number(m.prot) || 0;
-      var carb = Number(m.carb) || 0;
-      var fat = Number(m.fat) || 0;
-      if (kcal <= 0 && prot <= 0 && carb <= 0 && fat <= 0) return;
+      if (!day || !sameWeekday(day.name, weekdayNameIt(dateIso))) return null;
+      var found = (day.meals || []).find(function (meal) { return meal && meal.name === mealName; });
+      if (!found || !found.macros) return null;
+      var m = found.macros, kcal = Number(m.kcal) || 0, prot = Number(m.prot) || 0, carb = Number(m.carb) || 0, fat = Number(m.fat) || 0;
+      if (kcal <= 0 && prot <= 0 && carb <= 0 && fat <= 0) return null;
       var end = Date.now();
-      try {
-        n.writeNutrition(JSON.stringify({
-          id: mealNutritionRecordId(mealName, dateIso),
-          name: mealName,
-          start: end - 15 * 60 * 1000,
-          end: end,
-          kcal: kcal,
-          prot: prot,
-          carb: carb,
-          fat: fat
-        }));
-      } catch (err) {}
+      if (nowPartsRome().date !== dateIso) return null;
+      return {id:mealNutritionRecordId(mealName,dateIso),name:mealName,start:end-15*60000,end:end,kcal:kcal,prot:prot,carb:carb,fat:fat};
     }
 
-    function nativeDeleteNutrition(mealName, dateIso) {
-      var n = nativeV3();
-      if (!n || typeof n.deleteNutrition !== "function" || !mealName || !dateIso) return;
-      try { n.deleteNutrition(mealNutritionRecordId(mealName, dateIso)); } catch (err) {}
+    function dispatchConfirmedMealNutrition(item) {
+      var n = nativeV3(), p = item.payload;
+      // Do not infer nutrition from a legacy queue record or another day's plan.
+      if (!n || !item.mealNative) return;
+      try {
+        if (p.done && item.mealNutrition && typeof n.writeNutrition === "function") {
+          n.writeNutrition(JSON.stringify(item.mealNutrition));
+        } else if (!p.done && typeof n.deleteNutrition === "function") {
+          n.deleteNutrition(mealNutritionRecordId(p.meal,p.date));
+        }
+      } catch (err) {} // Optional Health Connect export, not a confirmation of native success.
     }
 
     function nativeHealthKick(openStart) {
@@ -6645,7 +6642,7 @@
         }).join("");
         return '<article class="card meal-card"><div class="meal-head"><div><h3>' + esc(meal.name) + "</h3>" +
           (meal.macros ? '<p class="meal-macros">' + esc(formatMacros(meal.macros)) + "</p>" : "") + "</div></div>" +
-          (isToday && meal.name ? '<button type="button" class="secondary meal-check" data-action="meal-confirm" data-meal="' + esc(meal.name) + '" aria-label="' + esc((mealIsDone(meal.name,data.today)?"✓ Consumato · annulla: ":"Segna pasto: ") + meal.name) + '" aria-pressed="' + (mealIsDone(meal.name,data.today)?"true":"false") + '"'+(mealCheckBusy[mealCheckId(data.today,meal.name)]?' disabled':'')+'>' + (mealIsDone(meal.name,data.today)?"✓ Consumato · annulla":"Segna pasto") + '</button>' : '') +
+          (isToday && meal.name ? mealCheckControl(meal.name,data.today) : '') +
           (foods ? '<ul class="foods">' + foods + "</ul>" : "") +
           (meal.note ? '<p class="meal-note">' + esc(meal.note) + "</p>" : "") +
           "</article>";
@@ -9192,7 +9189,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.14</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.15</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -10627,7 +10624,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.14", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.15", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10767,7 +10764,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.14");
+          window.PalestraEnhancements.openChangelogModal("v3.53.15");
         }
         return;
       }
@@ -11082,7 +11079,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.14"
+          version: "v3.53.15"
         });
         return;
       }
@@ -11102,7 +11099,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.14"
+          version: "v3.53.15"
         });
         return;
       }
@@ -11507,52 +11504,108 @@
       return "mealcheck-" + date + "-" + String(meal || "").replace(/\s+/g, "-").slice(0, 60);
     }
 
-    function setLocalMealCheck(date, meal, done, requestId) {
-      if (!data) data = {};
-      var checks = (data.mealChecks || []).slice();
-      var i;
-      var found = false;
-      for (i = 0; i < checks.length; i++) {
-        if (checks[i].date === date && checks[i].meal === meal) {
-          checks[i] = { date: date, meal: meal, done: done, id: requestId || checks[i].id };
-          found = true;
-          break;
-        }
-      }
-      if (!found) checks.push({ date: date, meal: meal, done: done, id: requestId || "" });
+    // The local mealChecks list represents server-confirmed data only.
+    function setConfirmedMealCheck(date, meal, done, requestId) {
+      if (!data) return false;
+      var previous = data.mealChecks;
+      var checks = (previous || []).filter(function (c) { return c.date !== date || c.meal !== meal; });
+      checks.push({date:date,meal:meal,done:done,id:requestId});
       data.mealChecks = checks;
-      cacheState(data);
+      if (!cacheState(data)) { data.mealChecks = previous; return false; }
       invalidateViews();
+      return true;
     }
 
     var mealCheckBusy = Object.create(null);
+    var mealCheckFailures = Object.create(null);
+    function pendingMealCheck(date, meal) {
+      return loadQueue().find(function (item) {
+        return item.action === "saveMealCheck" && item.payload && item.payload.date === date && item.payload.meal === meal;
+      });
+    }
+    function mealCheckControl(meal, date) {
+      var key = mealCheckId(date,meal), pending = pendingMealCheck(date,meal), done = mealIsDone(meal,date);
+      var busy = !!mealCheckBusy[key] || !!pending || !queueHydrated;
+      var label = done ? "✓ Consumato · annulla" : "Segna pasto";
+      var status = pending ? (pending.lastError ? "Sincronizzazione da riprovare" : "In attesa di conferma") :
+        mealCheckBusy[key] ? "Salvataggio in corso" : mealCheckFailures[key] || "";
+      return '<button type="button" class="secondary meal-check" data-action="meal-confirm" data-meal="' + esc(meal) + '" aria-label="' + esc(label + ": " + meal) + '" aria-pressed="' + (done?"true":"false") + '"' + (busy?' disabled':'') + '>' + label + '</button>' +
+        (status ? '<p class="muted" role="status">' + esc(status) + '</p>' : '');
+    }
+
+    // Meal mutations share the existing durable, serial queue, online and offline.
+    // Store definitive server outcome before any optional native side effect. A
+    // lost response is ambiguous: keep the exact request, do not mark as consumed.
+    async function flushMealCheck(item) {
+      var p = item.payload, key = mealCheckId(p.date,p.meal);
+      try {
+        if (!item.mealOutcome) {
+          if (!(await persistQueueChanges([item],[]))) {
+            item.lastError = "Richiesta non salvata sul dispositivo";
+            return false;
+          }
+          var res = await rpc("saveMealCheck",p);
+          if (res && res.ok === false) item.mealOutcome = "rejected";
+          else if (res && res.ok === true) {
+            var checks = Array.isArray(res.mealChecks) ? res.mealChecks : (Array.isArray(res.checks) ? res.checks : null);
+            if (checks) {
+              var match = checks.filter(function (c) { return c.date === p.date && c.meal === p.meal; });
+              if (match.length > 1 || (match.length === 0 && p.done) || (match.length === 1 && !!match[0].done !== !!p.done)) {
+                throw new Error("Conferma del pasto non verificabile");
+              }
+            }
+            item.mealOutcome = "accepted";
+          } else throw new Error("Risposta del pasto non verificabile");
+        }
+        if (!(await persistQueueChanges([item],[]))) {
+          item.lastError = "Conferma non salvata sul dispositivo";
+          return false;
+        }
+        if (item.mealOutcome === "rejected") {
+          mealCheckFailures[key] = "Salvataggio rifiutato. Riprova.";
+          showErrorToast(mealCheckFailures[key]);
+          invalidateViews();
+          return true;
+        }
+        if (!setConfirmedMealCheck(p.date,p.meal,!!p.done,p.requestId)) {
+          item.lastError = "Conferma non salvata sul dispositivo";
+          return false;
+        }
+        // No other request can be sent by this queue until this one settles.
+        delete mealCheckFailures[key];
+        dispatchConfirmedMealNutrition(item);
+        return true;
+      } catch (err) {
+        // Do not retain potentially sensitive server error strings in the queue.
+        item.lastError = "Conferma non ricevuta. Riprova online.";
+        invalidateViews();
+        return false;
+      }
+    }
+
     async function saveMealCheck(meal, done) {
       var date = (data && data.today) || "";
-      if (!date || !meal) return;
-      var requestId = mealCheckId(date, meal);
-      if(mealCheckBusy[requestId])return;
-      mealCheckBusy[requestId]=true;
-      var payload = { requestId: requestId, date: date, meal: meal, done: !!done };
-      setLocalMealCheck(date, meal, !!done, requestId);
-      if (done) nativeWriteNutrition(meal, date);
-      else nativeDeleteNutrition(meal, date);
-      render(true);
+      if (!date || !meal || !queueHydrated) return;
+      var key = mealCheckId(date,meal);
+      if (mealCheckBusy[key] || pendingMealCheck(date,meal) || mealIsDone(meal,date) === !!done) return;
+      mealCheckBusy[key] = true;
+      delete mealCheckFailures[key];
+      var payload = {requestId:key,date:date,meal:meal,done:!!done};
+      var n = nativeV3();
+      var item = {action:"saveMealCheck",requestId:newRequestId(),payload:payload,queuedAt:Date.now(),
+        mealNative:!!n,mealNutrition:done?mealNutritionSnapshot(meal,date):null};
+      invalidateViews(); render(true);
       try {
-        if (!navigator.onLine) throw new Error("offline");
-        var res = await rpc("saveMealCheck", payload);
-        if (res && res.ok) {
-          if (res.mealChecks) {
-            data.mealChecks = res.mealChecks;
-            cacheState(data);
-            invalidateViews();
-          }
-        } else {
-          errorText = (res && res.error) || "Salvataggio non riuscito.";
+        if (!(await enqueue(item))) {
+          mealCheckFailures[key] = "Salvataggio sul dispositivo non riuscito. Riprova senza chiudere l’app.";
+          showErrorToast(mealCheckFailures[key]);
+          return;
         }
-      } catch (err) {
-        errorText = queueOrThrow("saveMealCheck", payload, err);
-      } finally { delete mealCheckBusy[requestId]; invalidateViews(); }
-      render(true);
+        if (navigator.onLine) await flushQueue();
+      } finally {
+        delete mealCheckBusy[key];
+        invalidateViews(); render(true);
+      }
     }
 
     async function saveWeight() {
@@ -11671,6 +11724,7 @@
         }
       }
       await initQueue();
+      if (view === "weight") { invalidateViews(); render(true); }
       if (restoreQueuedDraftMarks(loadQueue(), dateValue, drafts)) {
         persistDrafts();
         render(true);
@@ -12114,7 +12168,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.14");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.15");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

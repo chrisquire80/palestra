@@ -394,8 +394,8 @@ function ensureFlushTimer() {
 }
 
 function cacheState(state) {
-  if (!state) return;
-  try { localStorage.setItem(STATE_KEY, JSON.stringify({ savedAt: Date.now(), state: state })); } catch (err) {}
+  if (!state) return false;
+  try { localStorage.setItem(STATE_KEY, JSON.stringify({ savedAt: Date.now(), state: state })); return true; } catch (err) { return false; }
 }
 
 function readCachedState() {
