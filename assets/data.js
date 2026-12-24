@@ -210,21 +210,49 @@ function mergeQueueItems(a, b) {
   return out;
 }
 
+function queueFailureKind(raw,fallback) {
+  var text = String(raw || "");
+  if (/non autorizzat|unauthor|401|403|riconoscerti|firma non valida|configurazione|token/i.test(text)) return "auth";
+  if (/offline|timeout|tempo di risposta|failed to fetch|network|connessione|abort|503|429/i.test(text)) return "network";
+  if (/unknown action|azione non (supportata|riconosciuta)|not implemented|unsupported/i.test(text)) return "unsupported";
+  return fallback || "unknown";
+}
+function queueFailureLabel(kind) {
+  return ({network:"Connessione o risposta interrotta",auth:"Accesso non riconosciuto: aggiorna la configurazione",unsupported:"Funzione non disponibile sul server",rejected:"Richiesta rifiutata dal server",conflict:"Il server non conferma ancora i dati",storage:"Impossibile salvare la conferma sul dispositivo",invalid:"Dati della richiesta da verificare",unknown:"Risposta del server non verificabile"})[kind] || "Risposta del server non verificabile";
+}
+function queueItemLabel(action) {
+  return ({saveMealCheck:"Pasto",saveSession:"Allenamento",saveWeight:"Peso",saveIntakeAdjust:"Bilancio alimentare",saveExerciseNote:"Nota esercizio",saveExerciseMedia:"Media esercizio"})[action] || "Salvataggio";
+}
 function updateQueueUi(items) {
   pendingCount = (items || []).length;
   var banner = document.getElementById("pendingBanner");
   if (banner) {
-    banner.hidden = !pendingCount;
+    var msg = typeof queueSyncMessage === "string" ? queueSyncMessage : "";
+    var manual = typeof manualSyncBusy !== "undefined" && manualSyncBusy;
+    var active = typeof flushing !== "undefined" && flushing;
+    banner.hidden = !pendingCount && !msg;
     var label = document.getElementById("pendingLabel");
+    var pendingStatus = document.getElementById("pendingStatus");
+    var button = document.getElementById("pendingSend");
     if (label) {
       var needs = (items || []).filter(function (x) { return x.needsUserConfirm; }).length;
       var failed = (items || []).filter(function (x) { return x.lastError && !x.needsUserConfirm; }).length;
       label.textContent = pendingCount === 1
         ? "1 in attesa di sincronizzazione"
-        : pendingCount + " in attesa di sincronizzazione";
+        : pendingCount ? pendingCount + " in attesa di sincronizzazione" : "Nessun invio in attesa";
       if (needs) label.textContent += " · " + needs + " da confermare";
       if (failed) label.textContent += " · " + failed + " da riprovare";
     }
+    if (pendingStatus) {
+      var reasons = [];
+      (items || []).forEach(function (item) {
+        var reason = item.needsUserConfirm ? "Conferma richiesta" : item.lastError ? queueFailureLabel(item.lastErrorKind || queueFailureKind(item.lastError,"unknown")) : "";
+        var line = reason ? queueItemLabel(item.action) + ": " + reason : "";
+        if (line && reasons.indexOf(line) < 0) reasons.push(line);
+      });
+      pendingStatus.textContent = [msg || (active ? "Sincronizzazione in corso…" : ""),reasons.slice(0,3).join(" · ")].filter(Boolean).join(" · ");
+    }
+    if (button) { button.hidden = !pendingCount; button.disabled = manual; button.textContent = manual ? "Invio…" : "Invia"; }
   }
   updateConnectionUi();
 }

@@ -22,8 +22,8 @@ android {
         // target 36 accenderebbe il back predittivo (onBackPressed non arriva più),
         // l'edge-to-edge obbligatorio e l'orientamento libero sugli schermi larghi.
         targetSdk 34
-        versionCode 62
-        versionName '1.0.61'
+        versionCode 63
+        versionName '1.0.62'
         buildConfigField 'String', 'START_URL', '"https://chrisquire80.github.io/palestra/"'
     }
 

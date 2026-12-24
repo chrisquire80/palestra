@@ -7,15 +7,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/training-profile.js?v=3.53.15"></script>
-  <script src="./assets/coach.js?v=3.53.15"></script>
-  <script src="./assets/enhancements.js?v=3.53.15"></script>
-  <script src="./assets/calc.js?v=3.53.15"></script>
-  <script src="./assets/data.js?v=3.53.15"></script>
-  <script src="./assets/dashboard.js?v=3.53.15"></script>
-  <script src="./assets/progress.js?v=3.53.15"></script>
-  <script src="./assets/trainer-report.js?v=3.53.15"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.15"></script>
+  <script src="./assets/training-profile.js?v=3.53.16"></script>
+  <script src="./assets/coach.js?v=3.53.16"></script>
+  <script src="./assets/enhancements.js?v=3.53.16"></script>
+  <script src="./assets/calc.js?v=3.53.16"></script>
+  <script src="./assets/data.js?v=3.53.16"></script>
+  <script src="./assets/dashboard.js?v=3.53.16"></script>
+  <script src="./assets/progress.js?v=3.53.16"></script>
+  <script src="./assets/trainer-report.js?v=3.53.16"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.16"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -64,8 +64,8 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.15">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.15">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.16">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.16">
 </head>
 <body>
   <div class="shell">
@@ -74,7 +74,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.15</span></h1>
+          <h1>Palestra <span class="ver">v3.53.16</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -102,8 +102,8 @@
       <button class="ghost" type="button" id="reloadApp">Aggiorna</button>
     </div>
     <div id="pendingBanner" class="banner" hidden>
-      <p id="pendingLabel">Salvataggi in attesa di sincronizzazione.</p>
-      <button class="ghost" type="button" data-action="flush">Invia</button>
+      <p><span id="pendingLabel">Salvataggi in attesa di sincronizzazione.</span><span id="pendingStatus" role="status" aria-live="polite"></span></p>
+      <button id="pendingSend" class="ghost" type="button" data-action="flush">Invia</button>
     </div>
     <div id="staleBanner" class="banner" hidden>
       <p id="staleBannerText"></p>
@@ -567,6 +567,7 @@
         mergeIntakeFromServer(state.intakeAdjust);
         try { localStorage.removeItem("palestra-intake-sync-off"); } catch (errAdj) {}
       }
+      if (state && Array.isArray(state.mealChecks)) state.mealChecks = normalizeMealChecks(state.mealChecks);
       data = state;
       cacheState(state);
       if (!keepDrafts) {
@@ -585,16 +586,50 @@
 
     function flushQueue(manual) {
       if (flushPromise) return flushPromise;
-      if (saving) return Promise.resolve();
-      if (!navigator.onLine) return Promise.resolve();
+      if (saving || !navigator.onLine) return Promise.resolve();
+      flushing = true;
+      updateQueueUi(loadQueue());
+      function finish() { flushPromise = null; flushing = false; updateQueueUi(loadQueue()); }
       flushPromise = withQueueFlushLock(function (shared) { return flushQueueNow(!!manual, shared); }).then(function (value) {
-        flushPromise = null;
-        return value;
+        finish(); return value;
       }, function (err) {
-        flushPromise = null;
-        throw err;
+        finish(); throw err;
       });
       return flushPromise;
+    }
+
+    var manualSyncBusy = false;
+    var queueSyncMessage = "";
+    var queueSyncMessageTimer = 0;
+    function setQueueSyncMessage(message, autoClear) {
+      clearTimeout(queueSyncMessageTimer);
+      queueSyncMessage = message;
+      updateQueueUi(loadQueue());
+      if (autoClear) queueSyncMessageTimer = setTimeout(function () { queueSyncMessage = ""; updateQueueUi(loadQueue()); }, 5000);
+    }
+    // A user click joins any automatic flush, then performs one explicit pass
+    // for the remaining items (including operations requiring confirmation).
+    async function requestManualFlush() {
+      if (manualSyncBusy) return;
+      if (!navigator.onLine) { setQueueSyncMessage("Sei offline: invio in attesa di connessione."); return; }
+      if (saving) { setQueueSyncMessage("Salvataggio in corso. Riprova tra poco."); return; }
+      manualSyncBusy = true;
+      setQueueSyncMessage(flushPromise ? "Sincronizzazione in corso. Poi riprovo gli invii rimanenti." : "Invio in corso…");
+      try {
+        if (flushPromise) { try { await flushPromise; } catch (err) {} }
+        if (!navigator.onLine) { setQueueSyncMessage("Connessione interrotta. Dati conservati; riprova online."); return; }
+        if (saving) { setQueueSyncMessage("Salvataggio in corso. Dati conservati; riprova tra poco."); return; }
+        if (loadQueue().length) {
+          setQueueSyncMessage("Invio in corso…");
+          await flushQueue(true);
+        }
+        var remaining = loadQueue();
+        setQueueSyncMessage(remaining.length ? "Non tutto sincronizzato. Gli invii rimanenti sono conservati." : "Sincronizzazione completata.", !remaining.length);
+      } catch (err) {
+        setQueueSyncMessage("Invio non riuscito. Riprova; nessun invio in attesa è stato scartato.");
+      } finally {
+        manualSyncBusy = false; updateQueueUi(loadQueue());
+      }
     }
 
     async function flushQueueNow(manual, shared) {
@@ -608,15 +643,15 @@
       var i;
       for (i = 0; i < items.length; i++) {
         var item = items[i];
-        if (item.needsUserConfirm && !manual) { next.push(item); continue; }
+        if ((item.needsUserConfirm || item.needsManualRetry) && !manual) { next.push(item); continue; }
         if (item.action === "saveMealCheck") {
-          if (!(await flushMealCheck(item))) next.push(item);
+          if (!(await flushMealCheck(item,manual))) next.push(item);
           continue;
         }
         try {
           var res = await rpc(item.action, item.payload);
           if (res && res.needsConfirm) {
-            if (!modalResolver) {
+            if (manual && !modalResolver) {
               var yes = await ask(res.message || "Confermi il salvataggio?");
               if (yes) {
                 item.payload.confirmDuplicate = true;
@@ -624,6 +659,8 @@
                 try {
                   res = await rpc(item.action, item.payload);
                 } catch (err2) {
+                  item.lastError = "Conferma non ricevuta";
+                  item.lastErrorKind = "network";
                   next.push(item);
                   continue;
                 }
@@ -639,11 +676,14 @@
             }
           }
           if (!res || res.ok !== true) {
-            item.lastError = (res && res.error) ? String(res.error) : "sync failed";
-            if (item.action === "saveIntakeAdjust" && intakeBackendMissing(item.lastError)) {
+            var refused = (res && res.error) ? String(res.error) : "";
+            item.lastErrorKind = queueFailureKind(refused,res && res.ok === false ? "rejected" : "unknown");
+            if (item.action === "saveIntakeAdjust" && intakeBackendMissing(refused)) {
               try { localStorage.setItem("palestra-intake-sync-off", "1"); } catch (errOff) {}
-              continue;
+              item.lastErrorKind = "unsupported";
             }
+            item.lastError = queueFailureLabel(item.lastErrorKind);
+            item.needsManualRetry = !!(res && res.ok === false) && item.lastErrorKind !== "network";
             next.push(item);
             continue;
           }
@@ -704,7 +744,7 @@
           }
           if (res.mealChecks || res.checks) {
             if (!data) data = {};
-            data.mealChecks = res.mealChecks || res.checks;
+            data.mealChecks = normalizeMealChecks(res.mealChecks || res.checks);
             cacheState(data);
           }
           if (res.mealPlan) {
@@ -723,15 +763,31 @@
             cacheState(data);
           }
         } catch (err) {
-          item.lastError = String(err && err.message ? err.message : err);
-          if (item.action === "saveIntakeAdjust" && intakeBackendMissing(item.lastError)) {
+          var failure = String(err && err.message ? err.message : err);
+          item.lastErrorKind = queueFailureKind(failure,"network");
+          if (item.action === "saveIntakeAdjust" && intakeBackendMissing(failure)) {
             try { localStorage.setItem("palestra-intake-sync-off", "1"); } catch (errOff2) {}
-            continue;
+            item.lastErrorKind = "unsupported";
           }
+          item.lastError = queueFailureLabel(item.lastErrorKind);
+          item.needsManualRetry = item.lastErrorKind === "unsupported" || item.lastErrorKind === "auth";
           next.push(item);
         }
       }
-      await settleQueue(items, next);
+      if (!(await settleQueue(items, next))) {
+        // The server may have applied changes but local queue settlement failed.
+        // Keep exact operations in RAM for recovery; do not claim they vanished.
+        items.forEach(function (item) {
+          if (!queueMem.some(function (current) { return queueItemKey(current) === queueItemKey(item); })) {
+            item.lastErrorKind = "storage";
+            item.lastError = queueFailureLabel("storage");
+            item.needsManualRetry = true;
+            queueMem.push(item);
+            queueLocalWrites[queueItemKey(item)] = item;
+          }
+        });
+        updateQueueUi(queueMem);
+      }
       if (items.some(function (item) { return item.action === "saveMealCheck"; })) invalidateViews();
       flushing = false;
       if (view !== "loading") render(true);
@@ -2094,7 +2150,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.15</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.16</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -2634,9 +2690,9 @@
       // Do not infer nutrition from a legacy queue record or another day's plan.
       if (!n || !item.mealNative) return;
       try {
-        if (p.done && item.mealNutrition && typeof n.writeNutrition === "function") {
+        if (mealCheckDone(p.done) === true && item.mealNutrition && typeof n.writeNutrition === "function") {
           n.writeNutrition(JSON.stringify(item.mealNutrition));
-        } else if (!p.done && typeof n.deleteNutrition === "function") {
+        } else if (mealCheckDone(p.done) === false && typeof n.deleteNutrition === "function") {
           n.deleteNutrition(mealNutritionRecordId(p.meal,p.date));
         }
       } catch (err) {} // Optional Health Connect export, not a confirmation of native success.
@@ -6224,7 +6280,7 @@
       var date = dateIso || (data && data.today) || "";
       var i;
       for (i = 0; i < checks.length; i++) {
-        if (checks[i].date === date && checks[i].meal === mealName && checks[i].done) return true;
+        if (mealCheckDate(checks[i].date) === date && checks[i].meal === mealName && mealCheckDone(checks[i].done) === true) return true;
       }
       return false;
     }
@@ -9189,7 +9245,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.15</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.16</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -10454,7 +10510,7 @@
       if (action === "native-exact") { try { var na = nativeV3(); if (na && na.openExactAlarmSettings) na.openExactAlarmSettings(); } catch (errA) {} return; }
       if (action === "cfg-paste") { cfgPaste_(); return; }
       if (action === "cfg-use") { cfgUse_(); return; }
-      if (action === "flush") { flushQueue(true); return; }
+      if (action === "flush") { requestManualFlush(); return; }
       if(action==="start-session"){markSessionStart("explicit");render(true);return;}
       if (action === "jump-exercise") { var node=document.querySelector('.editor-operational [data-ex-card="'+Number(button.dataset.ex)+'"]'); if(node)node.scrollIntoView({block:"start",behavior:"smooth"}); return; }
       if (action === "pick") { selected = button.dataset.code; errorText = ""; render(true); return; }
@@ -10624,7 +10680,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.15", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.16", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10764,7 +10820,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.15");
+          window.PalestraEnhancements.openChangelogModal("v3.53.16");
         }
         return;
       }
@@ -11079,7 +11135,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.15"
+          version: "v3.53.16"
         });
         return;
       }
@@ -11099,7 +11155,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.15"
+          version: "v3.53.16"
         });
         return;
       }
@@ -11504,11 +11560,39 @@
       return "mealcheck-" + date + "-" + String(meal || "").replace(/\s+/g, "-").slice(0, 60);
     }
 
+    function mealCheckDate(value) {
+      var str = String(value == null ? "" : value).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+      // Sheets can serialize dates as ISO timestamps, including midnight Rome.
+      if (!/^\d{4}-\d{2}-\d{2}T/.test(str)) return "";
+      var at = Date.parse(str);
+      if (!Number.isFinite(at)) return "";
+      var parts = new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(at));
+      var date = {}; parts.forEach(function (part) { date[part.type] = part.value; });
+      return date.year + "-" + date.month + "-" + date.day;
+    }
+    function mealCheckDone(value) {
+      if (value === true || value === 1 || /^(true|1)$/i.test(String(value).trim())) return true;
+      if (value === false || value === 0 || /^(false|0)$/i.test(String(value).trim())) return false;
+      return null;
+    }
+    function normalizeMealChecks(checks) {
+      return (Array.isArray(checks) ? checks : []).map(function (entry) {
+        if (!entry || !entry.meal) return null;
+        var date = mealCheckDate(entry.date), done = mealCheckDone(entry.done);
+        return date && done !== null ? Object.assign({},entry,{date:date,done:done}) : null;
+      }).filter(Boolean);
+    }
+    function mealCheckMatches(checks,p) {
+      var rows = checks.filter(function (c) { return c && mealCheckDate(c.date) === p.date && c.meal === p.meal; });
+      return rows.length === 0 ? !p.done : rows.length === 1 && mealCheckDone(rows[0].done) === p.done;
+    }
+
     // The local mealChecks list represents server-confirmed data only.
     function setConfirmedMealCheck(date, meal, done, requestId) {
       if (!data) return false;
       var previous = data.mealChecks;
-      var checks = (previous || []).filter(function (c) { return c.date !== date || c.meal !== meal; });
+      var checks = (previous || []).filter(function (c) { return mealCheckDate(c.date) !== date || c.meal !== meal; });
       checks.push({date:date,meal:meal,done:done,id:requestId});
       data.mealChecks = checks;
       if (!cacheState(data)) { data.mealChecks = previous; return false; }
@@ -11527,7 +11611,7 @@
       var key = mealCheckId(date,meal), pending = pendingMealCheck(date,meal), done = mealIsDone(meal,date);
       var busy = !!mealCheckBusy[key] || !!pending || !queueHydrated;
       var label = done ? "✓ Consumato · annulla" : "Segna pasto";
-      var status = pending ? (pending.lastError ? "Sincronizzazione da riprovare" : "In attesa di conferma") :
+      var status = pending ? (pending.lastError ? queueFailureLabel(pending.lastErrorKind || queueFailureKind(pending.lastError,"unknown")) : "In attesa di conferma") :
         mealCheckBusy[key] ? "Salvataggio in corso" : mealCheckFailures[key] || "";
       return '<button type="button" class="secondary meal-check" data-action="meal-confirm" data-meal="' + esc(meal) + '" aria-label="' + esc(label + ": " + meal) + '" aria-pressed="' + (done?"true":"false") + '"' + (busy?' disabled':'') + '>' + label + '</button>' +
         (status ? '<p class="muted" role="status">' + esc(status) + '</p>' : '');
@@ -11536,50 +11620,65 @@
     // Meal mutations share the existing durable, serial queue, online and offline.
     // Store definitive server outcome before any optional native side effect. A
     // lost response is ambiguous: keep the exact request, do not mark as consumed.
-    async function flushMealCheck(item) {
-      var p = item.payload, key = mealCheckId(p.date,p.meal);
+    async function flushMealCheck(item,manual) {
+      var p = item.payload || {}, key = mealCheckId(p.date,p.meal);
+      function hold(kind,manualOnly) {
+        item.lastErrorKind = kind; item.lastError = queueFailureLabel(kind);
+        item.needsManualRetry = !!manualOnly || kind === "auth" || kind === "unsupported" || kind === "invalid" || kind === "storage";
+        invalidateViews(); return false;
+      }
       try {
-        if (!item.mealOutcome) {
-          if (!(await persistQueueChanges([item],[]))) {
-            item.lastError = "Richiesta non salvata sul dispositivo";
-            return false;
+        if (!p.date || !p.meal || mealCheckDone(p.done) === null) return hold("invalid",true);
+        // Keep the original payload/id unchanged for an exact retry.
+        var desired = Object.assign({},p,{done:mealCheckDone(p.done)});
+        if (item.mealOutcome === "rejected") {
+          if (!manual) return hold("rejected",true);
+          delete item.mealOutcome;
+        }
+        if (item.mealOutcome === "verify") {
+          // A successful write response contradicted its returned rows: never
+          // automatically write it again. Obtain read-only authoritative data.
+          var fresh = await rpc("getState");
+          var freshState = fresh && (fresh.state || fresh);
+          var rows = freshState && freshState.mealChecks;
+          var readable = fresh && fresh.ok !== false && !fresh.error && Array.isArray(rows);
+          // A missing check proves an uncheck only for the date the returned
+          // state covers; older records may be outside the server's window.
+          var coversMeal = readable && (rows.some(function (c) { return c && mealCheckDate(c.date) === desired.date && c.meal === desired.meal; }) || mealCheckDate(freshState.today) === desired.date);
+          if (coversMeal && mealCheckMatches(rows,desired)) {
+            item.mealOutcome = "accepted";
+          } else {
+            if (!manual || !readable) return hold("conflict",true);
+            if (!(await ask("Il server non conferma ancora la modifica del pasto del " + desired.date + ". Vuoi inviare di nuovo la richiesta conservata?"))) return hold("conflict",true);
+            delete item.mealOutcome;
           }
+        }
+        if (!item.mealOutcome) {
+          if (!(await persistQueueChanges([item],[]))) return hold("storage",true);
           var res = await rpc("saveMealCheck",p);
-          if (res && res.ok === false) item.mealOutcome = "rejected";
-          else if (res && res.ok === true) {
+          if (res && res.ok === false) {
+            item.mealOutcome = "rejected";
+            hold(queueFailureKind(res.error,"rejected"),true);
+            await persistQueueChanges([item],[]);
+            return false;
+          } else if (res && res.ok === true) {
             var checks = Array.isArray(res.mealChecks) ? res.mealChecks : (Array.isArray(res.checks) ? res.checks : null);
-            if (checks) {
-              var match = checks.filter(function (c) { return c.date === p.date && c.meal === p.meal; });
-              if (match.length > 1 || (match.length === 0 && p.done) || (match.length === 1 && !!match[0].done !== !!p.done)) {
-                throw new Error("Conferma del pasto non verificabile");
-              }
+            if (checks && !mealCheckMatches(checks,desired)) {
+              item.mealOutcome = "verify";
+              hold("conflict",true);
+              await persistQueueChanges([item],[]);
+              return false;
             }
             item.mealOutcome = "accepted";
-          } else throw new Error("Risposta del pasto non verificabile");
+          } else return hold("unknown",false);
         }
-        if (!(await persistQueueChanges([item],[]))) {
-          item.lastError = "Conferma non salvata sul dispositivo";
-          return false;
-        }
-        if (item.mealOutcome === "rejected") {
-          mealCheckFailures[key] = "Salvataggio rifiutato. Riprova.";
-          showErrorToast(mealCheckFailures[key]);
-          invalidateViews();
-          return true;
-        }
-        if (!setConfirmedMealCheck(p.date,p.meal,!!p.done,p.requestId)) {
-          item.lastError = "Conferma non salvata sul dispositivo";
-          return false;
-        }
-        // No other request can be sent by this queue until this one settles.
+        if (!(await persistQueueChanges([item],[]))) return hold("storage",true);
+        if (!setConfirmedMealCheck(p.date,p.meal,desired.done,p.requestId)) return hold("storage",true);
         delete mealCheckFailures[key];
         dispatchConfirmedMealNutrition(item);
         return true;
       } catch (err) {
-        // Do not retain potentially sensitive server error strings in the queue.
-        item.lastError = "Conferma non ricevuta. Riprova online.";
-        invalidateViews();
-        return false;
+        return hold(queueFailureKind(err && err.message,item.mealOutcome === "verify"?"conflict":"network"),item.mealOutcome === "verify");
       }
     }
 
@@ -12168,7 +12267,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.15");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.16");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

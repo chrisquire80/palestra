@@ -108,7 +108,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.15');
+      localStorage.setItem('palestra-seen-version', 'v3.53.16');
       localStorage.setItem('palestra-reminders',JSON.stringify({version:2,training:{enabled:false,days:[1,3,5],time:'18:30'},weighIn:{enabled:true,time:'07:30',freq:'daily',day:1},stale:{enabled:true,days:4},plan:{enabled:true},calendarSync:false}));
     });
 
