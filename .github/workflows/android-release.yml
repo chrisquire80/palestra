@@ -2,19 +2,12 @@ name: Android Build & Release
 
 on:
   push:
-    tags:
-      - 'android-v*'
-  pull_request:
-    paths:
-      - 'android/**'
-      - '.github/workflows/android-release.yml'
-  workflow_dispatch:
-    inputs:
-      create_release:
-        description: 'Pubblica GitHub Release con APK firmato (richiede i secret di firma)'
-        required: false
-        default: false
-        type: boolean
+    branches:
+      - 'release/android-1.0.61'
+
+concurrency:
+  group: release-android-1.0.61
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -29,6 +22,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: 'aae2ecf38d07c077843d7ed12065698cb9d78ba4'
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -65,6 +60,9 @@ jobs:
             echo "Secret di firma non configurati: verra' generato un APK release non firmato per verifica."
           fi
 
+      - name: Confirm exact approved source
+        run: test "$(git rev-parse HEAD)" = "aae2ecf38d07c077843d7ed12065698cb9d78ba4"
+
       - name: Run unit tests
         run: ./gradlew testReleaseUnitTest
 
@@ -74,6 +72,7 @@ jobs:
       - name: Prepare APK artifact
         id: apk
         run: |
+          set -euo pipefail
           VERSION=$(grep -E "versionName\s+'" app/build.gradle | head -n1 | sed -E "s/.*'([^']+)'.*/\1/")
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
             SRC="app/build/outputs/apk/release/app-release.apk"
@@ -88,7 +87,20 @@ jobs:
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
             APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
             test -n "$APKSIGNER"
-            "$APKSIGNER" verify --print-certs "$DEST"
+            CERTS=$("$APKSIGNER" verify --print-certs "$DEST")
+            CERT=$(printf '%s\n' "$CERTS" | sed -n 's/^.*certificate SHA-256 digest: //p')
+            test "$CERT" = "18d90cf2bdf8c9ecb1bb9eaa4902c2ced2b598688b9871fcd3a16fe123ff86aa"
+            PREV="$RUNNER_TEMP/palestra-previous.apk"
+            curl --fail --silent --show-error --location --retry 3 "https://github.com/chrisquire80/palestra/releases/download/android-v1.0.60/palestra-1.0.60.apk" --output "$PREV"
+            printf '%s  %s\n' '744606a0d14d4eb4f81f055ec012d91d10be090d39dfe757ecee23d39440d383' "$PREV" | sha256sum --check
+            PREV_CERT=$("$APKSIGNER" verify --print-certs "$PREV" | sed -n 's/^.*certificate SHA-256 digest: //p')
+            test "$CERT" = "$PREV_CERT"
+            echo "Certificate matches verified Palestra 1.0.60: $CERT"
+            AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)
+            test -n "$AAPT"
+            PACKAGE=$("$AAPT" dump badging "$DEST" | sed -n '/^package: /p')
+            echo "$PACKAGE"
+            [[ "$PACKAGE" == *"name='app.palestra.coach'"* && "$PACKAGE" == *"versionCode='62'"* && "$PACKAGE" == *"versionName='1.0.61'"* ]]
           fi
           printf '%s  %s\n' "$SHA" "$(basename "$DEST")" > "$DEST.sha256"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -106,16 +118,37 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: >-
-          steps.signing.outputs.signed == 'true' &&
-          (startsWith(github.ref, 'refs/tags/android-v') || inputs.create_release == true)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          test "${{ steps.signing.outputs.signed }}" = "true"
+          test "${{ steps.apk.outputs.version }}" = "1.0.61"
+          test "$(gh api repos/${{ github.repository }}/branches/main --jq .commit.sha)" = "aae2ecf38d07c077843d7ed12065698cb9d78ba4"
           TAG="android-v${{ steps.apk.outputs.version }}"
+          test "$(gh api repos/${{ github.repository }}/releases/latest --jq .tag_name)" = "android-v1.0.60"
+          if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag $TAG già esistente. Rilascio annullato."
+            exit 1
+          else
+            STATUS=$?
+            test "$STATUS" -eq 2
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::error::Release $TAG già esistente. Incrementare la versione prima di pubblicare nuovamente."
             exit 1
           else
-            gh release create "$TAG" "${{ steps.apk.outputs.path }}" "${{ steps.apk.outputs.path }}.sha256"               --title "Palestra Android ${{ steps.apk.outputs.version }}"               --generate-notes
+            gh release create "$TAG" "${{ steps.apk.outputs.path }}" "${{ steps.apk.outputs.path }}.sha256"               --target "aae2ecf38d07c077843d7ed12065698cb9d78ba4" --latest --title "Palestra Android ${{ steps.apk.outputs.version }}"               --generate-notes
           fi
+
+      - name: Verify published release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG=android-v1.0.61
+          test "$(gh api repos/${{ github.repository }}/git/ref/tags/$TAG --jq .object.sha)" = "aae2ecf38d07c077843d7ed12065698cb9d78ba4"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/verify" --pattern 'palestra-1.0.61.apk*'
+          cd "$RUNNER_TEMP/verify"
+          sha256sum --check palestra-1.0.61.apk.sha256
+          cmp palestra-1.0.61.apk "${{ steps.apk.outputs.path }}"
+          gh api "repos/${{ github.repository }}/releases/latest" | jq -e --arg tag "$TAG" --arg name 'palestra-1.0.61.apk' '.tag_name == $tag and (.draft | not) and (.prerelease | not) and any(.assets[]; .name == $name)'
