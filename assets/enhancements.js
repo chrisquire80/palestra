@@ -735,6 +735,7 @@
       restHtml + '<p data-focus-rest-done class="focus-rest-done muted" role="status"'+(restInfo&&restInfo.finished?'':' hidden')+'>Recupero finito</p>'+
       '<div class="focus-set-content"><p class="muscle">' + escHtml(ex.muscle || "Esercizio") + (ex.superset ? (' · Superset ' + escHtml(ex.superset)) : '') + '</p>' +
       '<h2 class="focus-title" tabindex="-1">' + escHtml(ex.name) + '</h2>' +
+      (typeof window !== 'undefined' && window.PalestraExerciseGuide ? window.PalestraExerciseGuide.renderPreviewHtml(ex.name) : '') +
       '<div class="focus-set-row"><span class="focus-set-badge tabular-nums">Serie ' + (setIdx + 1) + ' di ' + (ex.sets ? ex.sets.length : 1) + '</span>' + cmpHtml + '</div>' +
       '<div class="focus-metrics'+(cardio?' is-cardio':'')+'">'+kgBlock +
       '<div class="focus-metric"><span class="focus-lbl">' + (cardio ? 'Minuti' : 'Ripetizioni') + '</span>' +
@@ -1286,6 +1287,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.17",date:"28 dicembre 2026",title:"Guida esercizi",items:["Dimostrazioni animate originali con riproduzione, pausa e fasi manuali.","Mappa muscolare, tecnica e collegamento dalla modalità Focus.","Guide disponibili offline; carichi, serie, recuperi e media personali invariati."]},
     {version:"v3.53.16",date:"24 dicembre 2026",title:"Invio e sincronizzazione",items:["Invia mostra lo stato del tentativo e il motivo dell’attesa.","Gli invii non confermati restano conservati e riprovabili.","Compatibilità con le date e i valori dei pasti restituiti dal foglio."]},
     {version:"v3.53.15",date:"24 dicembre 2026",title:"Pasti: conferma affidabile",items:["Le spunte dei pasti cambiano soltanto dopo la conferma del server.","Offline: richiesta in attesa, non conteggiata come confermata.","Health Connect riceve solo modifiche confermate; gli errori non alterano la spunta."]},
     {version:"v3.53.14",date:"23 dicembre 2026",title:"Palestra Focus",items:["Serie: carico e ripetizioni più leggibili, pulsante Fatto sempre raggiungibile.","Dischi: illustrazione della combinazione calcolata dopo conferma del bilanciere libero.","Recupero: anello del tempo reale e prossima serie, con regolazioni e salto del timer.","Record: traguardo di carico da storico confermato a parità di ripetizioni."]},
