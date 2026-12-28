@@ -7,15 +7,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/training-profile.js?v=3.53.16"></script>
-  <script src="./assets/coach.js?v=3.53.16"></script>
-  <script src="./assets/enhancements.js?v=3.53.16"></script>
-  <script src="./assets/calc.js?v=3.53.16"></script>
-  <script src="./assets/data.js?v=3.53.16"></script>
-  <script src="./assets/dashboard.js?v=3.53.16"></script>
-  <script src="./assets/progress.js?v=3.53.16"></script>
-  <script src="./assets/trainer-report.js?v=3.53.16"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.16"></script>
+  <script src="./assets/training-profile.js?v=3.53.17"></script>
+  <script src="./assets/coach.js?v=3.53.17"></script>
+  <script src="./assets/exercise-guide.js?v=3.53.17"></script>
+  <script src="./assets/enhancements.js?v=3.53.17"></script>
+  <script src="./assets/calc.js?v=3.53.17"></script>
+  <script src="./assets/data.js?v=3.53.17"></script>
+  <script src="./assets/dashboard.js?v=3.53.17"></script>
+  <script src="./assets/progress.js?v=3.53.17"></script>
+  <script src="./assets/trainer-report.js?v=3.53.17"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.17"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -64,8 +65,9 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.16">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.16">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.17">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.17">
+  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.17">
 </head>
 <body>
   <div class="shell">
@@ -74,7 +76,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.16</span></h1>
+          <h1>Palestra <span class="ver">v3.53.17</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -276,6 +278,9 @@
     var howtoName = "";
     var howtoVideoDraft = "";
     var howtoPhotoUrl = "";
+    var howtoGeneration = 0;
+    var howtoReturnFocus = false;
+    var howtoFocusScroll = 0;
     var recordFilter = "all";
     var recordDetailName = "";
     var detailReturnView = "records";
@@ -446,7 +451,16 @@
       }
       if (view === "report") { view = reportReturnView || "history"; errorText = ""; render(); return; }
       if (view === "settings") { view = "editor"; errorText = ""; render(); return; }
-      if (view === "howto") { view = "editor"; howtoName = ""; errorText = ""; render(); window.scrollTo(0, editorScrollY); return; }
+      if (view === "howto") {
+        var returningFocus = howtoReturnFocus;
+        clearHowtoState(false);
+        view = "editor"; errorText = ""; viewNeedsPaint.editor = true; render();
+        if (returningFocus && guidedDialog()) {
+          guidedDialog().scrollTop = howtoFocusScroll;
+          focusGuidedElement(guidedDialog().querySelector('.eg-preview') || guidedDialog().querySelector('.focus-title'));
+        } else window.scrollTo(0, editorScrollY);
+        return;
+      }
       if (view === "record-detail") {
         recordDetailName = "";
         view = detailReturnView || "records";
@@ -2150,7 +2164,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.16</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.17</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -3623,6 +3637,7 @@
       focusGuidedElement(same || dialog.querySelector(dialog.classList.contains("is-resting")?".focus-rest-title":".focus-title") || dialog);
     }
     document.addEventListener("keydown", function(event){
+      if (view === "howto" && event.key === "Escape") { event.preventDefault(); goBackFromView(); return; }
       var dialog=guidedDialog();
       if (!dialog) return;
       var nested = document.getElementById("modal");
@@ -3646,6 +3661,9 @@
       }
     });
     function render(keepScroll) {
+      if (view !== "howto" && howtoName) clearHowtoState(true);
+      if (view === "howto" && window.PalestraExerciseGuide && window.PalestraExerciseGuide.findGuide(howtoName)) document.documentElement.setAttribute("data-exercise-guide-view", "1");
+      else document.documentElement.removeAttribute("data-exercise-guide-view");
       usageTrack(view);
       var previousGuided = document.querySelector(".focus-overlay:not([hidden])");
       var activeGuided = document.activeElement;
@@ -3702,6 +3720,7 @@
         viewNeedsPaint[view] = false;
       }
       syncGuidedDialog(previousGuided, guidedKey);
+      if (window.PalestraExerciseGuide) window.PalestraExerciseGuide.mount(view === "howto" && viewRoots.howto ? viewRoots.howto.querySelector('[data-exercise-guide]') : null);
       syncNav();
       paintTimer();
       updateQueueUi(loadQueue());
@@ -8190,20 +8209,18 @@
     }
 
     async function loadHowtoPhoto(name) {
-      howtoPhotoUrl = "";
+      var db;
       try {
-        var db = await openPhotoDb();
+        db = await openPhotoDb();
         var blob = await new Promise(function (resolve, reject) {
           var tx = db.transaction("photos", "readonly");
           var get = tx.objectStore("photos").get(name);
           get.onsuccess = function () { resolve(get.result || null); };
           get.onerror = function () { reject(get.error); };
         });
-        db.close();
-        if (blob) howtoPhotoUrl = URL.createObjectURL(blob);
-      } catch (err) {
-        howtoPhotoUrl = "";
-      }
+        return blob || null;
+      } catch (err) { return null; }
+      finally { if (db) db.close(); }
     }
 
     async function storeHowtoPhoto(name, blob) {
@@ -8257,20 +8274,36 @@
       });
     }
 
-    async function openHowto(name) {
-      if (!name) return;
-      if (howtoPhotoUrl) {
-        try { URL.revokeObjectURL(howtoPhotoUrl); } catch (err) {}
-        howtoPhotoUrl = "";
+    function clearHowtoState(closeFocus) {
+      ++howtoGeneration;
+      if (window.PalestraExerciseGuide) window.PalestraExerciseGuide.unmount();
+      if (howtoPhotoUrl) { try { URL.revokeObjectURL(howtoPhotoUrl); } catch (err) {} }
+      howtoPhotoUrl = ""; howtoName = ""; howtoVideoDraft = "";
+      if (closeFocus && howtoReturnFocus) {
+        focusModeOpen = false;
+        try { if (window.PalestraNative && typeof window.PalestraNative.setFocusMode === "function") window.PalestraNative.setFocusMode(false); } catch (err) {}
+        viewNeedsPaint.editor = true;
       }
+      howtoReturnFocus = false;
+    }
+
+    async function openHowto(name, fromFocus) {
+      if (!name) return;
+      clearHowtoState(false);
+      var generation = howtoGeneration;
+      howtoReturnFocus = !!fromFocus && focusModeOpen;
+      howtoFocusScroll = howtoReturnFocus && guidedDialog() ? guidedDialog().scrollTop : 0;
       editorScrollY = window.scrollY || 0;
       howtoName = name;
       var media = exerciseMediaOf(name);
       howtoVideoDraft = media && media.videoUrl ? media.videoUrl : "";
       errorText = "";
-      view = "howto";
-      await loadHowtoPhoto(name);
-      render();
+      view = "howto"; viewNeedsPaint.howto = true;
+      render(); // Show the local guide immediately; photos are optional.
+      focusGuidedElement(viewRoots.howto && viewRoots.howto.querySelector('h2'));
+      var blob = await loadHowtoPhoto(name);
+      if (view !== "howto" || howtoName !== name || howtoGeneration !== generation) return;
+      if (blob) { howtoPhotoUrl = URL.createObjectURL(blob); render(true); }
     }
 
     function paintHowto() {
@@ -8286,7 +8319,7 @@
       } else if (!online) {
         videoBlock = '<p class="muted">Per il video serve la connessione.</p><p><a class="text-btn" href="' + esc(parsed.open) + '" target="_blank" rel="noopener">Apri su ' + (parsed.kind === "vimeo" ? "Vimeo" : "YouTube") + " quando sei online</a></p>";
       } else {
-        videoBlock = '<div class="howto-frame"><iframe src="' + esc(parsed.src) + '" title="Video: ' + esc(name) + '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>' +
+        videoBlock = '<div class="howto-frame"><iframe src="' + esc(parsed.src) + '" title="Video: ' + esc(name) + '" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>' +
           '<p><a href="' + esc(parsed.open) + '" target="_blank" rel="noopener">Apri su ' + (parsed.kind === "vimeo" ? "Vimeo" : "YouTube") + "</a></p>";
       }
       var photoBlock = "";
@@ -8295,9 +8328,12 @@
       } else if (media && media.photoUrl && online) {
         photoBlock = '<div class="howto-photo"><img alt="Foto di riferimento per ' + esc(name) + '" src="' + esc(media.photoUrl) + '"></div>';
       }
-      return '<section class="history"><div class="history-top"><h2>Come si fa</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
+      var guide = window.PalestraExerciseGuide ? window.PalestraExerciseGuide.renderGuideHtml(name) : "";
+      return '<section class="history eg-howto"><div class="history-top"><h2 tabindex="-1">Guida esercizio</h2><button class="ghost" type="button" data-action="back">Chiudi</button></div>' +
         "<h3>" + esc(name) + "</h3>" +
         (errorText ? '<p class="alert">' + esc(errorText) + "</p>" : "") +
+        guide +
+        (guide ? '<button class="primary eg-howto-return" type="button" data-action="back">' + (howtoReturnFocus ? 'Torna alla serie' : 'Torna alla scheda') + '</button><details class="card eg-media-details" data-keep-open="exercise-media"><summary>Video e foto personali</summary>' : '<p class="muted">Guida animata non disponibile per questa voce. Puoi usare i tuoi video e le tue foto.</p>') +
         videoBlock +
         photoBlock +
         '<p class="limit-note">La foto che scatti o scegli dal telefono resta solo su questo telefono, non viene caricata sul foglio (Google Drive richiederebbe nuovi permessi).</p>' +
@@ -8309,7 +8345,7 @@
         '<input id="howtoCamera" type="file" accept="image/*" capture="environment" hidden>' +
         '<input id="howtoGallery" type="file" accept="image/*" hidden>' +
         '<div class="form-grid"><label>Link del video<input id="howtoVideo" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" value="' + esc(videoUrl) + '"></label>' +
-        '<button class="primary" type="button" data-action="howto-save-video"' + (saving ? " disabled" : "") + ">" + (saving ? "Salvo…" : "Salva il link sul foglio") + "</button></div></section>";
+        '<button class="primary" type="button" data-action="howto-save-video"' + (saving ? " disabled" : "") + ">" + (saving ? "Salvo…" : "Salva il link sul foglio") + "</button></div>" + (guide ? "</details>" : "") + "</section>";
     }
 
     async function saveHowtoVideo() {
@@ -8353,9 +8389,11 @@
       var file = input.files && input.files[0];
       input.value = "";
       if (!file || !howtoName) return;
+      var name = howtoName, generation = howtoGeneration;
       try {
         var blob = await resizeImageBlob(file, 800);
-        await storeHowtoPhoto(howtoName, blob);
+        await storeHowtoPhoto(name, blob);
+        if (view !== "howto" || howtoName !== name || howtoGeneration !== generation) return;
         if (howtoPhotoUrl) {
           try { URL.revokeObjectURL(howtoPhotoUrl); } catch (err) {}
         }
@@ -8363,6 +8401,7 @@
         errorText = "Foto salvata solo su questo telefono.";
         render(true);
       } catch (err) {
+        if (view !== "howto" || howtoName !== name || howtoGeneration !== generation) return;
         errorText = (err && err.message) || "Non sono riuscito a salvare la foto.";
         render(true);
       }
@@ -9245,7 +9284,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.16</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.17</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -10122,7 +10161,7 @@
         return;
       }
       if (action === "theme") { applyTheme(button.getAttribute("data-theme") || "auto"); render(true); return; }
-      if (action === "howto") { openHowto(button.getAttribute("data-name") || ""); return; }
+      if (action === "howto") { openHowto(button.getAttribute("data-name") || "", !!button.closest(".focus-overlay")); return; }
       if (action === "howto-open") { return; }
       if (action === "howto-save-video") { saveHowtoVideo(); return; }
       if (action === "howto-photo-remove") { removeHowtoPhoto(); return; }
@@ -10680,7 +10719,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.16", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.17", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10820,7 +10859,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.16");
+          window.PalestraEnhancements.openChangelogModal("v3.53.17");
         }
         return;
       }
@@ -11135,7 +11174,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.16"
+          version: "v3.53.17"
         });
         return;
       }
@@ -11155,7 +11194,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.16"
+          version: "v3.53.17"
         });
         return;
       }
@@ -12267,7 +12306,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.16");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.17");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

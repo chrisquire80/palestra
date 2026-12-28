@@ -1,0 +1,51 @@
+/* Guida esercizi: palette coerente con Palestra, figure locali sullo stesso stage neutro. */
+.eg-guide { --eg-primary:#c9f33a; --eg-secondary:#839d4e; display:grid;gap:12px;min-width:0;overflow:hidden;padding:clamp(12px,4vw,20px); }
+html[data-theme="light"] .eg-guide {--eg-primary:#418218;--eg-secondary:#a1ae6d;}
+.eg-guide p,.eg-guide h3 {margin:0;overflow-wrap:anywhere;}
+.eg-kicker {font-size:var(--fs-xs);font-weight:850;letter-spacing:.07em;color:var(--chalk-text);}
+.eg-variant {font-size:var(--fs-sm);}
+.eg-stage {display:grid;place-items:center;min-width:0;aspect-ratio:360/236;border-radius:20px;overflow:hidden;background:radial-gradient(ellipse at 48% 35%,#343f32 0,#202a20 45%,#111811 100%);border:1px solid var(--line);}
+.eg-scene {display:block;width:100%;height:auto;max-height:100%;}
+.eg-play-row {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;}
+.eg-play-row .eg-play {min-width:44px;min-height:44px;padding:.65rem .9rem;font-size:var(--fs-sm);white-space:normal;}
+.eg-range {min-width:0;display:grid;align-items:center;min-height:44px;}
+.eg-range input {width:100%;min-width:0;min-height:44px;accent-color:var(--chalk-text);cursor:pointer;}
+.eg-poses {display:grid;grid-template-columns:1fr minmax(0,1.2fr) 1fr;align-items:center;text-align:center;gap:6px;}
+.eg-poses button {min-height:44px;padding:4px;min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:var(--fs-xs);}
+.eg-poses span {font-size:var(--fs-xs);color:var(--muted);overflow-wrap:anywhere;}
+.eg-note {font-size:var(--fs-xs);line-height:1.55;}
+.eg-muscles {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:center;gap:12px;padding:12px;background:var(--card-2);border:1px solid var(--line);border-radius:16px;}
+.eg-map {display:grid;grid-template-columns:1fr 1fr;gap:5px;min-width:0;}
+.eg-map svg {display:block;width:100%;max-height:155px;}
+.eg-body {fill:#8a9590;stroke:#4e5e55;stroke-width:.7;}
+.eg-muscle-base {fill:#b8c2bb;stroke:#68766d;stroke-width:.7;}
+.eg-muscle-primary {fill:var(--eg-primary);stroke:#51691a;stroke-width:.7;}
+.eg-muscle-secondary {fill:var(--eg-secondary);stroke:#5f713c;stroke-width:.7;}
+.eg-legend {display:grid;gap:10px;min-width:0;}
+.eg-legend p {font-size:var(--fs-sm);line-height:1.45;}
+.eg-dot {display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:baseline;}
+.eg-primary {background:var(--eg-primary);}.eg-secondary {background:var(--eg-secondary);}
+.eg-technique {display:grid;gap:8px;}.eg-technique h3 {font-size:var(--fs-md);}
+.eg-technique ol,.eg-technique ul {margin:0;padding:0 0 0 1.22rem;display:grid;gap:6px;line-height:1.48;font-size:var(--fs-sm);}
+.eg-technique ol li::marker {color:var(--chalk-text);font-weight:800;}.eg-technique ul li::marker {color:var(--warn,#e2ad5c);}
+.eg-preview {display:grid;grid-template-columns: minmax(0,88px) minmax(0,1fr) auto;align-items:center;text-align:left;gap:10px;background:var(--card-2);border:1px solid var(--line);border-radius:16px;color:var(--ink);padding:6px 12px 6px 6px;min-height:64px;width:100%;min-width:0;cursor:pointer;}
+.eg-preview .eg-thumb {display:grid;place-items:center;border-radius:11px;background:radial-gradient(ellipse,#344032,#182219);overflow:hidden;min-width:0;}
+.eg-preview-copy {display:grid;gap:2px;min-width:0;overflow-wrap:anywhere;}.eg-preview-copy b {font-size:var(--fs-sm);}.eg-preview-copy small {color:var(--muted);font-size:var(--fs-xs);}
+.eg-preview > span:last-child {color:var(--chalk-text);font-size:1.5rem;}
+.eg-preview:focus-visible,.eg-guide :focus-visible {outline:3px solid var(--chalk-text);outline-offset:3px;}
+.eg-howto-return {margin-top:12px;width:100%;min-height:48px;}
+.eg-media-details {margin-top:14px;padding:12px;}.eg-media-details summary {min-height:44px;cursor:pointer;display:flex;align-items:center;font-weight:700;}
+@media (max-width:360px) {.eg-play-row{grid-template-columns:1fr;} .eg-muscles{grid-template-columns:1fr;} .eg-map{max-width:220px;justify-self:center;} .eg-legend{grid-template-columns:1fr 1fr;} .eg-preview{grid-template-columns:64px minmax(0,1fr) auto;gap:8px;}}
+@media (prefers-reduced-motion:reduce) {.eg-guide *, .eg-preview *{animation:none!important;transition:none!important;}}
+/* This detail has explicit return navigation, so the bottom tabs never cover the demo. */
+html[data-exercise-guide-view] .tabbar {display:none!important;}
+html[data-exercise-guide-view] .shell {padding-bottom:calc(30px + env(safe-area-inset-bottom));}
+.eg-howto .history-top {align-items:center;margin-top:8px;gap:8px;}
+.eg-howto .history-top h2 {font-size:clamp(1.25rem,6vw,1.65rem);line-height:1.15;overflow-wrap:anywhere;}
+.eg-howto > h3 {margin:12px 0 16px;line-height:1.2;overflow-wrap:anywhere;}
+.eg-media-details summary {display:list-item;line-height:44px;}
+.eg-guide .eg-range .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.eg-play::before {content:"";display:inline-block;width:.8em;height:.8em;vertical-align:-.05em;margin-right:.45em;background:currentColor;clip-path:polygon(10% 0,100% 50%,10% 100%);}
+.eg-play[aria-pressed="true"]::before {clip-path:polygon(0 0,35% 0,35% 100%,0 100%,0 0,65% 0,100% 0,100% 100%,65% 100%,65% 0);}
+.eg-play:disabled::before {display:none;}
+.eg-media-details > summary {color:var(--ink);font-weight:750;line-height:1.35;padding:9px 3px;white-space:normal;overflow-wrap:anywhere;}
