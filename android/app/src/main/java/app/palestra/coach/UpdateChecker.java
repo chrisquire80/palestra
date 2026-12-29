@@ -1,140 +1,186 @@
 package app.palestra.coach;
 
+import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
-/**
- * Controllo silenzioso dell'ultima GitHub Release (android-v*) per avvisare in-app quando c'e' un nuovo APK.
- * Usa solo l'API pubblica GitHub, nessun token, cache 6 ore in SharedPreferences.
- */
+import androidx.core.content.ContextCompat;
+
+/** Native APK catalogue; WebView/service worker state is independent of these preferences. */
 final class UpdateChecker {
-    private static final String LATEST_API = "https://api.github.com/repos/chrisquire80/palestra/releases/latest";
-    private static final String PREFS = "update_check";
-    private static final long CACHE_TTL_MS = 6L * 60L * 60L * 1000L;
+    private static final String API = "https://api.github.com/repos/chrisquire80/palestra/releases?per_page=50";
+    private static final String PREFS = "palestra_native_update_v2";
+    static final String CHANNEL = "app_updates";
+    private static final int NOTIFICATION = 7309;
+    private static final Object CHECK = new Object();
+    private static final Object NOTIFY = new Object();
+    private static final java.util.concurrent.ExecutorService EXEC = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private UpdateChecker() {}
 
-    static void checkAsync(final Context ctx, final boolean force) {
-        final Context app = ctx.getApplicationContext();
-        new Thread(new Runnable() {
-            @Override public void run() {
-                String json = check(app, force);
-                if (json != null) MainActivity.notifyJs("palestraUpdateResult", json);
-            }
-        }, "apk-update-check").start();
-    }
-
-    private static String check(Context app, boolean force) {
-        SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        long now = System.currentTimeMillis();
-        if (!force) {
-            long lastAt = p.getLong("at", 0L);
-            String cached = p.getString("json", "");
-            String cachedVer = p.getString("ver", "");
-            if (lastAt > 0 && (now - lastAt) < CACHE_TTL_MS && !cached.isEmpty()
-                    && BuildConfig.VERSION_NAME.equals(cachedVer)) {
-                return cached;
-            }
+    static final class State {
+        final UpdateCatalog.Release available;
+        final long lastSuccess;
+        final String error;
+        State(UpdateCatalog.Release available,long lastSuccess,String error){
+            this.available=available;this.lastSuccess=lastSuccess;this.error=error;
         }
-        HttpURLConnection conn = null;
-        try {
-            conn = (HttpURLConnection) new URL(LATEST_API).openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
-            conn.setRequestProperty("Accept", "application/vnd.github+json");
-            conn.setRequestProperty("User-Agent", "PalestraAndroid/" + BuildConfig.VERSION_NAME);
-            int code = conn.getResponseCode();
-            if (code != 200) return force ? "{\"error\":\"network\"}" : null;
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line);
-            }
-            String result = parseReleaseJson(sb.toString(), BuildConfig.VERSION_NAME);
-            if (result != null) {
-                p.edit().putLong("at", now).putString("json", result).putString("ver", BuildConfig.VERSION_NAME).apply();
-            }
-            return result != null ? result : (force ? "{\"error\":\"network\"}" : null);
-        } catch (Exception ignored) {
-            return force ? "{\"error\":\"network\"}" : null;
-        } finally {
-            if (conn != null) conn.disconnect();
+        String bridgeJson(){
+            try {
+                JSONObject o=new JSONObject().put("current",BuildConfig.VERSION_NAME)
+                        .put("latest",available==null?BuildConfig.VERSION_NAME:available.version)
+                        .put("update",available!=null&&error.isEmpty()).put("url",available==null?"":available.url)
+                        .put("lastCheck",lastSuccess);
+                if(!error.isEmpty())o.put("error",error);
+                return o.toString();
+            }catch(Exception e){return "{\"error\":\"network\"}";}
         }
     }
 
-    static String parseReleaseJson(String rawJson, String currentVersion) {
-        try {
-            JSONObject rel = new JSONObject(rawJson);
-            String tag = rel.optString("tag_name", "");
-            String latest = normalizeVersion(tag);
-            if (latest.isEmpty()) return null;
-            String apkUrl = "";
-            JSONArray assets = rel.optJSONArray("assets");
-            if (assets != null) {
-                for (int i = 0; i < assets.length(); i++) {
-                    JSONObject a = assets.optJSONObject(i);
-                    if (a == null) continue;
-                    String name = a.optString("name", "");
-                    if (name.endsWith(".apk")) {
-                        apkUrl = a.optString("browser_download_url", "");
-                        break;
-                    }
+    private static SharedPreferences prefs(Context c){ return c.getApplicationContext().getSharedPreferences(PREFS,Context.MODE_PRIVATE); }
+    static boolean enabled(Context c){return prefs(c).getBoolean("automatic",true);}
+    static void setEnabled(Context c,boolean value){
+        synchronized(NOTIFY){
+            prefs(c).edit().putBoolean("automatic",value).apply();
+            if(!value)cancelNotification(c);
+        }
+        if(value){UpdateWorker.schedule(c);checkAsync(c,false);}
+        else UpdateWorker.cancel(c);
+    }
+    static State cached(Context c){
+        SharedPreferences p=prefs(c);
+        if(p.getInt("build",0)!=BuildConfig.VERSION_CODE)return new State(null,0,"");
+        UpdateCatalog.Release release=null;
+        try{
+            String raw=p.getString("available","");
+            if(!raw.isEmpty()){
+                UpdateCatalog.Release candidate=UpdateCatalog.Release.read(new JSONObject(raw));
+                if(UpdateCatalog.compare(candidate.version,BuildConfig.VERSION_NAME)>0)release=candidate;
+            }
+        }catch(Exception ignored){}
+        return new State(release,p.getLong("success",0),p.getString("error",""));
+    }
+    static void checkAsync(Context c,boolean force){
+        Context app=c.getApplicationContext();
+        checkAsync(app,force,null);
+    }
+    static void checkAsync(Context c,boolean force,Runnable completed){
+        Context app=c.getApplicationContext();
+        EXEC.execute(()->{
+            try{checkAndEmit(app,force);}
+            finally{if(completed!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(completed);}
+        });
+    }
+    static State checkAndEmit(Context c,boolean force){
+        State state=check(c,force);
+        MainActivity.notifyJs("palestraUpdateResult",state.bridgeJson());
+        UpdateActivity.receiveState(state);
+        return state;
+    }
+    static State check(Context c,boolean force){
+        Context app=c.getApplicationContext();
+        synchronized(CHECK){
+            SharedPreferences p=prefs(app);long now=System.currentTimeMillis();
+            boolean same=p.getInt("build",0)==BuildConfig.VERSION_CODE;
+            if(!UpdateCatalog.shouldCheck(enabled(app),force,same,p.getLong("success",0),p.getLong("attempt",0),now)){
+                State state=cached(app);
+                if(state.error.isEmpty()&&state.available!=null&&!force)notifyNew(app,state.available);
+                return state;
+            }
+            SharedPreferences.Editor start=p.edit().putInt("build",BuildConfig.VERSION_CODE).putLong("attempt",now);
+            if(!same)start.remove("success").remove("available").remove("error");
+            start.apply();
+            UpdateCatalog.Release found;
+            try {
+                found=fetch();
+                SharedPreferences.Editor e=p.edit().putLong("success",System.currentTimeMillis()).remove("error");
+                if(found==null)e.remove("available");else e.putString("available",found.json().toString());
+                e.apply();
+            } catch(IllegalArgumentException e){
+                p.edit().putString("error","Release o checksum non validi.").apply();
+                cancelNotification(app);
+                return cached(app);
+            } catch(Exception e){
+                p.edit().putString("error","Controllo non riuscito. Verifica la connessione e riprova.").apply();
+                return cached(app);
+            }
+            if(found==null)cancelNotification(app);
+            else if(!force)notifyNew(app,found);
+            return cached(app);
+        }
+    }
+
+    private static UpdateCatalog.Release fetch() throws Exception{
+        HttpURLConnection conn=(HttpURLConnection)new URL(API).openConnection();
+        conn.setInstanceFollowRedirects(false);
+        conn.setConnectTimeout(10000);conn.setReadTimeout(16000);
+        conn.setRequestProperty("Accept","application/vnd.github+json");
+        conn.setRequestProperty("User-Agent","PalestraAndroid/"+BuildConfig.VERSION_NAME);
+        try{
+            if(conn.getResponseCode()!=200)throw new java.io.IOException("GitHub non disponibile");
+            try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[8192];int count;
+                while((count=in.read(buffer))!=-1){
+                    if(out.size()+count>2_000_000)throw new java.io.IOException("Catalogo troppo grande");
+                    out.write(buffer,0,count);
                 }
+                return UpdateCatalog.newest(new JSONArray(new String(out.toByteArray(),StandardCharsets.UTF_8)),BuildConfig.VERSION_NAME);
             }
-            if (apkUrl.isEmpty()) apkUrl = rel.optString("html_url", "");
-            boolean newer = isNewer(latest, currentVersion);
-            JSONObject out = new JSONObject();
-            out.put("current", normalizeVersion(currentVersion));
-            out.put("latest", latest);
-            out.put("update", newer && !apkUrl.isEmpty());
-            out.put("url", apkUrl);
-            out.put("title", rel.optString("name", "Palestra " + latest));
-            return out.toString();
-        } catch (Exception e) {
-            return null;
+        }finally{conn.disconnect();}
+    }
+    static boolean notificationsAllowed(Context c){
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        return manager!=null&&manager.areNotificationsEnabled()
+                &&(Build.VERSION.SDK_INT<33||ContextCompat.checkSelfPermission(c,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED);
+    }
+    private static void cancelNotification(Context c){
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        if(manager!=null)manager.cancel(NOTIFICATION);
+    }
+    private static void notifyNew(Context c,UpdateCatalog.Release release){
+        synchronized(NOTIFY){
+            SharedPreferences p=prefs(c);
+            if(!UpdateCatalog.shouldNotify(enabled(c),release.version,p.getString("notified",""))||!notificationsAllowed(c))return;
+            NotificationManager manager=c.getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Aggiornamenti app",NotificationManager.IMPORTANCE_DEFAULT));
+            NotificationChannel channel=manager.getNotificationChannel(CHANNEL);
+            if(channel!=null&&channel.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
+            PendingIntent pending=PendingIntent.getActivity(c,7309,new Intent(c,UpdateActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            try{
+                manager.notify(NOTIFICATION,new Notification.Builder(c,CHANNEL)
+                        .setSmallIcon(R.drawable.ic_stat_update).setColor(0xffc7ff00)
+                        .setContentTitle("Palestra · Nuova versione "+release.version+" disponibile")
+                        .setContentText("Apri per verificare e installare l'aggiornamento.")
+                        .setContentIntent(pending).setAutoCancel(true).build());
+                p.edit().putString("notified",release.version).apply();
+            }catch(SecurityException ignored){}
         }
     }
-
-    static String normalizeVersion(String v) {
-        if (v == null) return "";
-        String s = v.trim();
-        if (s.startsWith("android-v")) s = s.substring("android-v".length());
-        else if (s.startsWith("v") || s.startsWith("V")) s = s.substring(1);
-        return s.trim();
+    static String normalizeVersion(String v){
+        if(v==null)return "";
+        String s=v.trim().replaceFirst("^(android-v|[vV])","");
+        return UpdateCatalog.validVersion(s)?s:"";
     }
-
-    static boolean isNewer(String remote, String current) {
-        int[] r = parseParts(normalizeVersion(remote));
-        int[] c = parseParts(normalizeVersion(current));
-        if (r == null || c == null) return false;
-        int len = Math.max(r.length, c.length);
-        for (int i = 0; i < len; i++) {
-            int rv = i < r.length ? r[i] : 0;
-            int cv = i < c.length ? c[i] : 0;
-            if (rv != cv) return rv > cv;
-        }
-        return false;
-    }
-
-    private static int[] parseParts(String v) {
-        if (v == null || v.isEmpty()) return null;
-        String[] parts = v.split("\\.");
-        int[] out = new int[parts.length];
-        for (int i = 0; i < parts.length; i++) {
-            String digits = parts[i].replaceAll("[^0-9].*$", "");
-            if (digits.isEmpty()) return null;
-            out[i] = Integer.parseInt(digits);
-        }
-        return out;
+    static boolean isNewer(String remote,String current){
+        String r=normalizeVersion(remote),c=normalizeVersion(current);
+        return !r.isEmpty()&&!c.isEmpty()&&UpdateCatalog.compare(r,c)>0;
     }
 }

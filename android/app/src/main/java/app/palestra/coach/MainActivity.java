@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
         RestNotifier.ensureChannels(this);
         ReminderScheduler.reschedule(this);
         UpdateInstaller.cleanupOld(this);
+        UpdateWorker.schedule(this);
 
         createWebView();
 
@@ -629,6 +630,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        UpdateChecker.checkAsync(this, false);
         live = new WeakReference<>(this);
         RestNotifier.cancelDone(this);
         RestNotifier.ensureTicking(this);

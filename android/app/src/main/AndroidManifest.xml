@@ -77,6 +77,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".UpdateActivity" android:exported="false" />
+
         <receiver
             android:name=".RestReceiver"
             android:exported="false" />

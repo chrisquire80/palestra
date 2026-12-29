@@ -13,209 +13,141 @@ import androidx.core.content.FileProvider;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Scarica l'APK della GitHub Release nella cache interna (cache/updates/) e avvia direttamente
- * l'installer di sistema Android tramite FileProvider, con avanzamento live verso la PWA.
- */
+/** Native, explicit download: trusted stable release, sidecar, size, SHA-256 and APK identity. */
 final class UpdateInstaller {
-    private static final String AUTHORITY = "app.palestra.coach.files";
-    private static final String DIR_NAME = "updates";
-    private static final String APK_NAME = "palestra-update.apk";
-    private static final int MAX_REDIRECTS = 5;
-    private static final long MAX_APK_BYTES = 100L * 1024L * 1024L;
-    private static final long MIN_APK_BYTES = 100L * 1024L;
-    private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
+    private static final String DIR="updates";
+    private static final String PREFIX="palestra-update-";
+    private static final AtomicBoolean RUNNING=new AtomicBoolean(false);
+    private UpdateInstaller(){}
+    static boolean isAllowedUrl(String url){return UpdateCatalog.isAllowedDownload(url);}
+    static boolean running(){return RUNNING.get();}
 
-    private UpdateInstaller() {}
-
-    static boolean isAllowedUrl(String url) {
-        if (url == null) return false;
-        String u = url.trim();
-        return u.startsWith("https://github.com/chrisquire80/palestra/")
-                || u.startsWith("https://objects.githubusercontent.com/")
-                || u.startsWith("https://release-assets.githubusercontent.com/");
+    static void cleanupOld(Context c){
+        if(RUNNING.get())return;
+        try{
+            File dir=new File(c.getCacheDir(),DIR);
+            File[] files=dir.listFiles();
+            if(files!=null)for(File f:files)if(f.isFile()&&(f.getName().startsWith(PREFIX)
+                    ||f.getName().equals("palestra-update.apk")||f.getName().equals("palestra-update.apk.part"))
+                    &&System.currentTimeMillis()-f.lastModified()>48L*60L*60L*1000L)f.delete();
+        }catch(Exception ignored){}
     }
 
-    /** Elimina eventuali APK scaricati in precedenza all'avvio successivo. */
-    static void cleanupOld(Context ctx) {
-        try {
-            File dir = new File(ctx.getCacheDir(), DIR_NAME);
-            File apk = new File(dir, APK_NAME);
-            File part = new File(dir, APK_NAME + ".part");
-            if (apk.exists()) apk.delete();
-            if (part.exists()) part.delete();
-        } catch (Exception ignored) {}
-    }
-
-    static void downloadAndInstall(final Context ctx, final String url) {
-        if (!isAllowedUrl(url)) {
-            emit("error", 0, "URL di download non valido.");
+    /** Called only by the explicit button of the non-exported native update screen. */
+    static void start(UpdateActivity activity,UpdateCatalog.Release selected){
+        if(selected==null){emit("error",0,"Controlla prima la disponibilità dell'aggiornamento.");return;}
+        Context app=activity.getApplicationContext();
+        if(!app.getPackageManager().canRequestPackageInstalls()){
+            emit("permission",0,"Consenti 'Installa app sconosciute' per Palestra, poi riprova.");
+            try{activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+app.getPackageName())));}
+            catch(Exception e){emit("error",0,"Impossibile aprire le impostazioni di installazione.");}
             return;
         }
-        final Context app = ctx.getApplicationContext();
-        // Su Android 8+ verifica prima il permesso "Installa app sconosciute" per Palestra.
-        if (Build.VERSION.SDK_INT >= 26 && !app.getPackageManager().canRequestPackageInstalls()) {
-            emit("permission", 0, "Consenti 'Installa app sconosciute' per Palestra e poi tocca di nuovo Aggiorna.");
-            try {
-                Intent perm = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + app.getPackageName()))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                app.startActivity(perm);
-            } catch (Exception ignored) {}
-            return;
-        }
-        if (!RUNNING.compareAndSet(false, true)) return;
-
-        new Thread(new Runnable() {
-            @Override public void run() {
-                try {
-                    emit("downloading", 0, "");
-                    File dir = new File(app.getCacheDir(), DIR_NAME);
-                    if (!dir.exists()) dir.mkdirs();
-                    File part = new File(dir, APK_NAME + ".part");
-                    File dest = new File(dir, APK_NAME);
-                    if (part.exists()) part.delete();
-
-                    HttpURLConnection conn = openFollowingRedirects(url.trim());
-                    try {
-                        int code = conn.getResponseCode();
-                        if (code != 200) {
-                            emit("error", 0, "Download fallito (HTTP " + code + ").");
-                            return;
-                        }
-                        long total = conn.getContentLengthLong();
-                        if (total > MAX_APK_BYTES) throw new IllegalStateException("APK troppo grande");
-                        long done = 0;
-                        int lastPct = -1;
-                        byte[] buf = new byte[16384];
-                        try (InputStream in = conn.getInputStream();
-                             FileOutputStream out = new FileOutputStream(part)) {
-                            int n;
-                            while ((n = in.read(buf)) != -1) {
-                                out.write(buf, 0, n);
-                                done += n;
-                                if (done > MAX_APK_BYTES) throw new IllegalStateException("APK troppo grande");
-                                if (total > 0) {
-                                    int pct = (int) Math.min(99, (done * 100L) / total);
-                                    if (pct >= lastPct + 5 || pct == 99) {
-                                        lastPct = pct;
-                                        emit("downloading", pct, "");
-                                    }
-                                }
-                            }
-                            out.flush();
-                        }
-                    } finally {
-                        conn.disconnect();
-                    }
-
-                    if (!isValidApkFile(part)) {
-                        part.delete();
-                        emit("error", 0, "File APK scaricato non valido.");
-                        return;
-                    }
-                    if (dest.exists()) dest.delete();
-                    if (!part.renameTo(dest)) {
-                        part.delete();
-                        emit("error", 0, "Impossibile preparare il file APK.");
-                        return;
-                    }
-
-                    if (!isExpectedUpdate(app, dest)) {
-                        dest.delete();
-                        emit("error", 0, "APK non compatibile: pacchetto, versione o firma non corrispondono.");
-                        return;
-                    }
-                    emit("installing", 100, "");
-                    Uri contentUri = FileProvider.getUriForFile(app, AUTHORITY, dest);
-                    Intent install = new Intent(Intent.ACTION_VIEW)
-                            .setDataAndType(contentUri, "application/vnd.android.package-archive")
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    app.startActivity(install);
-                } catch (Exception e) {
-                    emit("error", 0, "Errore durante il download: controlla la connessione e riprova.");
-                } finally {
-                    RUNNING.set(false);
+        if(!RUNNING.compareAndSet(false,true))return;
+        emit("downloading",0,"Verifica rilascio e checksum…");
+        new Thread(()->{
+            File part=null,dest=null;
+            boolean ready=false;
+            try{
+                UpdateChecker.State fresh=UpdateChecker.checkAndEmit(app,true);
+                if(!fresh.error.isEmpty())throw new IOException(fresh.error);
+                if(!selected.sameAs(fresh.available))throw new IOException("Il rilascio è cambiato. Controlla di nuovo prima di aggiornare.");
+                UpdateCatalog.Release r=fresh.available;
+                ByteArrayOutputStream checksum=new ByteArrayOutputStream((int)r.sidecarBytes);
+                download(r.sidecarUrl,r.sidecarBytes,r.sidecarSha256,checksum,null);
+                if(!UpdateCatalog.sidecarMatches(new String(checksum.toByteArray(),StandardCharsets.UTF_8),r))
+                    throw new IOException("Checksum pubblicato non corrispondente all'APK.");
+                File dir=new File(app.getCacheDir(),DIR);
+                if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Impossibile preparare la cache.");
+                part=File.createTempFile(PREFIX,".part",dir);
+                final File staged=part;
+                try(FileOutputStream out=new FileOutputStream(staged)){
+                    download(r.url,r.bytes,r.sha256,out,pct->emit("downloading",pct,"Download e verifica SHA-256…"));
                 }
+                emit("downloading",99,"Verifica pacchetto, versione e firma…");
+                dest=new File(dir,staged.getName()+".apk");
+                if(dest.exists()||!staged.renameTo(dest))throw new IOException("Impossibile preparare il file verificato.");
+                if(!isExpectedUpdate(app,dest,r))throw new IOException("APK non compatibile: pacchetto, versione o firma non corrispondono.");
+                ready=true;
+                final File verified=dest;
+                // Non lanciare attività dal background: UpdateActivity aprirà l'installer solo
+                // se ancora in primo piano dopo il click esplicito, altrimenti richiederà un nuovo tap.
+                UpdateActivity.downloadReady(verified);
+            }catch(IOException e){emit("error",0,e.getMessage()==null?"Download non riuscito.":e.getMessage());}
+            catch(Exception e){emit("error",0,"Download o verifica non riusciti. Riprova.");}
+            finally{
+                if(part!=null)part.delete();
+                if(!ready&&dest!=null)dest.delete();
+                RUNNING.set(false);
+                UpdateActivity.refreshButtons();
             }
-        }, "apk-installer").start();
+        },"palestra-apk-update").start();
     }
-
-    private static HttpURLConnection openFollowingRedirects(String initialUrl) throws Exception {
-        String current = initialUrl;
-        for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
-            HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
-            conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(10000);
-            conn.setReadTimeout(20000);
-            conn.setRequestProperty("User-Agent", "PalestraAndroid/" + BuildConfig.VERSION_NAME);
-            int code = conn.getResponseCode();
-            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-                String loc = conn.getHeaderField("Location");
-                conn.disconnect();
-                if (loc == null || !isAllowedUrl(loc)) {
-                    throw new SecurityException("Redirect fuori dai domini di rilascio bloccato");
+    private static void download(String address,long bytes,String sha,java.io.OutputStream out,java.util.function.IntConsumer progress) throws Exception{
+        URL target=new URL(address);
+        for(int hop=0;hop<=5;hop++){
+            if(!isAllowedUrl(target.toString()))throw new IOException("Reindirizzamento non autorizzato.");
+            HttpURLConnection conn=(HttpURLConnection)target.openConnection();
+            conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(15000);conn.setReadTimeout(25000);
+            conn.setRequestProperty("User-Agent","PalestraAndroid/"+BuildConfig.VERSION_NAME);
+            try{
+                int code=conn.getResponseCode();
+                if(code==301||code==302||code==303||code==307||code==308){
+                    String loc=conn.getHeaderField("Location");
+                    if(loc==null)throw new IOException("Reindirizzamento senza destinazione.");
+                    target=new URL(target,loc);continue;
                 }
-                current = loc;
-                continue;
-            }
-            return conn;
+                if(code!=200)throw new IOException("Download non riuscito (HTTP "+code+").");
+                long length=conn.getContentLengthLong();
+                if(length>=0&&length!=bytes)throw new IOException("Dimensione del download non corrispondente.");
+                try(InputStream in=conn.getInputStream()){UpdateIntegrity.copyVerified(in,out,bytes,sha,progress);}
+                return;
+            }finally{conn.disconnect();}
         }
-        throw new IllegalStateException("Troppi redirect");
+        throw new IOException("Troppi reindirizzamenti.");
     }
-
-    /** Android must verify the archive before installation; reject unexpected packages,
-     * downgrades and APKs not signed with the same current release certificate. */
     @SuppressWarnings("deprecation")
-    private static boolean isExpectedUpdate(Context ctx, File apk) {
+    private static boolean isExpectedUpdate(Context c,File file,UpdateCatalog.Release selected){
         try {
-            PackageManager pm = ctx.getPackageManager();
-            int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
-            PackageInfo incoming = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
-            PackageInfo current = pm.getPackageInfo(ctx.getPackageName(), flags);
-            if (incoming == null || !ctx.getPackageName().equals(incoming.packageName)) return false;
-            long nextCode = Build.VERSION.SDK_INT >= 28 ? incoming.getLongVersionCode() : incoming.versionCode;
-            long oldCode = Build.VERSION.SDK_INT >= 28 ? current.getLongVersionCode() : current.versionCode;
-            if (nextCode <= oldCode) return false;
-            Signature[] expected = Build.VERSION.SDK_INT >= 28 ?
-                    (current.signingInfo == null ? null : current.signingInfo.getApkContentsSigners()) : current.signatures;
-            Signature[] actual = Build.VERSION.SDK_INT >= 28 ?
-                    (incoming.signingInfo == null ? null : incoming.signingInfo.getApkContentsSigners()) : incoming.signatures;
-            return expected != null && actual != null && expected.length > 0 &&
-                    new HashSet<>(Arrays.asList(expected)).equals(new HashSet<>(Arrays.asList(actual)));
-        } catch (Exception e) {
-            return false;
-        }
+            PackageManager pm=c.getPackageManager();
+            int flags=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
+            PackageInfo incoming=pm.getPackageArchiveInfo(file.getAbsolutePath(),flags);
+            PackageInfo current=pm.getPackageInfo(c.getPackageName(),flags);
+            if(incoming==null)return false;
+            long code=Build.VERSION.SDK_INT>=28?incoming.getLongVersionCode():incoming.versionCode;
+            long installedCode=Build.VERSION.SDK_INT>=28?current.getLongVersionCode():current.versionCode;
+            if(!UpdateIntegrity.expectedIdentity(incoming.packageName,incoming.versionName,code,c.getPackageName(),installedCode,selected.version))return false;
+            Signature[] expected=Build.VERSION.SDK_INT>=28?(current.signingInfo==null?null:current.signingInfo.getApkContentsSigners()):current.signatures;
+            Signature[] actual=Build.VERSION.SDK_INT>=28?(incoming.signingInfo==null?null:incoming.signingInfo.getApkContentsSigners()):incoming.signatures;
+            return expected!=null&&actual!=null&&expected.length>0&&actual.length>0
+                    &&new HashSet<>(Arrays.asList(expected)).equals(new HashSet<>(Arrays.asList(actual)));
+        }catch(Exception e){return false;}
     }
-
-    private static boolean isValidApkFile(File f) {
-        if (f == null || !f.isFile() || f.length() < MIN_APK_BYTES) return false;
-        byte[] magic = new byte[4];
-        try (FileInputStream fis = new FileInputStream(f)) {
-            if (fis.read(magic) != 4) return false;
-            return magic[0] == 0x50 && magic[1] == 0x4B && magic[2] == 0x03 && magic[3] == 0x04;
-        } catch (Exception e) {
-            return false;
-        }
+    static void launchInstaller(UpdateActivity activity,File verified){
+        try{
+            Uri uri=FileProvider.getUriForFile(activity,activity.getPackageName()+".files",verified);
+            activity.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            emit("ready",100,"APK verificato. Conferma l'installazione in Android.");
+        }catch(Exception e){verified.delete();emit("error",0,"Impossibile aprire l'installer Android. Riprova.");}
     }
-
-    private static void emit(String stage, int pct, String message) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("stage", stage);
-            o.put("pct", pct);
-            if (message != null && !message.isEmpty()) o.put("message", message);
-            MainActivity.notifyJs("palestraUpdateProgress", o.toString());
-        } catch (Exception ignored) {}
+    static void emit(String stage,int pct,String message){
+        UpdateActivity.receiveProgress(stage,pct,message);
+        try{
+            JSONObject o=new JSONObject().put("stage",stage).put("pct",pct).put("message",message);
+            MainActivity.notifyJs("palestraUpdateProgress",o.toString());
+        }catch(Exception ignored){}
     }
 }
