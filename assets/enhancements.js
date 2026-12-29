@@ -1287,6 +1287,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.18",date:"29 dicembre 2026",title:"Foto e video affidabili",items:["Le foto vengono confermate soltanto dopo il salvataggio o la rimozione effettiva.","Il risultato del salvataggio video resta associato all’esercizio originale e non sovrascrive le modifiche successive.","I link offline vengono dichiarati in attesa soltanto quando la coda è stata salvata."]},
     {version:"v3.53.17",date:"28 dicembre 2026",title:"Guida esercizi",items:["Dimostrazioni animate originali con riproduzione, pausa e fasi manuali.","Mappa muscolare, tecnica e collegamento dalla modalità Focus.","Guide disponibili offline; carichi, serie, recuperi e media personali invariati."]},
     {version:"v3.53.16",date:"24 dicembre 2026",title:"Invio e sincronizzazione",items:["Invia mostra lo stato del tentativo e il motivo dell’attesa.","Gli invii non confermati restano conservati e riprovabili.","Compatibilità con le date e i valori dei pasti restituiti dal foglio."]},
     {version:"v3.53.15",date:"24 dicembre 2026",title:"Pasti: conferma affidabile",items:["Le spunte dei pasti cambiano soltanto dopo la conferma del server.","Offline: richiesta in attesa, non conteggiata come confermata.","Health Connect riceve solo modifiche confermate; gli errori non alterano la spunta."]},
