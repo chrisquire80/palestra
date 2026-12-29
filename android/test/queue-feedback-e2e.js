@@ -24,7 +24,7 @@ async function run(){
   });
   const errors=[];page.on('pageerror',e=>errors.push(String(e.message||e)));
   await page.evaluateOnNewDocument(()=>{
-   sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.18');
+   sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.19');
    window.hcCalls=[];window.PalestraNative={version:()=>16,startRest:()=>{},writeNutrition:json=>window.hcCalls.push(['write',JSON.parse(json)]),deleteNutrition:id=>window.hcCalls.push(['delete',id])};
   });
   const url='http://127.0.0.1:'+server.address().port+'/index.html';await page.goto(url,{waitUntil:'networkidle0'});
@@ -68,7 +68,8 @@ async function run(){
     await enqueue({action:'saveMealCheck',requestId:'mealcheck-2026-12-14-Pasto-test',queuedAt:Date.now(),payload:{requestId:'mealcheck-2026-12-14-Pasto-test',date:'2026-12-14',meal:'Pasto test',done:false},lastError:'sync failed'});
   });
   await page.click(sel);await page.waitForFunction(()=>calls.length===4);
-  await page.evaluate(()=>window.pendingRpc.resolve({ok:true,checks:[{date:'2026-12-13T23:00:00.000Z',meal:'Pasto test',done:'FALSE'}]}));
+  assert.equal(await page.evaluate(()=>calls[3].a),'getState','legacy pending operation must be reconciled read-only');
+  await page.evaluate(()=>window.pendingRpc.resolve({ok:true,today:'2026-12-14',mealChecks:[{date:'2026-12-13T23:00:00.000Z',meal:'Pasto test',done:'FALSE'}]}));
   await page.waitForFunction(()=>loadQueue().length===0);
   assert.equal(await page.evaluate(()=>mealIsDone('Pasto test','2026-12-14')),false);
   assert.equal(await page.evaluate(()=>hcCalls.length),0,'Legacy replay does not invent native export');

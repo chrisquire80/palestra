@@ -17,7 +17,7 @@ function setup() {
  vm.createContext(ctx);
  vm.runInContext(dataJs.slice(dataJs.indexOf('function queueFailureKind('),dataJs.indexOf('function updateQueueUi(')),ctx);
  vm.runInContext(cut('    function mealNutritionRecordId(', '    function nativeHealthKick(')+cut('    function mealCheckId(', '    async function saveWeight('),ctx);
- return {ctx,calls,native,ram:()=>clone(ram),disk:()=>clone(disk),wait:async()=>{for(let i=0;i<100&&!finish;i++)await new Promise(r=>setImmediate(r));assert.ok(finish);const f=finish;finish=null;return f;},reload:()=>{ram=clone(disk);},done:()=>ctx.mealIsDone(meal,date)};
+ return {ctx,calls,native,ram:()=>clone(ram),disk:()=>clone(disk),wait:async()=>{for(let i=0;i<100&&!finish;i++)await new Promise(r=>setImmediate(r));assert.ok(finish);const f=finish;finish=null;return f;},reload:()=>{ram=clone(disk);},legacy:()=>{delete ram[0].payload.operationId;disk=clone(ram);},done:()=>ctx.mealIsDone(meal,date)};
 }
 (async()=>{
  // Explicit rejection must not change confirmed state or Health Connect.
@@ -37,7 +37,7 @@ function setup() {
  f.resolve({ok:false});await p;assert.equal(t.done(),true);assert.equal(t.native.length,1);
  p=t.ctx.flushQueue(true);f=await t.wait();f.resolve({ok:true,mealChecks:[{date:date+'T00:00:00Z',meal,done:'FALSE'}]});await p;
  assert.equal(t.done(),false);assert.equal(t.native[1][0],'delete');
- p=t.ctx.saveMealCheck(meal,true);f=await t.wait();f.resolve({ok:true});await p;
+ p=t.ctx.saveMealCheck(meal,true);f=await t.wait();f.resolve({ok:true,checks:[{date,meal,done:true}]});await p;
  assert.deepEqual(t.native.map(x=>x[0]),['write','delete','write']);
  console.log('PASS confirmed check/uncheck order and rejected uncheck');
  // Offline then network ambiguity, reload and eventual confirmation.
@@ -47,7 +47,7 @@ function setup() {
  p=t.ctx.flushQueue();f=await t.wait();f.reject(new Error('timeout'));await p;
  assert.equal(t.done(),false);assert.equal(t.native.length,0);assert.equal(t.disk().length,1);
  t.reload();t.ctx.selectedPlanDay=()=>({name:'Martedì',meals:[{name:meal,macros:{kcal:999}}]});
- p=t.ctx.flushQueue();f=await t.wait();assert.deepEqual(t.calls[0],t.calls[1]);f.resolve({ok:true});await p;
+ p=t.ctx.flushQueue();f=await t.wait();assert.deepEqual(t.calls[0],t.calls[1]);f.resolve({ok:true,mealChecks:[{date,meal,done:true}]});await p;
  assert.equal(t.done(),true);assert.deepEqual(t.native[0][1],snapshot);assert.equal(t.disk().length,0);
  console.log('PASS durable offline replay preserves original macros and timestamp');
  // Contradictory acknowledgement remains pending; no invented confirmation.
@@ -57,11 +57,54 @@ function setup() {
  const savedWriteCount=t.calls.length;await t.ctx.flushQueue();assert.equal(t.calls.length,savedWriteCount);
  p=t.ctx.flushQueue(true);f=await t.wait();assert.deepEqual(t.calls[t.calls.length-1],{action:"getState"});f.resolve({ok:true,mealChecks:[{date,meal,done:1}]});await p;
  assert.equal(t.done(),true);assert.equal(t.native.length,1);
+ // Two choices share row identity, but operation identity is unique and stable.
+ t=setup();p=t.ctx.saveMealCheck(meal,true);f=await t.wait();
+ const first=t.calls[0];assert.equal(first.operationId,t.disk()[0].requestId);assert.ok(first.operationId);
+ f.resolve({ok:true,checks:[{date,meal,done:true}]});await p;
+ p=t.ctx.saveMealCheck(meal,false);f=await t.wait();
+ assert.equal(t.calls[1].requestId,first.requestId);assert.notEqual(t.calls[1].operationId,first.operationId);
+ f.resolve({ok:true,checks:[{date,meal,done:false}]});await p;
+ // Replay with explicit opposite authoritative row is superseded, not a pending re-write.
+ t=setup();p=t.ctx.saveMealCheck(meal,true);f=await t.wait();
+ f.resolve({ok:true,replayed:true,checks:[{date,meal,done:false}]});await p;
+ assert.equal(t.done(),false);assert.equal(t.native.length,0);assert.equal(t.disk().length,0);
+ assert.match(t.ctx.mealCheckControl(meal,date),/superata/i);
+ await t.ctx.flushQueue(true);assert.equal(t.calls.length,1);
+ console.log('PASS operation identity and superseded replay without Health Connect');
+ // Old queue records are read first; ambiguous old operations never auto-write.
+ t=setup();t.ctx.navigator.onLine=false;await t.ctx.saveMealCheck(meal,true);t.legacy();t.reload();t.ctx.navigator.onLine=true;
+ p=t.ctx.flushQueue();f=await t.wait();assert.deepEqual(t.calls[0],{action:'getState'});
+ f.resolve({ok:true,today:date,mealChecks:[{date,meal,done:false}]});await p;
+ assert.equal(t.disk()[0].mealOutcome,'verify');assert.equal(t.calls.length,1);assert.equal(t.native.length,0);
+ // Transient backend error must retain exact operation id (not definitive rejection).
+ t=setup();p=t.ctx.saveMealCheck(meal,true);f=await t.wait();f.resolve({ok:false,retryable:true});await p;
+ assert.equal(t.disk()[0].mealOutcome,undefined);p=t.ctx.flushQueue();f=await t.wait();
+ assert.deepEqual(t.calls[0],t.calls[1]);f.resolve({ok:true,checks:[{date,meal,done:true}]});await p;
+ assert.equal(t.native.length,1);
+ console.log('PASS legacy read-before-write and transient exact retry');
+ // A backend echo is optional for legacy, but a different echoed operation is not confirmation.
+ t=setup();p=t.ctx.saveMealCheck(meal,true);f=await t.wait();
+ f.resolve({ok:true,operationId:'different',checks:[{date,meal,done:true}]});await p;
+ assert.equal(t.done(),false);assert.equal(t.native.length,0);assert.equal(t.disk()[0].mealOutcome,'verify');
+ // An acknowledgement without authoritative meal rows cannot trigger local or HC state.
+ t=setup();p=t.ctx.saveMealCheck(meal,true);f=await t.wait();f.resolve({ok:true});await p;
+ assert.equal(t.done(),false);assert.equal(t.native.length,0);assert.equal(t.disk()[0].mealOutcome,'verify');
+ p=t.ctx.flushQueue(true);f=await t.wait();assert.deepEqual(t.calls[1],{action:'getState'});
+ f.resolve({ok:true,today:date,mealChecks:[{date,meal,done:true}]});await p;
+ assert.equal(t.done(),true);assert.equal(t.native.length,1);assert.equal(t.disk().length,0);
  // Durable outcome but failed cache write: retry local receipt without sending RPC again.
  t=setup();t.ctx.cacheState=()=>false;
- p=t.ctx.saveMealCheck(meal,true);f=await t.wait();f.resolve({ok:true});await p;
+ p=t.ctx.saveMealCheck(meal,true);f=await t.wait();f.resolve({ok:true,checks:[{date,meal,done:true}]});await p;
  assert.equal(t.done(),false);assert.equal(t.native.length,0);assert.equal(t.disk()[0].mealOutcome,'accepted');
- t.reload();t.ctx.cacheState=()=>true;await t.ctx.flushQueue(true);
- assert.equal(t.calls.length,1);assert.equal(t.done(),true);assert.equal(t.native.length,1);
- console.log('PASS contradictory response and durable receipt with failed cache');
+ t.reload();t.ctx.cacheState=()=>true;p=t.ctx.flushQueue(true);f=await t.wait();
+ assert.deepEqual(t.calls[1],{action:'getState'});f.resolve({ok:true,today:date,mealChecks:[{date,meal,done:true}]});await p;
+ assert.equal(t.calls.length,2);assert.equal(t.done(),true);assert.equal(t.native.length,1);
+ // A recovered acceptance superseded by a later opposite state must never export its old nutrition.
+ t=setup();t.ctx.cacheState=()=>false;
+ p=t.ctx.saveMealCheck(meal,true);f=await t.wait();f.resolve({ok:true,checks:[{date,meal,done:true}]});await p;
+ t.reload();t.ctx.cacheState=()=>true;p=t.ctx.flushQueue(true);f=await t.wait();
+ f.resolve({ok:true,today:date,mealChecks:[{date,meal,done:false}]});await p;
+ assert.equal(t.native.length,0);assert.equal(t.done(),false);assert.equal(t.disk().length,0);
+ assert.match(t.ctx.mealCheckControl(meal,date),/superata/i);
+ console.log('PASS contradictory response and recovered receipt verified against current state');
 })().catch(err=>{console.error(err);process.exitCode=1;});

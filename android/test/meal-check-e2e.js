@@ -24,7 +24,7 @@ async function run(){
   });
   const errors=[];page.on('pageerror',e=>errors.push(String(e.message||e)));
   await page.evaluateOnNewDocument(()=>{
-   sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.18');
+   sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.19');
    window.hcCalls=[];window.PalestraNative={version:()=>16,startRest:()=>{},writeNutrition:json=>window.hcCalls.push(['write',JSON.parse(json)]),deleteNutrition:id=>window.hcCalls.push(['delete',id])};
   });
   const url='http://127.0.0.1:'+server.address().port+'/index.html';await page.goto(url,{waitUntil:'networkidle0'});
@@ -32,7 +32,7 @@ async function run(){
   await page.evaluate(()=>{mealDay='Lunedì';nowPartsRome=()=>({date:'2026-12-14',hour:12,minute:0});openWeightSub('piano');});
   const sel='[data-action="meal-confirm"]';
   await page.waitForSelector(sel);
-  await page.evaluate(()=>{rpc=()=>new Promise(r=>{window.finishMeal=r;});});
+  await page.evaluate(()=>{window.mealPayloads=[];rpc=(action,payload)=>new Promise(r=>{window.mealPayloads.push(payload);window.finishMeal=r;});});
   await page.click(sel);await page.waitForFunction(()=>typeof window.finishMeal==='function');
   const pending=await page.evaluate(()=>({done:mealIsDone('Pasto test','2026-12-14'),hc:hcCalls.length}));
   assert.deepEqual(pending,{done:false,hc:0},'No confirmed or HC state before response');
@@ -44,6 +44,17 @@ async function run(){
   await page.evaluate(()=>window.finishMeal({ok:true,mealChecks:[{date:'2026-12-14',meal:'Pasto test',done:'TRUE'}]}));
   await page.waitForFunction(()=>document.querySelector('[data-action="meal-confirm"]').getAttribute('aria-pressed')==='true'&&!document.querySelector('[data-action="meal-confirm"]').disabled);
   assert.equal(await page.evaluate(()=>hcCalls.length),1);
+  await page.evaluate(()=>{delete window.finishMeal;});
+  await page.click(sel);await page.waitForFunction(()=>typeof window.finishMeal==='function');
+  const ops=await page.evaluate(()=>mealPayloads);
+  assert.ok(ops[0].operationId);
+  assert.equal(ops[0].operationId,ops[1].operationId,'retry keeps operation id');
+  assert.equal(ops[0].requestId,ops[2].requestId,'later choice keeps meal row key');
+  assert.notEqual(ops[0].operationId,ops[2].operationId,'later choice has new operation id');
+  await page.evaluate(()=>window.finishMeal({ok:true,replayed:true,checks:[{date:'2026-12-14',meal:'Pasto test',done:true}]}));
+  await page.waitForFunction(()=>document.querySelector('[data-action="meal-confirm"]').getAttribute('aria-pressed')==='true'&&!document.querySelector('[data-action="meal-confirm"]').disabled&&document.body.textContent.includes('Modifica superata'));
+  assert.equal(await page.evaluate(()=>loadQueue().length),0);
+  assert.equal(await page.evaluate(()=>hcCalls.length),1,'superseded uncheck must not delete native record');
   assert.deepEqual(errors,[]);
   console.log('PASS meal rejection does not record local or native state');
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
