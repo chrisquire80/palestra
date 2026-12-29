@@ -17,6 +17,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Report Guava dependency resolution
+        run: ./gradlew :app:dependencyInsight --dependency com.google.guava:guava --configuration releaseCompileClasspath
       - name: Unit tests and unsigned build
         run: ./gradlew testReleaseUnitTest assembleRelease
       - name: Confirm unsigned candidate
