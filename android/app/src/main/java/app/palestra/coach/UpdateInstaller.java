@@ -79,11 +79,15 @@ final class UpdateInstaller {
                 emit("downloading",99,"Verifica pacchetto, versione e firma…");
                 dest=new File(dir,staged.getName()+".apk");
                 if(dest.exists()||!staged.renameTo(dest))throw new IOException("Impossibile preparare il file verificato.");
+                // Il nome finale è univoco nella cache privata, non sarà sovrascritto e
+                // FileProvider concederà solo lettura. Sigillare e verificare di nuovo il
+                // file definitivo su questo thread I/O, subito prima del passaggio a Android.
+                if(!dest.setReadOnly())throw new IOException("Impossibile sigillare l'APK.");
+                UpdateIntegrity.verifyPrivateFile(dir,dest,r.bytes,r.sha256);
                 if(!isExpectedUpdate(app,dest,r))throw new IOException("APK non compatibile: pacchetto, versione o firma non corrispondono.");
                 ready=true;
-                final File verified=dest;
-                // Non lanciare attività dal background: UpdateActivity aprirà l'installer solo
-                // se ancora in primo piano dopo il click esplicito, altrimenti richiederà un nuovo tap.
+                final VerifiedApk verified=new VerifiedApk(dest,r);
+                // Token monouso, valido soltanto per l'handoff immediato in primo piano.
                 UpdateActivity.downloadReady(verified);
             }catch(IOException e){emit("error",0,e.getMessage()==null?"Download non riuscito.":e.getMessage());}
             catch(Exception e){emit("error",0,"Download o verifica non riusciti. Riprova.");}
@@ -135,13 +139,36 @@ final class UpdateInstaller {
                     &&new HashSet<>(Arrays.asList(expected)).equals(new HashSet<>(Arrays.asList(actual)));
         }catch(Exception e){return false;}
     }
-    static void launchInstaller(UpdateActivity activity,File verified){
+    /** Privately staged, immutable handoff to Android; no metadata/URL supplied by WebView.
+     * Hashing and package signature checks occurred immediately before construction on the I/O
+     * thread. No reuse after delay/rotation/backgrounding. Only lightweight path/stat checks
+     * remain on the main thread. The OS installer also independently checks the APK signature. */
+    static final class VerifiedApk {
+        private final File file;
+        private final UpdateCatalog.Release release;
+        private final long modified,checkedAt;
+        private final AtomicBoolean consumed=new AtomicBoolean(false);
+        private VerifiedApk(File file,UpdateCatalog.Release release){
+            this.file=file;this.release=release;modified=file.lastModified();checkedAt=android.os.SystemClock.elapsedRealtime();
+        }
+        private File claim(Context c)throws IOException{
+            if(!consumed.compareAndSet(false,true))throw new IOException("APK già utilizzato.");
+            long age=android.os.SystemClock.elapsedRealtime()-checkedAt;
+            if(age<0||age>15000||file.lastModified()!=modified
+                    ||!UpdateIntegrity.isPrivateFile(new File(c.getCacheDir(),DIR),file,release.bytes))
+                throw new IOException("APK non più valido. Scarica di nuovo.");
+            return file;
+        }
+        void discard(){if(consumed.compareAndSet(false,true))file.delete();}
+    }
+    static void launchInstaller(UpdateActivity activity,VerifiedApk verified){
         try{
-            Uri uri=FileProvider.getUriForFile(activity,activity.getPackageName()+".files",verified);
+            File file=verified.claim(activity);
+            Uri uri=FileProvider.getUriForFile(activity,activity.getPackageName()+".files",file);
             activity.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             emit("ready",100,"APK verificato. Conferma l'installazione in Android.");
-        }catch(Exception e){verified.delete();emit("error",0,"Impossibile aprire l'installer Android. Riprova.");}
+        }catch(Exception e){emit("error",0,"Impossibile aprire l'installer Android. Riprova.");}
     }
     static void emit(String stage,int pct,String message){
         UpdateActivity.receiveProgress(stage,pct,message);

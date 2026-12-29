@@ -287,17 +287,17 @@ final class NativeBridge {
     @JavascriptInterface
     public void checkUpdate() { UpdateChecker.checkAsync(app, false); }
 
-    /** Forza un controllo immediato senza cache. */
+    /** Il pulsante della PWA apre le impostazioni native e forza il controllo senza cache. */
     @JavascriptInterface
     public void checkUpdateNow() { activity.runOnUiThread(() -> activity.startActivity(new Intent(activity, UpdateActivity.class).putExtra(UpdateActivity.FORCE, true))); }
 
-    /** Scarica l'APK in cache e lancia subito l'installer di sistema Android (1-tap update). */
+    /** Apre le impostazioni native; solo un successivo tap esplicito avvia download e verifica. */
     @JavascriptInterface
     public void installUpdate(String url) {
         // La WebView non sceglie un URL da installare: il tap aprirà la stessa schermata nativa
         // della notifica; solo il pulsante nativo esplicito può avviare un download.
         activity.runOnUiThread(() -> activity.startActivity(new Intent(activity, UpdateActivity.class).putExtra(UpdateActivity.FORCE, true)));
-        MainActivity.notifyJs("palestraUpdateProgress", "{\"stage\":\"ready\"}");
+        MainActivity.notifyJs("palestraUpdateProgress", "{\"stage\":\"idle\"}");
     }
 
     /** Apre il link di download della release GitHub nel browser di sistema (solo dominio GitHub di questo repo). */

@@ -20,7 +20,6 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
 import java.lang.ref.WeakReference;
 import java.text.DateFormat;
 import java.util.Date;
@@ -100,7 +99,7 @@ public final class UpdateActivity extends Activity {
     private void render(){
         if(state==null||status==null)return;
         boolean busy=checking||UpdateInstaller.running();
-        available.setText(state.available==null?(state.lastSuccess==0?"Disponibilità da verificare":"Nessun aggiornamento disponibile")
+        available.setText(state.available==null?(!state.error.isEmpty()?"Disponibilità non verificata":state.lastSuccess==0?"Disponibilità da verificare":"Nessun aggiornamento disponibile")
                 :(state.error.isEmpty()?"Nuova versione ":"Ultima versione rilevata ")+state.available.version);
         last.setText("Ultimo controllo riuscito: "+(state.lastSuccess>0?DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(state.lastSuccess)):"mai"));
         String message=checking?"Controllo aggiornamenti…":!progressMessage.isEmpty()?progressMessage:!state.error.isEmpty()?state.error
@@ -117,7 +116,10 @@ public final class UpdateActivity extends Activity {
         permission.setVisibility(UpdateChecker.enabled(this)&&(!UpdateChecker.notificationsAllowed(this)||channelBlocked)?View.VISIBLE:View.GONE);
     }
     private void requestNotificationPermission(){
-        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+        android.content.SharedPreferences p=getSharedPreferences("palestra_native_update_v2",MODE_PRIVATE);
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED
+                &&(!p.getBoolean("asked_from_update",false)||shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))){
+            p.edit().putBoolean("asked_from_update",true).apply();
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},REQ_NOTIF);
         }else{
             android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
@@ -142,11 +144,11 @@ public final class UpdateActivity extends Activity {
         });
     }
     static void refreshButtons(){UI.post(()->{UpdateActivity a=live.get();if(a!=null)a.render();});}
-    static void downloadReady(File verified){
+    static void downloadReady(UpdateInstaller.VerifiedApk verified){
         UI.post(()->{
             UpdateActivity a=live.get();
             if(a!=null&&a.resumed&&!a.isFinishing()&&!a.isDestroyed())UpdateInstaller.launchInstaller(a,verified);
-            else{verified.delete();UpdateInstaller.emit("ready",100,"Download verificato. Riapri Aggiornamento app e tocca Aggiorna per installare.");}
+            else{verified.discard();UpdateInstaller.emit("idle",0,"Riapri Aggiornamento app e tocca Aggiorna per scaricare e installare.");}
         });
     }
 }

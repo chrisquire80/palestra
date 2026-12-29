@@ -76,4 +76,20 @@ public class UpdateCatalogTest {
         assertFalse(UpdateCatalog.shouldNotify(true,"1.0.63","1.0.63"));
         assertFalse(UpdateCatalog.shouldNotify(true,"1.0.63","1.0.64"));
     }
+
+    @Test public void actualRelease162PublicMetadataAndSidecar() throws Exception {
+        String digest="7c9e5cea011214a1657c9f1092830fccafaf3ce7997bc2c70aee07d979202cce";
+        String sidecarDigest="1cca2b90d3491a29a684ea0f36a20a2b81a28de0e3a6e5c27abf873cb5f62ebf";
+        String tag="android-v1.0.62", name="palestra-1.0.62.apk";
+        JSONObject release=new JSONObject().put("tag_name",tag).put("prerelease",false).put("draft",false)
+                .put("assets",new JSONArray().put(asset(tag,name,1027127,"sha256:"+digest))
+                    .put(asset(tag,name+".sha256",86,"sha256:"+sidecarDigest)));
+        UpdateCatalog.Release candidate=UpdateCatalog.newest(new JSONArray().put(release),"1.0.61");
+        String sidecar=digest+"  "+name+"\n";
+        assertEquals(86,sidecar.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        assertTrue(UpdateCatalog.sidecarMatches(sidecar,candidate));
+        UpdateIntegrity.copyVerified(new java.io.ByteArrayInputStream(sidecar.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                new java.io.ByteArrayOutputStream(),candidate.sidecarBytes,candidate.sidecarSha256,null);
+        assertNull(UpdateCatalog.newest(new JSONArray().put(release),"1.0.62"));
+    }
 }

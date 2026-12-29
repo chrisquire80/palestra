@@ -67,14 +67,15 @@ final class UpdateChecker {
         SharedPreferences p=prefs(c);
         if(p.getInt("build",0)!=BuildConfig.VERSION_CODE)return new State(null,0,"");
         UpdateCatalog.Release release=null;
+        String error=p.getString("error","");
         try{
             String raw=p.getString("available","");
             if(!raw.isEmpty()){
                 UpdateCatalog.Release candidate=UpdateCatalog.Release.read(new JSONObject(raw));
                 if(UpdateCatalog.compare(candidate.version,BuildConfig.VERSION_NAME)>0)release=candidate;
             }
-        }catch(Exception ignored){}
-        return new State(release,p.getLong("success",0),p.getString("error",""));
+        }catch(Exception ignored){error="Dati aggiornamento non validi. Controlla di nuovo.";}
+        return new State(release,p.getLong("success",0),error);
     }
     static void checkAsync(Context c,boolean force){
         Context app=c.getApplicationContext();

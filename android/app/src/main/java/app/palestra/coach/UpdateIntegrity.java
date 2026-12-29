@@ -26,6 +26,23 @@ final class UpdateIntegrity {
             out.flush();
         }catch(IOException e){throw e;}catch(Exception e){throw new IOException("Verifica integrità non riuscita.",e);}
     }
+    static void verifyPrivateFile(java.io.File directory,java.io.File apk,long bytes,String sha) throws IOException {
+        if(!isPrivateFile(directory,apk,bytes))throw new IOException("Percorso o dimensione APK non validi.");
+        try(InputStream in=new java.io.FileInputStream(apk)){
+            copyVerified(in,new OutputStream(){
+                @Override public void write(int ignored){}
+                @Override public void write(byte[] buffer,int offset,int length){}
+            },bytes,sha,null);
+        }
+    }
+    static boolean isPrivateFile(java.io.File directory,java.io.File apk,long bytes){
+        try {
+            java.io.File canonical=apk.getCanonicalFile();
+            return canonical.equals(new java.io.File(directory.getCanonicalFile(),apk.getName()))
+                    &&apk.getName().startsWith("palestra-update-")&&apk.getName().endsWith(".apk")
+                    &&apk.isFile()&&apk.length()==bytes;
+        }catch(Exception e){return false;}
+    }
     static boolean expectedIdentity(String pkg,String version,long code,String currentPkg,long currentCode,String expectedVersion){
         return currentPkg!=null&&currentPkg.equals(pkg)&&expectedVersion!=null&&expectedVersion.equals(version)&&code>currentCode;
     }
