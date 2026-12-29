@@ -7,16 +7,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/training-profile.js?v=3.53.17"></script>
-  <script src="./assets/coach.js?v=3.53.17"></script>
-  <script src="./assets/exercise-guide.js?v=3.53.17"></script>
-  <script src="./assets/enhancements.js?v=3.53.17"></script>
-  <script src="./assets/calc.js?v=3.53.17"></script>
-  <script src="./assets/data.js?v=3.53.17"></script>
-  <script src="./assets/dashboard.js?v=3.53.17"></script>
-  <script src="./assets/progress.js?v=3.53.17"></script>
-  <script src="./assets/trainer-report.js?v=3.53.17"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.17"></script>
+  <script src="./assets/training-profile.js?v=3.53.18"></script>
+  <script src="./assets/coach.js?v=3.53.18"></script>
+  <script src="./assets/exercise-guide.js?v=3.53.18"></script>
+  <script src="./assets/enhancements.js?v=3.53.18"></script>
+  <script src="./assets/calc.js?v=3.53.18"></script>
+  <script src="./assets/data.js?v=3.53.18"></script>
+  <script src="./assets/dashboard.js?v=3.53.18"></script>
+  <script src="./assets/progress.js?v=3.53.18"></script>
+  <script src="./assets/trainer-report.js?v=3.53.18"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.18"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -65,9 +65,9 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.17">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.17">
-  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.17">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.18">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.18">
+  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.18">
 </head>
 <body>
   <div class="shell">
@@ -76,7 +76,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.17</span></h1>
+          <h1>Palestra <span class="ver">v3.53.18</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2164,7 +2164,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.17</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.18</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -8223,26 +8223,28 @@
       finally { if (db) db.close(); }
     }
 
-    async function storeHowtoPhoto(name, blob) {
+    async function changeHowtoPhoto(name, blob, remove) {
       var db = await openPhotoDb();
-      await new Promise(function (resolve, reject) {
-        var tx = db.transaction("photos", "readwrite");
-        var put = tx.objectStore("photos").put(blob, name);
-        put.onsuccess = function () { resolve(); };
-        put.onerror = function () { reject(put.error); };
-      });
-      db.close();
+      try {
+        await new Promise(function (resolve, reject) {
+          var tx = db.transaction("photos", "readwrite");
+          // A successful request can still be rolled back. Only oncomplete confirms persistence.
+          tx.oncomplete = function () { resolve(); };
+          tx.onabort = function () { reject(tx.error || new Error("Operazione foto annullata.")); };
+          tx.onerror = function () { reject(tx.error || new Error("Archivio foto non disponibile.")); };
+          var photos = tx.objectStore("photos");
+          if (remove) photos.delete(name);
+          else photos.put(blob, name);
+        });
+      } finally { db.close(); }
     }
 
-    async function deleteHowtoPhoto(name) {
-      var db = await openPhotoDb();
-      await new Promise(function (resolve, reject) {
-        var tx = db.transaction("photos", "readwrite");
-        var del = tx.objectStore("photos").delete(name);
-        del.onsuccess = function () { resolve(); };
-        del.onerror = function () { reject(del.error); };
-      });
-      db.close();
+    function storeHowtoPhoto(name, blob) {
+      return changeHowtoPhoto(name, blob, false);
+    }
+
+    function deleteHowtoPhoto(name) {
+      return changeHowtoPhoto(name, null, true);
     }
 
     function resizeImageBlob(file, maxSide) {
@@ -8348,39 +8350,62 @@
         '<button class="primary" type="button" data-action="howto-save-video"' + (saving ? " disabled" : "") + ">" + (saving ? "Salvo…" : "Salva il link sul foglio") + "</button></div>" + (guide ? "</details>" : "") + "</section>";
     }
 
+    function isCurrentHowto(name, generation) {
+      return view === "howto" && howtoName === name && howtoGeneration === generation;
+    }
+
     async function saveHowtoVideo() {
       if (!howtoName || saving) return;
-      var url = ((document.getElementById("howtoVideo") || {}).value || howtoVideoDraft || "").trim();
+      var name = howtoName, generation = howtoGeneration;
+      var input = document.getElementById("howtoVideo");
+      var submittedDraft = input ? input.value : (howtoVideoDraft || "");
+      var url = submittedDraft.trim();
       if (url && !isAllowedVideoUrl(url)) {
         errorText = "Usa un link YouTube o Vimeo, oppure lascia il campo vuoto.";
         render(true);
         return;
       }
-      var payload = { requestId: exerciseMediaId(howtoName), name: howtoName, videoUrl: url };
+      var payload = { requestId: exerciseMediaId(name), name: name, videoUrl: url };
       saving = true;
       errorText = "";
       render(true);
+      var message = "", confirmed = false, reportError = false;
       try {
         if (!navigator.onLine) throw new Error("offline");
         var res = await rpc("saveExerciseMedia", payload);
-        saving = false;
         if (!res || !res.ok) {
-          errorText = (res && res.error) || "Non ho salvato il link.";
-          render(true);
-          return;
+          message = (res && res.error) || "Non ho salvato il link.";
+          reportError = true;
+        } else {
+          if (res.exerciseMedia) {
+            if (!data) data = {};
+            data.exerciseMedia = res.exerciseMedia;
+            cacheState(data);
+          }
+          confirmed = true;
+          message = res.replayed ? "Questo link era già salvato." : "Link salvato sul foglio.";
         }
-        if (res.exerciseMedia) {
-          if (!data) data = {};
-          data.exerciseMedia = res.exerciseMedia;
-          cacheState(data);
-        }
-        howtoVideoDraft = url;
-        errorText = res.replayed ? "Questo link era già salvato." : "Link salvato sul foglio.";
-        render();
       } catch (err) {
+        // The queue uses the original exercise/payload even after navigation.
+        // As with other durable operations, await persistence before promising a retry.
+        var queued = null;
+        try { queued = await enqueue({ action: "saveExerciseMedia", requestId: payload.requestId, payload: payload, queuedAt: Date.now() }); } catch (queueErr) {}
+        message = queued ? "Salvato in attesa di connessione. Lo invio appena sei online." : "Link non salvato sul dispositivo. Non chiudere l’app e riprova.";
+        reportError = !queued;
+      } finally {
         saving = false;
-        errorText = queueOrThrow("saveExerciseMedia", payload, err);
-        render(true);
+        if (isCurrentHowto(name, generation)) {
+          if (howtoVideoDraft === submittedDraft) {
+            if (confirmed) howtoVideoDraft = url;
+            errorText = message;
+          } else {
+            // A newer edit is not covered by the response for the submitted link.
+            errorText = message + " Il link modificato dopo l’invio non è ancora salvato.";
+          }
+        } else if (reportError) {
+          showErrorToast(name + ": " + message);
+        }
+        render(true); // release the busy state without changing a different exercise's draft
       }
     }
 
@@ -8393,7 +8418,7 @@
       try {
         var blob = await resizeImageBlob(file, 800);
         await storeHowtoPhoto(name, blob);
-        if (view !== "howto" || howtoName !== name || howtoGeneration !== generation) return;
+        if (!isCurrentHowto(name, generation)) return;
         if (howtoPhotoUrl) {
           try { URL.revokeObjectURL(howtoPhotoUrl); } catch (err) {}
         }
@@ -8401,19 +8426,26 @@
         errorText = "Foto salvata solo su questo telefono.";
         render(true);
       } catch (err) {
-        if (view !== "howto" || howtoName !== name || howtoGeneration !== generation) return;
-        errorText = (err && err.message) || "Non sono riuscito a salvare la foto.";
+        if (!isCurrentHowto(name, generation)) return;
+        errorText = "Non sono riuscito a salvare la foto. Riprova.";
         render(true);
       }
     }
 
     async function removeHowtoPhoto() {
-      if (!howtoName) return;
-      try { await deleteHowtoPhoto(howtoName); } catch (err) {}
-      if (howtoPhotoUrl) {
-        try { URL.revokeObjectURL(howtoPhotoUrl); } catch (err) {}
-        howtoPhotoUrl = "";
+      if (!howtoName || !howtoPhotoUrl) return;
+      var name = howtoName, generation = howtoGeneration, originalUrl = howtoPhotoUrl;
+      try {
+        await deleteHowtoPhoto(name);
+      } catch (err) {
+        if (!isCurrentHowto(name, generation)) return;
+        errorText = "Non sono riuscito a rimuovere la foto. Riprova.";
+        render(true);
+        return;
       }
+      if (!isCurrentHowto(name, generation) || howtoPhotoUrl !== originalUrl) return;
+      try { URL.revokeObjectURL(originalUrl); } catch (err) {}
+      howtoPhotoUrl = "";
       errorText = "Ho tolto la foto da questo telefono.";
       render(true);
     }
@@ -9284,7 +9316,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.17</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.18</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -10719,7 +10751,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.17", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.18", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10859,7 +10891,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.17");
+          window.PalestraEnhancements.openChangelogModal("v3.53.18");
         }
         return;
       }
@@ -11174,7 +11206,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.17"
+          version: "v3.53.18"
         });
         return;
       }
@@ -11194,7 +11226,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.17"
+          version: "v3.53.18"
         });
         return;
       }
@@ -12306,7 +12338,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.17");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.18");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
