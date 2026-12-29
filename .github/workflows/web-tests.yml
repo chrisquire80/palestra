@@ -44,6 +44,7 @@ jobs:
           node android/test/dashboard-test.js
           node android/test/meal-check-regression-test.js
           node android/test/session-edit-regression-test.js
+          node android/test/gas-meal-receipt-test.cjs
           node android/test/duration-regression-test.js
           node android/test/offline-completion-regression-test.js
           node android/test/sync-durable-regression-test.js
