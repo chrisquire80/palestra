@@ -68,7 +68,8 @@ async function run(){
     await enqueue({action:'saveMealCheck',requestId:'mealcheck-2026-12-14-Pasto-test',queuedAt:Date.now(),payload:{requestId:'mealcheck-2026-12-14-Pasto-test',date:'2026-12-14',meal:'Pasto test',done:false},lastError:'sync failed'});
   });
   await page.click(sel);await page.waitForFunction(()=>calls.length===4);
-  await page.evaluate(()=>window.pendingRpc.resolve({ok:true,checks:[{date:'2026-12-13T23:00:00.000Z',meal:'Pasto test',done:'FALSE'}]}));
+  assert.equal(await page.evaluate(()=>calls[3].a),'getState','legacy pending operation must be reconciled read-only');
+  await page.evaluate(()=>window.pendingRpc.resolve({ok:true,today:'2026-12-14',mealChecks:[{date:'2026-12-13T23:00:00.000Z',meal:'Pasto test',done:'FALSE'}]}));
   await page.waitForFunction(()=>loadQueue().length===0);
   assert.equal(await page.evaluate(()=>mealIsDone('Pasto test','2026-12-14')),false);
   assert.equal(await page.evaluate(()=>hcCalls.length),0,'Legacy replay does not invent native export');

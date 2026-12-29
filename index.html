@@ -11811,6 +11811,22 @@
           if (authoritative === null) return hold("conflict",true);
           return await finishSuperseded(authoritative);
         }
+        // A persisted acceptance can be left behind by a failed cache/queue
+        // write or a crash. Re-read before any native side effect in a new run:
+        // another device may have replaced the previously accepted choice.
+        if (item.mealOutcome === "accepted") {
+          var restored = await rpc("getState");
+          var restoredState = restored && (restored.state || restored);
+          var restoredRows = restoredState && restoredState.mealChecks;
+          var readableRestored = restored && restored.ok !== false && !restored.error && Array.isArray(restoredRows);
+          var restoredDone = readableRestored ? explicitMealDone(restoredRows) : null;
+          if (restoredDone !== null && restoredDone !== desired.done) {
+            item.mealOutcome = "superseded";
+            return await finishSuperseded(restoredDone);
+          }
+          var coversRestored = readableRestored && (restoredDone !== null || mealCheckDate(restoredState.today) === desired.date);
+          if (!coversRestored || !mealCheckMatches(restoredRows,desired)) return hold("conflict",true);
+        }
         // Old queue records may already have reached a backend without a
         // durable operation receipt. Read before any possible legacy resend.
         if (!p.operationId && !item.mealOutcome) item.mealOutcome = "verify";
@@ -11834,11 +11850,11 @@
             if (!manual || !readable) return hold("conflict",true);
             if (!(await ask("Il server non conferma ancora la modifica del pasto del " + desired.date + ". Vuoi inviare di nuovo la richiesta conservata?"))) return hold("conflict",true);
             delete item.mealOutcome;
-            if (!p.operationId) p.operationId = item.requestId;
+            if (!p.operationId) p.operationId = item.requestId === p.requestId ? newRequestId() : item.requestId;
           }
         }
         if (!item.mealOutcome) {
-          if (!p.operationId) p.operationId = item.requestId;
+          if (!p.operationId) p.operationId = item.requestId === p.requestId ? newRequestId() : item.requestId;
           if (!(await persistQueueChanges([item],[]))) return hold("storage",true);
           var res = await rpc("saveMealCheck",p);
           if (res && res.ok === false && res.retryable === true) return hold("network",false);
@@ -11855,7 +11871,7 @@
               hold("conflict",true); await persistQueueChanges([item],[]); return false;
             }
             var checks = Array.isArray(res.mealChecks) ? res.mealChecks : (Array.isArray(res.checks) ? res.checks : null);
-            if (checks && !mealCheckMatches(checks,desired)) {
+            if (!checks || !mealCheckMatches(checks,desired)) {
               var currentDone = explicitMealDone(checks);
               if (currentDone !== null && currentDone !== desired.done) {
                 item.mealOutcome = "superseded";
