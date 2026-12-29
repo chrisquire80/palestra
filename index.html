@@ -7,16 +7,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/training-profile.js?v=3.53.18"></script>
-  <script src="./assets/coach.js?v=3.53.18"></script>
-  <script src="./assets/exercise-guide.js?v=3.53.18"></script>
-  <script src="./assets/enhancements.js?v=3.53.18"></script>
-  <script src="./assets/calc.js?v=3.53.18"></script>
-  <script src="./assets/data.js?v=3.53.18"></script>
-  <script src="./assets/dashboard.js?v=3.53.18"></script>
-  <script src="./assets/progress.js?v=3.53.18"></script>
-  <script src="./assets/trainer-report.js?v=3.53.18"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.18"></script>
+  <script src="./assets/training-profile.js?v=3.53.19"></script>
+  <script src="./assets/coach.js?v=3.53.19"></script>
+  <script src="./assets/exercise-guide.js?v=3.53.19"></script>
+  <script src="./assets/enhancements.js?v=3.53.19"></script>
+  <script src="./assets/calc.js?v=3.53.19"></script>
+  <script src="./assets/data.js?v=3.53.19"></script>
+  <script src="./assets/dashboard.js?v=3.53.19"></script>
+  <script src="./assets/progress.js?v=3.53.19"></script>
+  <script src="./assets/trainer-report.js?v=3.53.19"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.19"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -65,9 +65,9 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.18">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.18">
-  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.18">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.19">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.19">
+  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.19">
 </head>
 <body>
   <div class="shell">
@@ -76,7 +76,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.18</span></h1>
+          <h1>Palestra <span class="ver">v3.53.19</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -663,7 +663,23 @@
           continue;
         }
         try {
+          if (item.action === "updateSession" && item.updateOutcome === "verify") {
+            var verified = await readConfirmedSessionUpdate(item.payload,null);
+            if (verified) { mergeState(verified); continue; }
+            item.lastErrorKind = "conflict"; item.lastError = queueFailureLabel("conflict"); item.needsManualRetry = true;
+            if (manual && !modalResolver && await ask("La modifica della sessione non è verificabile. Vuoi rimuovere la richiesta in attesa senza reinviarla? Potrai riaprire la sessione e modificarla di nuovo.")) continue;
+            next.push(item); continue;
+          }
+          if (item.action === "updateSession") {
+            item.updateOutcome = "verify";
+            if (!(await persistQueueChanges([item],[]))) {
+              delete item.updateOutcome;
+              item.lastErrorKind = "storage"; item.lastError = queueFailureLabel("storage"); item.needsManualRetry = true; next.push(item); continue;
+            }
+          }
           var res = await rpc(item.action, item.payload);
+          if (item.action === "updateSession" && sessionResponseAmbiguous(res)) throw new Error("Modifica da verificare");
+          if (item.action === "updateSession" && res && res.ok === false) delete item.updateOutcome;
           if (res && res.needsConfirm) {
             if (manual && !modalResolver) {
               var yes = await ask(res.message || "Confermi il salvataggio?");
@@ -699,6 +715,20 @@
             item.lastError = queueFailureLabel(item.lastErrorKind);
             item.needsManualRetry = !!(res && res.ok === false) && item.lastErrorKind !== "network";
             next.push(item);
+            continue;
+          }
+          if (item.action === "updateSession") {
+            // Persist the verify-only disposition before a read-back: a crash
+            // after the write must not trigger a blind repeat on another backend.
+            item.updateOutcome = "verify";
+            if (!(await persistQueueChanges([item],[]))) {
+              item.lastErrorKind = "storage"; item.lastError = queueFailureLabel("storage"); item.needsManualRetry = true; next.push(item); continue;
+            }
+            var verifiedResult = await readConfirmedSessionUpdate(item.payload,res);
+            if (!verifiedResult) {
+              item.lastErrorKind = "conflict"; item.lastError = queueFailureLabel("conflict"); item.needsManualRetry = true; next.push(item); continue;
+            }
+            mergeState(verifiedResult);
             continue;
           }
           if (item.action === "saveIntakeAdjust" && res.intakeAdjust) mergeIntakeFromServer(res.intakeAdjust);
@@ -778,6 +808,11 @@
           }
         } catch (err) {
           var failure = String(err && err.message ? err.message : err);
+          if (item.action === "updateSession") {
+            item.updateOutcome = "verify"; item.lastErrorKind = "conflict";
+            item.lastError = queueFailureLabel("conflict"); item.needsManualRetry = true;
+            await persistQueueChanges([item],[]); next.push(item); continue;
+          }
           item.lastErrorKind = queueFailureKind(failure,"network");
           if (item.action === "saveIntakeAdjust" && intakeBackendMissing(failure)) {
             try { localStorage.setItem("palestra-intake-sync-off", "1"); } catch (errOff2) {}
@@ -2164,7 +2199,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.18</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.19</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9316,7 +9351,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.18</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.19</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -9834,6 +9869,50 @@
       undoToastTimer = setTimeout(function () { hideUndoToast(); }, 8000);
     }
 
+    // Confirm against the complete set of requested IDs, not merely ok:true.
+    // Recent history can omit older sessions; absence is unverified, never
+    // proof that a mutation did or did not happen.
+    function sessionUpdateMatches(state, payload) {
+      if (!state || !Array.isArray(state.recent) || !payload || !Array.isArray(payload.sets) || !payload.sets.length) return false;
+      var byId = Object.create(null);
+      state.recent.forEach(function (session) {
+        (session.items || []).forEach(function (exercise) {
+          (exercise.sets || []).forEach(function (set) {
+            var id = String(set.id || "");
+            if (id) (byId[id] || (byId[id] = [])).push(set);
+          });
+        });
+      });
+      function sameNumber(actual,expected) {
+        var actualText = String(actual == null ? "" : actual).trim(), expectedText = String(expected == null ? "" : expected).trim();
+        if (!actualText || !expectedText) return !actualText && !expectedText;
+        var a = parseNum(actual), b = parseNum(expected);
+        return a !== null && b !== null && a === b;
+      }
+      var seen = Object.create(null);
+      return payload.sets.every(function (expected) {
+        var id = String(expected.id || ""), rows = byId[id] || [], actual = rows[0];
+        if (!id || seen[id]) return false;
+        seen[id] = true;
+        return rows.length === 1 && sameNumber(actual.reps,expected.reps) &&
+          sameNumber(actual.kg,expected.kg) &&
+          String(actual.rir == null ? "" : actual.rir) === String(expected.rir == null ? "" : expected.rir) &&
+          String(actual.note == null ? "" : actual.note) === String(expected.note == null ? "" : expected.note);
+      });
+    }
+    async function readConfirmedSessionUpdate(payload, response) {
+      var candidate = response && (response.state || response);
+      if (sessionUpdateMatches(candidate,payload)) return candidate;
+      try {
+        var fresh = await rpc("getState");
+        if (fresh && fresh.ok !== false && !fresh.error) {
+          candidate = fresh.state || fresh;
+          if (sessionUpdateMatches(candidate,payload)) return candidate;
+        }
+      } catch (err) {}
+      return null;
+    }
+
     async function saveSessionEdit() {
       if (saving || !editSession || !editDraft) return;
       var sets = [], i, j;
@@ -9858,28 +9937,40 @@
       }
       var payload = { requestId: newRequestId(), rowIds: editSession.rowIds.slice(), sets: sets };
       saving = true; errorText = ""; render(true);
+      var attempted = false;
       try {
         if (!navigator.onLine) throw new Error("offline");
+        attempted = true;
         var res = await rpc("updateSession", payload);
         if (sessionResponseAmbiguous(res)) throw new Error((res && res.error) || "Risposta non confermata");
-        saving = false;
         if (!res || !res.ok) {
+          saving = false;
           errorText = (res && res.error) || "Modifica non riuscita.";
           render(true);
           return;
         }
-        if (res.state) mergeState(res.state);
+        var confirmedState = await readConfirmedSessionUpdate(payload,res);
+        if (!confirmedState) throw new Error("Modifica non ancora verificata");
+        saving = false;
+        mergeState(confirmedState);
         queueCalendarSession(calendarEventFromSession(editSession.code, editSession.date, editDraft, null, 0, 0, true));
         editSession = null; editDraft = null; view = "history";
         errorText = res.replayed ? "Questa modifica era già stata salvata." : "Sessione aggiornata.";
         render();
       } catch (err) {
-        var queued = await enqueue({action:"updateSession", requestId:payload.requestId, payload:payload, queuedAt:Date.now()});
+        var pendingEdit = {action:"updateSession", requestId:payload.requestId, payload:payload, queuedAt:Date.now()};
+        if (attempted) {
+          pendingEdit.updateOutcome = "verify";
+          pendingEdit.lastErrorKind = "conflict"; pendingEdit.lastError = "Modifica da verificare";
+          pendingEdit.needsManualRetry = true;
+        }
+        var queued = await enqueue(pendingEdit);
         saving = false;
         if (!queued) { errorText = "Modifica non salvata sul dispositivo. Riprova la sincronizzazione."; render(true); return; }
-        applyLocalSessionUpdate(editSession, sets);
+        if (!attempted) applyLocalSessionUpdate(editSession, sets);
         editSession = null; editDraft = null; view = "history";
-        errorText = "Salvato in attesa di connessione. Lo invio appena sei online.";
+        errorText = attempted ? "Modifica da verificare: conservata senza reinvio automatico. Tocca Invia per controllare." :
+          "Salvato in attesa di connessione. Lo invio appena sei online.";
         render();
       }
     }
@@ -10751,7 +10842,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.18", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.19", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10891,7 +10982,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.18");
+          window.PalestraEnhancements.openChangelogModal("v3.53.19");
         }
         return;
       }
@@ -11206,7 +11297,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.18"
+          version: "v3.53.19"
         });
         return;
       }
@@ -11226,7 +11317,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.18"
+          version: "v3.53.19"
         });
         return;
       }
@@ -11700,8 +11791,29 @@
       }
       try {
         if (!p.date || !p.meal || mealCheckDone(p.done) === null) return hold("invalid",true);
-        // Keep the original payload/id unchanged for an exact retry.
+        // The row key remains stable across choices. The durable operation id
+        // is unique per choice; never generate another id for its retry.
         var desired = Object.assign({},p,{done:mealCheckDone(p.done)});
+        function explicitMealDone(rows) {
+          var matching = (rows || []).filter(function (c) { return c && mealCheckDate(c.date) === desired.date && c.meal === desired.meal; });
+          return matching.length === 1 ? mealCheckDone(matching[0].done) : null;
+        }
+        async function finishSuperseded(value) {
+          if (!(await persistQueueChanges([item],[]))) return hold("storage",true);
+          if (!setConfirmedMealCheck(p.date,p.meal,value,p.requestId)) return hold("storage",true);
+          mealCheckFailures[key] = "Modifica superata da una scelta più recente. Nessun dato inviato a Health Connect.";
+          return true;
+        }
+        if (item.mealOutcome === "superseded") {
+          var latest = await rpc("getState");
+          var latestState = latest && (latest.state || latest);
+          var authoritative = latest && latest.ok !== false && Array.isArray(latestState.mealChecks) ? explicitMealDone(latestState.mealChecks) : null;
+          if (authoritative === null) return hold("conflict",true);
+          return await finishSuperseded(authoritative);
+        }
+        // Old queue records may already have reached a backend without a
+        // durable operation receipt. Read before any possible legacy resend.
+        if (!p.operationId && !item.mealOutcome) item.mealOutcome = "verify";
         if (item.mealOutcome === "rejected") {
           if (!manual) return hold("rejected",true);
           delete item.mealOutcome;
@@ -11722,19 +11834,33 @@
             if (!manual || !readable) return hold("conflict",true);
             if (!(await ask("Il server non conferma ancora la modifica del pasto del " + desired.date + ". Vuoi inviare di nuovo la richiesta conservata?"))) return hold("conflict",true);
             delete item.mealOutcome;
+            if (!p.operationId) p.operationId = item.requestId;
           }
         }
         if (!item.mealOutcome) {
+          if (!p.operationId) p.operationId = item.requestId;
           if (!(await persistQueueChanges([item],[]))) return hold("storage",true);
           var res = await rpc("saveMealCheck",p);
+          if (res && res.ok === false && res.retryable === true) return hold("network",false);
           if (res && res.ok === false) {
             item.mealOutcome = "rejected";
             hold(queueFailureKind(res.error,"rejected"),true);
             await persistQueueChanges([item],[]);
             return false;
           } else if (res && res.ok === true) {
+            // New backends may echo the operation. Legacy backends omit it,
+            // but an explicitly different echo cannot confirm this choice.
+            if (res.operationId != null && String(res.operationId) !== String(p.operationId)) {
+              item.mealOutcome = "verify";
+              hold("conflict",true); await persistQueueChanges([item],[]); return false;
+            }
             var checks = Array.isArray(res.mealChecks) ? res.mealChecks : (Array.isArray(res.checks) ? res.checks : null);
             if (checks && !mealCheckMatches(checks,desired)) {
+              var currentDone = explicitMealDone(checks);
+              if (currentDone !== null && currentDone !== desired.done) {
+                item.mealOutcome = "superseded";
+                return await finishSuperseded(currentDone);
+              }
               item.mealOutcome = "verify";
               hold("conflict",true);
               await persistQueueChanges([item],[]);
@@ -11760,9 +11886,10 @@
       if (mealCheckBusy[key] || pendingMealCheck(date,meal) || mealIsDone(meal,date) === !!done) return;
       mealCheckBusy[key] = true;
       delete mealCheckFailures[key];
-      var payload = {requestId:key,date:date,meal:meal,done:!!done};
+      var operationId = newRequestId();
+      var payload = {requestId:key,operationId:operationId,date:date,meal:meal,done:!!done};
       var n = nativeV3();
-      var item = {action:"saveMealCheck",requestId:newRequestId(),payload:payload,queuedAt:Date.now(),
+      var item = {action:"saveMealCheck",requestId:operationId,payload:payload,queuedAt:Date.now(),
         mealNative:!!n,mealNutrition:done?mealNutritionSnapshot(meal,date):null};
       invalidateViews(); render(true);
       try {
@@ -12338,7 +12465,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.18");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.19");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
