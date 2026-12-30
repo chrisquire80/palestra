@@ -36,7 +36,7 @@ import java.util.Date;
  * The WebView beneath is never reloaded or rebuilt by this Activity. */
 public final class UpdateActivity extends Activity {
     static final String FORCE="forceUpdateCheck";
-    static final String AUTOMATIC="coldUpdatePrompt";
+    static final String NOTIFICATION_TAP="updateNotificationTap";
     private static final Handler UI=new Handler(Looper.getMainLooper());
     private static WeakReference<UpdateActivity> live=new WeakReference<>(null);
     private static boolean checking;
@@ -47,19 +47,18 @@ public final class UpdateActivity extends Activity {
     private ProgressBar bar;
     private View versions;
     private UpdateChecker.State state;
-    private boolean resumed,notesExpanded,renderedInstall;
+    private boolean resumed,notesExpanded,renderedInstall,acceptedEntry;
     private UpdateCatalog.Release renderedRelease;
     private long foregroundEpoch;
 
     @Override public void onCreate(Bundle saved){
-        super.onCreate(saved);live=new WeakReference<>(this);
+        super.onCreate(saved);
+        // Old/unproven intents and automatic discovery cannot display this modal.
+        // Session/SetLog/WebView state is intentionally not interpreted as consent.
+        acceptedEntry=entryAllowed(getIntent(),saved!=null&&saved.getBoolean("acceptedEntry",false));
+        if(!acceptedEntry){finish();return;}
+        live=new WeakReference<>(this);
         state=UpdateChecker.cached(this);
-        if(getIntent().getBooleanExtra(AUTOMATIC,false)
-                &&!UpdateChecker.canOffer(this,state,false,true,false)){
-            finish();return;
-        }
-        // On rotation the original auto-prompt consent/suppression decision has already been made.
-        getIntent().removeExtra(AUTOMATIC);
         notesExpanded=saved!=null&&saved.getBoolean("notesExpanded");
         boolean dark=getSharedPreferences("ui",MODE_PRIVATE).getBoolean("dark",true);
         background=dark?0xff0e0f0c:0xfff4f6ed;
@@ -140,15 +139,27 @@ public final class UpdateActivity extends Activity {
         if(getIntent().getBooleanExtra(FORCE,false)){getIntent().removeExtra(FORCE);manualCheck();}
         else {UpdateChecker.checkAsync(this,false);render();}
     }
-    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putBoolean("notesExpanded",notesExpanded);}
+    private boolean entryAllowed(Intent i,boolean restoredExplicit){
+        return i!=null&&UpdatePromptPolicy.explicitEntry(i.getBooleanExtra(FORCE,false),
+                i.getBooleanExtra(NOTIFICATION_TAP,false),restoredExplicit);
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);out.putBoolean("notesExpanded",notesExpanded);
+        out.putBoolean("acceptedEntry",acceptedEntry);
+    }
     @Override protected void onNewIntent(Intent i){
-        super.onNewIntent(i);setIntent(i);
+        super.onNewIntent(i);if(!entryAllowed(i,false))return;setIntent(i);
         if(i.getBooleanExtra(FORCE,false)){i.removeExtra(FORCE);manualCheck();}
         else render();
     }
-    @Override protected void onResume(){super.onResume();resumed=true;foregroundEpoch++;render();}
+    @Override protected void onResume(){
+        super.onResume();if(!acceptedEntry||isFinishing())return;
+        live=new WeakReference<>(this);resumed=true;foregroundEpoch++;
+        UpdateInstaller.onUiResume();render();
+    }
     @Override protected void onPause(){
         resumed=false;foregroundEpoch++;
+        if(acceptedEntry)UpdateInstaller.onUiPause(this);
         MainActivity.notifyJs("palestraUpdateProgress","{\"stage\":\"idle\"}");
         super.onPause();
     }
@@ -159,7 +170,7 @@ public final class UpdateActivity extends Activity {
 
     private void dismissVersion(boolean shouldSkip){
         UpdateFlow.Snapshot flow=UpdateInstaller.snapshot();
-        if(shouldSkip&&flow.busy())return;
+        if(flow.stage==UpdateFlow.Stage.HANDED_OFF||shouldSkip&&flow.busy())return;
         UpdateCatalog.Release shown=renderedRelease;
         if(shown!=null){
             if(!UpdateChecker.dismiss(this,shown,shouldSkip)){
@@ -247,7 +258,7 @@ public final class UpdateActivity extends Activity {
         check.setEnabled(!busy);
         action.setVisibility(shown!=null?View.VISIBLE:View.GONE);
         action.setEnabled(!busy&&fresh);
-        action.setText(ready||transferring||flow.stage==UpdateFlow.Stage.INSTALLING?"Installa aggiornamento":
+        action.setText(ready||transferring||flow.stage==UpdateFlow.Stage.INSTALLING||flow.stage==UpdateFlow.Stage.HANDED_OFF?"Installa aggiornamento":
                 same&&flow.stage==UpdateFlow.Stage.ERROR?"Riprova il download":"Scarica aggiornamento");
         // Disabled install during transfer is visually neutral, not a clickable bright action.
         action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x331d1d1d),
@@ -255,7 +266,7 @@ public final class UpdateActivity extends Activity {
         cancel.setVisibility(transferring?View.VISIBLE:View.GONE);
         cancel.setEnabled(flow.stage==UpdateFlow.Stage.DOWNLOADING);
         skip.setVisibility(shown==null?View.GONE:View.VISIBLE);skip.setEnabled(!busy);
-        later.setText(shown==null?"Chiudi":"Più tardi");
+        later.setText(shown==null?"Chiudi":"Più tardi");later.setEnabled(flow.stage!=UpdateFlow.Stage.HANDED_OFF);
         android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
         android.app.NotificationChannel channel=nm==null?null:nm.getNotificationChannel(UpdateChecker.CHANNEL);
         boolean channelBlocked=channel!=null&&channel.getImportance()==android.app.NotificationManager.IMPORTANCE_NONE;

@@ -71,7 +71,6 @@ public class MainActivity extends Activity {
     private ActivityResultContract<Set<String>, Set<String>> healthContract;
     private long healthAskedAt;
     private volatile boolean focusModeActive;
-    private boolean coldUpdateShown;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,31 +90,10 @@ public class MainActivity extends Activity {
 
         createWebView();
 
-        boolean notificationPromptPending=notifCanAsk();
         ensureNotificationPermission();
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else loadFromIntent(getIntent());
         handleStartRest(getIntent());
-        maybeShowColdUpdate(savedInstanceState,notificationPromptPending);
-    }
-
-    /** At this point no screen interaction has occurred. Unknown session state,
-     * restored Activities, shortcuts/deep links and recovery all fail closed.
-     * A later network callback only notifies; it must never interrupt a workout. */
-    private void maybeShowColdUpdate(Bundle saved,boolean notificationPromptPending){
-        Intent i=getIntent();
-        boolean launcher=i!=null&&Intent.ACTION_MAIN.equals(i.getAction())&&i.hasCategory(Intent.CATEGORY_LAUNCHER);
-        boolean shortcut=i==null||i.getData()!=null||i.getBooleanExtra(EXTRA_OPEN_SESSION,false)
-                ||i.getBooleanExtra(EXTRA_OPEN_FOCUS,false)||i.getBooleanExtra(EXTRA_OPEN_BALANCE,false);
-        SharedPreferences session=getSharedPreferences("session",MODE_PRIVATE);
-        boolean inactiveKnown=session.contains("active")&&!session.getBoolean("active",true);
-        boolean safe=UpdatePromptPolicy.safeStartup(launcher,saved!=null,inactiveKnown,
-                RestState.load(this).running,shortcut||focusModeActive||notificationPromptPending);
-        UpdateChecker.State cached=UpdateChecker.cached(this);
-        if(!UpdateInstaller.running()&&UpdateChecker.canOffer(this,cached,false,safe,coldUpdateShown)){
-            coldUpdateShown=true;
-            startActivity(new Intent(this,UpdateActivity.class).putExtra(UpdateActivity.AUTOMATIC,true));
-        }
     }
 
     private void createWebView() {

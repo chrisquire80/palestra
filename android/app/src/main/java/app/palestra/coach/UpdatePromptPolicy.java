@@ -19,10 +19,10 @@ final class UpdatePromptPolicy {
         return UpdateCatalog.validVersion(version)&&fresh(success,now)&&foregroundSafe
                 &&(manual||enabled&&!alreadyShown&&!suppressed(version,skipped,snoozed,snoozedAt,now));
     }
-    // Only the synchronous cold launcher path before the WebView can be used.
-    // Unknown persisted session state is deliberately NOT considered safe.
-    static boolean safeStartup(boolean launcher,boolean restored,boolean inactiveKnown,
-                               boolean restRunning,boolean focusOrDeepLink){
-        return launcher&&!restored&&inactiveKnown&&!restRunning&&!focusOrDeepLink;
+    /** The unchanged PWA has no authoritative idle/empty-queue signal. Automatic
+     * discovery therefore remains notification-only, never an unsolicited modal.
+     * Only a tap on a known native entry or a previously accepted restored modal is valid. */
+    static boolean explicitEntry(boolean manual,boolean notificationTap,boolean restoredExplicit){
+        return manual||notificationTap||restoredExplicit;
     }
 }

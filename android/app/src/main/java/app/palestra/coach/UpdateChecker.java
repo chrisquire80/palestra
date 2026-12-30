@@ -193,7 +193,7 @@ final class UpdateChecker {
             manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Aggiornamenti app",NotificationManager.IMPORTANCE_DEFAULT));
             NotificationChannel channel=manager.getNotificationChannel(CHANNEL);
             if(channel!=null&&channel.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
-            PendingIntent pending=PendingIntent.getActivity(c,7309,new Intent(c,UpdateActivity.class)
+            PendingIntent pending=PendingIntent.getActivity(c,7309,new Intent(c,UpdateActivity.class).putExtra(UpdateActivity.NOTIFICATION_TAP,true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             try{

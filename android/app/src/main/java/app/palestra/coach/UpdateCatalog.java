@@ -123,6 +123,10 @@ final class UpdateCatalog {
         return r!=null&&raw!=null&&raw.length()<=SIDECAR_LIMIT&&raw.matches(
                 "(?i:"+r.sha256+")"+"[ \\t]+\\*?"+Pattern.quote(r.filename())+"(?:\\r?\\n)?");
     }
+    /** A local verification is not authorization if the official release/sidecar was replaced or withdrawn. */
+    static boolean installCandidateMatches(Release staged,Release fresh,String liveSidecar){
+        return staged!=null&&staged.sameAs(fresh)&&sidecarMatches(liveSidecar,fresh);
+    }
     static boolean isAllowedDownload(String text){
         try {
             URI u=URI.create(text);

@@ -32,6 +32,7 @@ final class UpdateInstaller {
     private static final Object LOCK=new Object();
     private static final UpdateFlow FLOW=new UpdateFlow();
     private static PreparedApk prepared;
+    private static java.lang.ref.WeakReference<UpdateActivity> handoffOwner=new java.lang.ref.WeakReference<>(null);
     private static final class PreparedApk {
         final File file;
         final UpdateCatalog.Release release;
@@ -65,6 +66,14 @@ final class UpdateInstaller {
             if(FLOW.snapshot().release!=null&&FLOW.snapshot().release.sameAs(r))FLOW.clearIfIdle();
         }
         publish();
+    }
+    static void onUiPause(UpdateActivity activity){
+        synchronized(LOCK){if(handoffOwner.get()==activity)FLOW.pauseHandoff();}
+    }
+    static void onUiResume(){
+        synchronized(LOCK){
+            if(FLOW.finishHandoff()){handoffOwner.clear();publish();}
+        }
     }
     static void cancel(){
         synchronized(LOCK){if(!FLOW.cancel())return;}
@@ -162,7 +171,15 @@ final class UpdateInstaller {
                 UpdateChecker.State fresh=UpdateChecker.checkAndEmit(app,true);
                 if(!fresh.error.isEmpty())throw new IOException(fresh.error);
                 if(!staged.release.sameAs(fresh.available))throw new IOException("Il rilascio è cambiato. Controlla di nuovo prima di aggiornare.");
-                UpdateIntegrity.verifyPrivateFile(new File(app.getCacheDir(),DIR),staged.file,staged.release.bytes,staged.release.sha256);
+                UpdateCatalog.Release current=fresh.available;
+                ByteArrayOutputStream liveChecksum=new ByteArrayOutputStream((int)current.sidecarBytes);
+                download(current.sidecarUrl,current.sidecarBytes,current.sidecarSha256,liveChecksum,null,()->false);
+                if(!UpdateCatalog.installCandidateMatches(staged.release,current,new String(liveChecksum.toByteArray(),StandardCharsets.UTF_8)))
+                    throw new IOException("Checksum pubblicato non più valido. Controlla gli aggiornamenti.");
+                File directory=new File(app.getCacheDir(),DIR);
+                // Only metadata of our private, sealed APK changes before the final hash.
+                UpdateIntegrity.refreshPrivateRetention(directory,staged.file,staged.release.bytes,System.currentTimeMillis());
+                UpdateIntegrity.verifyPrivateFile(directory,staged.file,staged.release.bytes,staged.release.sha256);
                 if(!isExpectedUpdate(app,staged.file,staged.release))throw new IOException("APK non compatibile: pacchetto, versione o firma non corrispondono.");
                 final VerifiedApk verified=new VerifiedApk(staged.file,staged.release);
                 // Only the Activity that accepted the click may hand off the short-lived token.
@@ -181,19 +198,21 @@ final class UpdateInstaller {
     private static void completeHandoff(long id,UpdateActivity activity,long epoch,PreparedApk staged,VerifiedApk verified){
         synchronized(LOCK){
             if(prepared!=staged)return;
-            if(activity==null||!activity.foregroundForInstall()||activity.foregroundEpoch()!=epoch){
+            if(activity==null||!UpdateFlow.sameForeground(activity.foregroundForInstall(),epoch,activity.foregroundEpoch())){
                 FLOW.returnToReady(id,"APK pronto. Riapri e tocca Installa per confermare.");
             }else if(!activity.getPackageManager().canRequestPackageInstalls()){
                 FLOW.returnToReady(id,"Autorizza l'installazione in Android e tocca Installa di nuovo.");
-            }else if(FLOW.handoff(id,true)){
+            }else if(FLOW.handoff(id,activity.foregroundForInstall(),epoch,activity.foregroundEpoch())){
                 try{
                     File file=verified.claim(activity);
                     Uri uri=FileProvider.getUriForFile(activity,activity.getPackageName()+".files",file);
+                    handoffOwner=new java.lang.ref.WeakReference<>(activity);
                     activity.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                     // Android may still need the granted file. Never delete it after starting the installer.
                     prepared=null;
                 }catch(Exception e){
+                    handoffOwner.clear();
                     discardPreparedLocked();
                     FLOW.error(id,"Impossibile aprire l'installer Android. Scarica di nuovo.");
                 }
@@ -278,9 +297,9 @@ final class UpdateInstaller {
             String stage;
             switch(s.stage){
                 case DOWNLOADING: case CANCELLING:stage="downloading";break;
-                case INSTALLING:stage="installing";break;
+                case INSTALLING:case HANDED_OFF:stage="installing";break;
                 case ERROR:stage="error";break;
-                case READY:case HANDED_OFF:stage="ready";break;
+                case READY:stage="ready";break;
                 default:stage="idle";
             }
             try{

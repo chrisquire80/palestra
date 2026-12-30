@@ -44,6 +44,12 @@ final class UpdateIntegrity {
             },bytes,sha,null);
         }
     }
+    /** Retention restarts at explicit handoff verification, not the earlier download:
+     * cleanup on the next launch must not remove an old staged APK Android just opened. */
+    static void refreshPrivateRetention(java.io.File directory,java.io.File apk,long bytes,long now) throws IOException{
+        if(now<=0||!isPrivateFile(directory,apk,bytes)||!apk.setLastModified(now))
+            throw new IOException("Impossibile rinnovare il file privato. Scarica di nuovo.");
+    }
     static boolean isPrivateFile(java.io.File directory,java.io.File apk,long bytes){
         try {
             java.io.File canonical=apk.getCanonicalFile();

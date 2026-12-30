@@ -12,10 +12,11 @@ final class UpdateFlow {
         Snapshot(Stage stage,UpdateCatalog.Release release,int percent,String message){
             this.stage=stage;this.release=release;this.percent=percent;this.message=message;
         }
-        boolean busy(){return stage==Stage.DOWNLOADING||stage==Stage.CANCELLING||stage==Stage.INSTALLING;}
+        boolean busy(){return stage==Stage.DOWNLOADING||stage==Stage.CANCELLING||stage==Stage.INSTALLING||stage==Stage.HANDED_OFF;}
         boolean readyFor(UpdateCatalog.Release r){return stage==Stage.READY&&release!=null&&release.sameAs(r);}
     }
     private long generation;
+    private boolean handoffPaused;
     private Snapshot state=new Snapshot(Stage.IDLE,null,0,"");
     synchronized Snapshot snapshot(){return state;}
     private void set(Stage stage,int percent,String message){
@@ -58,9 +59,23 @@ final class UpdateFlow {
         set(Stage.INSTALLING,100,"Nuova verifica prima dell'installazione…");
         return ++generation;
     }
-    synchronized boolean handoff(long id,boolean foreground){
-        if(id!=generation||state.stage!=Stage.INSTALLING||!foreground)return false;
+    static boolean sameForeground(boolean foreground,long clickedEpoch,long observedEpoch){
+        return foreground&&clickedEpoch==observedEpoch;
+    }
+    synchronized boolean handoff(long id,boolean foreground,long clickedEpoch,long observedEpoch){
+        if(id!=generation||state.stage!=Stage.INSTALLING||!sameForeground(foreground,clickedEpoch,observedEpoch))return false;
+        handoffPaused=false;
         set(Stage.HANDED_OFF,100,"Conferma l'installazione in Android.");
+        return true;
+    }
+    synchronized boolean pauseHandoff(){
+        if(state.stage!=Stage.HANDED_OFF)return false;
+        handoffPaused=true;return true;
+    }
+    synchronized boolean finishHandoff(){
+        if(state.stage!=Stage.HANDED_OFF||!handoffPaused)return false;
+        handoffPaused=false;
+        set(Stage.IDLE,0,"Se l’installazione non è terminata, puoi riprovare il download.");
         return true;
     }
     synchronized boolean returnToReady(long id,String message){

@@ -77,7 +77,7 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".UpdateActivity" android:exported="false" android:theme="@style/UpdateDialogTheme" />
+        <activity android:name=".UpdateActivity" android:exported="false" android:launchMode="singleTop" android:theme="@style/UpdateDialogTheme" />
 
         <receiver
             android:name=".RestReceiver"
