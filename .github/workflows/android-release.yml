@@ -22,6 +22,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      PUBLISH_REQUESTED: ${{ startsWith(github.ref, 'refs/tags/android-v') || inputs.create_release == true }}
+      EXPECTED_SIGNER_SHA256: '18d90cf2bdf8c9ecb1bb9eaa4902c2ced2b598688b9871fcd3a16fe123ff86aa'
     defaults:
       run:
         working-directory: android
@@ -29,6 +32,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -49,6 +54,12 @@ jobs:
           KEY_ALIAS: ${{ secrets.PALESTRA_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.PALESTRA_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
+          if [ "${PUBLISH_REQUESTED}" = true ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::La pubblicazione manuale è consentita soltanto da main."
+            exit 1
+          fi
+          umask 077
           if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/palestra-release.jks"
             cat <<EOF > "$RUNNER_TEMP/keystore.properties"
@@ -62,6 +73,10 @@ jobs:
             echo "Release signing configurata."
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
+            if [ "$PUBLISH_REQUESTED" = true ]; then
+              echo "::error::Pubblicazione richiesta, ma configurazione di firma incompleta. Nessuna release creata."
+              exit 1
+            fi
             echo "Secret di firma non configurati: verra' generato un APK release non firmato per verifica."
           fi
 
@@ -74,7 +89,10 @@ jobs:
       - name: Prepare APK artifact
         id: apk
         run: |
+          set -euo pipefail
           VERSION=$(grep -E "versionName\s+'" app/build.gradle | head -n1 | sed -E "s/.*'([^']+)'.*/\1/")
+          CODE=$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' app/build.gradle | head -n1 | awk '{print $2}')
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$CODE" =~ ^[1-9][0-9]*$ ]]
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
             SRC="app/build/outputs/apk/release/app-release.apk"
             DEST="$RUNNER_TEMP/palestra-${VERSION}.apk"
@@ -87,8 +105,19 @@ jobs:
           SHA=$(sha256sum "$DEST" | awk '{print $1}')
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
             APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
-            test -n "$APKSIGNER"
-            "$APKSIGNER" verify --print-certs "$DEST"
+            test -x "$APKSIGNER"
+            AAPT="$(dirname "$APKSIGNER")/aapt"
+            test -x "$AAPT"
+            CERT=$("$APKSIGNER" verify --print-certs "$DEST" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p')
+            if [ "$CERT" != "$EXPECTED_SIGNER_SHA256" ]; then
+              echo "::error::Certificato APK diverso da quello della distribuzione Palestra già installata."
+              exit 1
+            fi
+            PACKAGE=$("$AAPT" dump badging "$DEST" | sed -n '/^package: /p')
+            if [[ "$PACKAGE" != *"name='app.palestra.coach'"* || "$PACKAGE" != *"versionCode='$CODE'"* || "$PACKAGE" != *"versionName='$VERSION'"* ]]; then
+              echo "::error::Identità o versione APK incoerente con il sorgente."
+              exit 1
+            fi
           fi
           printf '%s  %s\n' "$SHA" "$(basename "$DEST")" > "$DEST.sha256"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -106,16 +135,45 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: >-
-          steps.signing.outputs.signed == 'true' &&
-          (startsWith(github.ref, 'refs/tags/android-v') || inputs.create_release == true)
+        if: startsWith(github.ref, 'refs/tags/android-v') || inputs.create_release == true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="android-v${{ steps.apk.outputs.version }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::error::Release $TAG già esistente. Incrementare la versione prima di pubblicare nuovamente."
+          set -euo pipefail
+          VERSION="${{ steps.apk.outputs.version }}"
+          TAG="android-v$VERSION"
+          APK="${{ steps.apk.outputs.path }}"
+          CHECKED_OUT=$(git rev-parse HEAD)
+          [ "$CHECKED_OUT" = "$GITHUB_SHA" ] || { echo "::error::Commit compilato diverso dal commit del run."; exit 1; }
+          [ "${{ steps.signing.outputs.signed }}" = true ] || { echo "::error::APK non firmato. Pubblicazione annullata."; exit 1; }
+          (cd "$(dirname "$APK")" && sha256sum --check "$(basename "$APK").sha256")
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $TAG già esistente. Nessuna sovrascrittura."
             exit 1
-          else
-            gh release create "$TAG" "${{ steps.apk.outputs.path }}" "${{ steps.apk.outputs.path }}.sha256"               --title "Palestra Android ${{ steps.apk.outputs.version }}"               --generate-notes
           fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] || exit 1
+            CURRENT_MAIN=$(git ls-remote origin refs/heads/main | awk '{print $1}')
+            [ "$CURRENT_MAIN" = "$CHECKED_OUT" ] || { echo "::error::main è cambiato dopo l'avvio: ripetere su un candidato verificato."; exit 1; }
+            # Creazione atomica del riferimento: GitHub rifiuta un tag già esistente.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$CHECKED_OUT" >/dev/null
+          else
+            [ "$GITHUB_REF" = "refs/tags/$TAG" ] || { echo "::error::Tag e versione APK non coincidono."; exit 1; }
+          fi
+          [ "$(git ls-remote --exit-code origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | awk -v ref="refs/tags/$TAG" '$2 == ref {direct=$1} $2 == ref "^{}" {peeled=$1} END {print (peeled ? peeled : direct)}')" = "$CHECKED_OUT" ] || { echo "::error::Tag non corrispondente al commit compilato."; exit 1; }
+          # Verificare i file in bozza prima di renderli disponibili all'updater.
+          gh release create "$TAG" "$APK" "$APK.sha256" --repo "$GITHUB_REPOSITORY" \
+            --target "$CHECKED_OUT" --verify-tag --draft --title "Palestra Android $VERSION" --generate-notes
+          VERIFY_DIR=$(mktemp -d "$RUNNER_TEMP/verify-palestra.XXXXXXXX")
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$VERIFY_DIR" \
+            --pattern "$(basename "$APK")" --pattern "$(basename "$APK").sha256"
+          (cd "$VERIFY_DIR" && sha256sum --check "$(basename "$APK").sha256")
+          cmp "$APK" "$VERIFY_DIR/$(basename "$APK")"
+          cmp "$APK.sha256" "$VERIFY_DIR/$(basename "$APK").sha256"
+          [ "$(git ls-remote --exit-code origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | awk -v ref="refs/tags/$TAG" '$2 == ref {direct=$1} $2 == ref "^{}" {peeled=$1} END {print (peeled ? peeled : direct)}')" = "$CHECKED_OUT" ]
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG" ] || { echo "::error::Release non rilevata come latest."; exit 1; }
+
+      - name: Remove temporary signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/palestra-release.jks" "$RUNNER_TEMP/keystore.properties"
