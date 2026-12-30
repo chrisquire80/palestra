@@ -41,11 +41,11 @@ final class UpdateChecker {
         State(UpdateCatalog.Release available,long lastSuccess,String error){
             this.available=available;this.lastSuccess=lastSuccess;this.error=error;
         }
-        String bridgeJson(){
+        String bridgeJson(boolean offer){
             try {
                 JSONObject o=new JSONObject().put("current",BuildConfig.VERSION_NAME)
                         .put("latest",available==null?BuildConfig.VERSION_NAME:available.version)
-                        .put("update",available!=null&&error.isEmpty()).put("url",available==null?"":available.url)
+                        .put("update",available!=null&&error.isEmpty()&&offer).put("url",available==null||!error.isEmpty()||!offer?"":available.url)
                         .put("lastCheck",lastSuccess);
                 if(!error.isEmpty())o.put("error",error);
                 return o.toString();
@@ -77,6 +77,34 @@ final class UpdateChecker {
         }catch(Exception ignored){error="Dati aggiornamento non validi. Controlla di nuovo.";}
         return new State(release,p.getLong("success",0),error);
     }
+    /** Cached/automatic results never open a modal asynchronously. Suppressed releases
+     * remain discoverable by the manual native settings route; hide the PWA auto-banner URL. */
+    static boolean canOffer(Context c,State state,boolean manual,boolean safe,boolean alreadyShown){
+        if(state==null||state.available==null||!state.error.isEmpty())return false;
+        SharedPreferences p=prefs(c);
+        return UpdatePromptPolicy.offer(enabled(c),manual,state.available.version,p.getString("skipped",""),
+                p.getString("snoozed",""),p.getLong("snoozedAt",0),state.lastSuccess,
+                System.currentTimeMillis(),safe,alreadyShown);
+    }
+    static void emitResult(Context c){
+        Context app=c.getApplicationContext();
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
+            State latest=cached(app);
+            MainActivity.notifyJs("palestraUpdateResult",latest.bridgeJson(canOffer(app,latest,false,true,false)));
+        });
+    }
+    static boolean dismiss(Context c,UpdateCatalog.Release version,boolean skip){
+        if(version==null)return true;
+        synchronized(NOTIFY){
+            SharedPreferences.Editor e=prefs(c).edit();
+            if(skip)e.putString("skipped",version.version);
+            else e.putString("snoozed",version.version).putLong("snoozedAt",System.currentTimeMillis());
+            if(!e.commit())return false;
+            if(version.version.equals(prefs(c).getString("notified","")))cancelNotification(c);
+        }
+        emitResult(c);
+        return true;
+    }
     static void checkAsync(Context c,boolean force){
         Context app=c.getApplicationContext();
         checkAsync(app,force,null);
@@ -90,7 +118,7 @@ final class UpdateChecker {
     }
     static State checkAndEmit(Context c,boolean force){
         State state=check(c,force);
-        MainActivity.notifyJs("palestraUpdateResult",state.bridgeJson());
+        emitResult(c);
         UpdateActivity.receiveState(state);
         return state;
     }
@@ -119,6 +147,7 @@ final class UpdateChecker {
                 return cached(app);
             } catch(Exception e){
                 p.edit().putString("error","Controllo non riuscito. Verifica la connessione e riprova.").apply();
+                cancelNotification(app);
                 return cached(app);
             }
             if(found==null)cancelNotification(app);
@@ -157,12 +186,14 @@ final class UpdateChecker {
     private static void notifyNew(Context c,UpdateCatalog.Release release){
         synchronized(NOTIFY){
             SharedPreferences p=prefs(c);
-            if(!UpdateCatalog.shouldNotify(enabled(c),release.version,p.getString("notified",""))||!notificationsAllowed(c))return;
+            State latest=cached(c);
+            if(!release.sameAs(latest.available)||!canOffer(c,latest,false,true,false)
+                    ||!UpdateCatalog.shouldNotify(enabled(c),release.version,p.getString("notified",""))||!notificationsAllowed(c))return;
             NotificationManager manager=c.getSystemService(NotificationManager.class);
             manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Aggiornamenti app",NotificationManager.IMPORTANCE_DEFAULT));
             NotificationChannel channel=manager.getNotificationChannel(CHANNEL);
             if(channel!=null&&channel.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
-            PendingIntent pending=PendingIntent.getActivity(c,7309,new Intent(c,UpdateActivity.class)
+            PendingIntent pending=PendingIntent.getActivity(c,7309,new Intent(c,UpdateActivity.class).putExtra(UpdateActivity.NOTIFICATION_TAP,true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             try{
