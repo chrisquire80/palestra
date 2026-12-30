@@ -1287,6 +1287,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.20",date:"30 dicembre 2026",title:"Aggiornamenti e dati di oggi",items:["L’app segnala una versione già aggiornata solo quando il controllo è riuscito. In assenza di verifica propone un nuovo controllo.","I passi, le calorie e la distanza di Health Connect non vengono presentati come dati di oggi dopo il cambio del giorno. Peso e storico restano disponibili."]},
     {version:"v3.53.19",date:"29 dicembre 2026",title:"Sincronizzazione affidabile",items:["Ogni scelta sul pasto mantiene un ID univoco anche nei tentativi successivi.","Una modifica superata da una scelta più recente non esporta dati obsoleti.","Le modifiche alle sessioni sono confermate solo dopo verifica degli ID e dei valori effettivi."]},
     {version:"v3.53.18",date:"29 dicembre 2026",title:"Foto e video affidabili",items:["Le foto vengono confermate soltanto dopo il salvataggio o la rimozione effettiva.","Il risultato del salvataggio video resta associato all’esercizio originale e non sovrascrive le modifiche successive.","I link offline vengono dichiarati in attesa soltanto quando la coda è stata salvata."]},
     {version:"v3.53.17",date:"28 dicembre 2026",title:"Guida esercizi",items:["Dimostrazioni animate originali con riproduzione, pausa e fasi manuali.","Mappa muscolare, tecnica e collegamento dalla modalità Focus.","Guide disponibili offline; carichi, serie, recuperi e media personali invariati."]},

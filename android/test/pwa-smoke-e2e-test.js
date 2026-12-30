@@ -106,7 +106,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.19');
+      localStorage.setItem('palestra-seen-version', 'v3.53.20');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -475,20 +475,32 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.53.19'));
+    assert.ok(card.version.includes('Web v3.53.20'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.19')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.20')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
       try {
-        nativeV6 = () => ({ appVersion: () => '1.0.49', checkUpdateNow: () => {} });
+        nativeV6 = () => ({ appVersion: () => '1.0.63', checkUpdateNow: () => {} });
         const reads = [];
-        for (const info of [{current:'1.0.49',latest:'1.0.49',update:false},{current:'1.0.49',latest:'1.0.50',update:true,url:'test'},{error:'network'}]) {
-          apkUpdateInfo = info;
-          render(true);
+        const now = Date.now();
+        // Fixtures reproduce the Android bridge, including disabled/migrated
+        // cache emitted by 1.0.63 and timestamp-less successful legacy responses.
+        for (const info of [
+          {current:'1.0.63',latest:'1.0.63',update:false,url:'',lastCheck:0},
+          {current:'1.0.62',latest:'1.0.62',update:false,url:'',lastCheck:0},
+          {current:'1.0.63',latest:'1.0.64',update:true,url:'test',lastCheck:0},
+          {current:'1.0.63',latest:'1.0.63',update:false,lastCheck:now},
+          {current:'1.0.63',latest:'1.0.64',update:true,url:'test',lastCheck:now},
+          {current:'1.0.63',latest:'1.0.64',update:false,url:'test',lastCheck:now,error:'offline'},
+          {current:'1.0.63',latest:'1.0.63',update:false,lastCheck:now+60000},
+          {current:'1.0.63',latest:'1.0.63',update:false},
+          {current:'1.0.63',latest:'1.0.64',update:true,url:'test'}
+        ]) {
+          window.palestraUpdateResult(JSON.stringify(info));
           const root = document.querySelector('.update-card');
           reads.push({status:root.querySelector('[role="status"]').textContent, hasInstall:!!root.querySelector('[data-action="apk-download"]'), version:root.querySelector('.update-version').textContent});
         }
@@ -499,14 +511,78 @@ async function run() {
         render(true);
       }
     });
-    assert.ok(nativeStates[0].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[0].version.includes('Android 1.0.49 · Web v3.53.19'));
-    assert.strictEqual(nativeStates[0].hasInstall,false);
-    assert.ok(nativeStates[1].status.includes('Nuova versione 1.0.50 disponibile'));
-    assert.strictEqual(nativeStates[1].hasInstall,true);
-    assert.ok(nativeStates[2].status.includes('Impossibile controllare'));
-    assert.strictEqual(nativeStates[2].hasInstall,false);
-    console.log('PASS unified update card and changelog, native current/available/error');
+    for (const i of [0,1,2,6]) {
+      assert.match(nativeStates[i].status, /da verificare/i, 'Unverified native catalog must be neutral, case ' + i);
+      assert.strictEqual(nativeStates[i].hasInstall,false);
+    }
+    assert.ok(nativeStates[3].status.includes('Sei già all’ultima versione'));
+    assert.ok(nativeStates[3].version.includes('Android 1.0.63 · Web v3.53.20'));
+    assert.strictEqual(nativeStates[3].hasInstall,false);
+    assert.ok(nativeStates[4].status.includes('Nuova versione 1.0.64 disponibile'));
+    assert.strictEqual(nativeStates[4].hasInstall,true);
+    assert.ok(nativeStates[5].status.includes('Impossibile controllare'));
+    assert.strictEqual(nativeStates[5].hasInstall,false);
+    assert.ok(nativeStates[7].status.includes('Sei già all’ultima versione'),'Legacy bridge only emits successful result or error');
+    assert.strictEqual(nativeStates[8].hasInstall,true, 'Existing Android versions can still discover the next APK');
+    console.log('PASS unified update card: new/migrated unchecked, confirmed, offline, clock rollback and legacy bridge');
+
+    // Health Connect daily aggregates expire at midnight Rome, even if the
+    // server fixture's today is still from a different day. No production reads.
+    const dailyHealth = await page.evaluate(() => {
+      const originalNative = nativeV3, originalNow = Date.now;
+      const previousCache = healthCache, previousReadAt = healthReadAt;
+      const previousRequestDay = healthRequestDay, previousDailyDay = healthDailyDay;
+      const previousReading = healthReading;
+      const fixture = {steps:1234,caloriesBurned:567,distanceKm:1.75,weightKg:72.4,hr:60,
+        workouts:[{title:'Corsa sintetica',date:'2026-12-29',min:20,source:'fake'}]};
+      nativeV3 = () => ({
+        version:()=>16,
+        healthStatus:()=>JSON.stringify({available:true,steps:true,calories:true,distance:true,weight:true,heart:true,workouts:true}),
+        healthRead:()=>{}
+      });
+      const readCard = () => [...document.querySelectorAll('.settings-flow article.card')].find(el=>el.querySelector('h3')?.textContent.startsWith('Health Connect')).textContent;
+      try {
+        Date.now = () => Date.parse('2026-12-29T22:59:30Z');
+        healthReading = false;
+        nativeHealthKick();
+        window.palestraHealthResult(JSON.stringify(fixture));
+        const fresh = readCard();
+        Date.now = () => Date.parse('2026-12-29T23:00:15Z');
+        tickSessionClock();
+        const midnight = readCard();
+        const midnightBalance = balanceContext('2026-12-30').health;
+        // A request started yesterday but completed today still cannot prove
+        // today's aggregates; even a successful callback must be neutral.
+        Date.now = () => Date.parse('2026-12-29T22:59:59Z');
+        nativeHealthKick();
+        Date.now = () => Date.parse('2026-12-29T23:00:15Z');
+        window.palestraHealthResult(JSON.stringify(fixture));
+        const crossing = readCard();
+        nativeHealthKick();
+        window.palestraHealthResult(JSON.stringify({...fixture,steps:0,caloriesBurned:20,distanceKm:0}));
+        const refreshed = readCard();
+        return {fresh,midnight,crossing,refreshed,midnightBalance};
+      } finally {
+        Date.now = originalNow; nativeV3=originalNative;
+        healthCache=previousCache;healthReadAt=previousReadAt;healthReading=previousReading;
+        healthRequestDay=previousRequestDay;healthDailyDay=previousDailyDay;
+        render(true);
+      }
+    });
+    for (const label of ['Passi oggi','Calorie bruciate oggi','Distanza oggi']) {
+      assert.ok(dailyHealth.fresh.includes(label), label + ' must be shown for a current-day read');
+      for (const key of ['midnight','crossing'])
+        assert.ok(!dailyHealth[key].includes(label), label+' must not mislabel stale daily values in '+key);
+      assert.ok(dailyHealth.refreshed.includes(label), label+' must return after a fresh read');
+    }
+    assert.match(dailyHealth.refreshed,/Passi oggi · 0/);
+    for (const key of ['steps','caloriesBurned','distanceKm']) assert.ok(!(key in dailyHealth.midnightBalance));
+    assert.equal(dailyHealth.midnightBalance.weightKg,72.4);
+    for(const key of ['midnight','crossing']) {
+      assert.match(dailyHealth[key],/dati di oggi.*aggiorna/i, 'Explain stale data and offer refresh');
+      assert.ok(dailyHealth[key].includes('Peso') && dailyHealth[key].includes('Frequenza cardiaca') && dailyHealth[key].includes('Corsa sintetica'));
+    }
+    console.log('PASS Health Connect settings Rome midnight, crossing request, current zero and retained historical values');
 
     async function tapText(label) {
       const handle = await page.evaluateHandle((text) => {

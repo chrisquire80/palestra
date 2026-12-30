@@ -7,16 +7,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/training-profile.js?v=3.53.19"></script>
-  <script src="./assets/coach.js?v=3.53.19"></script>
-  <script src="./assets/exercise-guide.js?v=3.53.19"></script>
-  <script src="./assets/enhancements.js?v=3.53.19"></script>
-  <script src="./assets/calc.js?v=3.53.19"></script>
-  <script src="./assets/data.js?v=3.53.19"></script>
-  <script src="./assets/dashboard.js?v=3.53.19"></script>
-  <script src="./assets/progress.js?v=3.53.19"></script>
-  <script src="./assets/trainer-report.js?v=3.53.19"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.19"></script>
+  <script src="./assets/training-profile.js?v=3.53.20"></script>
+  <script src="./assets/coach.js?v=3.53.20"></script>
+  <script src="./assets/exercise-guide.js?v=3.53.20"></script>
+  <script src="./assets/enhancements.js?v=3.53.20"></script>
+  <script src="./assets/calc.js?v=3.53.20"></script>
+  <script src="./assets/data.js?v=3.53.20"></script>
+  <script src="./assets/dashboard.js?v=3.53.20"></script>
+  <script src="./assets/progress.js?v=3.53.20"></script>
+  <script src="./assets/trainer-report.js?v=3.53.20"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.20"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -65,9 +65,9 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.19">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.19">
-  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.19">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.20">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.20">
+  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.20">
 </head>
 <body>
   <div class="shell">
@@ -76,7 +76,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.19</span></h1>
+          <h1>Palestra <span class="ver">v3.53.20</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2125,6 +2125,14 @@
       }
       return false;
     }
+    // Older Android bridges emitted only a successful catalogue result (or an
+    // explicit error). New bridges also emit cached states before any check.
+    function apkUpdateVerified(info) {
+      if (!info || info.error || !info.latest) return false;
+      if (!Object.prototype.hasOwnProperty.call(info, "lastCheck")) return true;
+      return typeof info.lastCheck === "number" && Number.isFinite(info.lastCheck) &&
+        info.lastCheck > 0 && info.lastCheck <= Date.now();
+    }
     window.palestraUpdateResult = function (raw) {
       apkUpdateChecking = false;
       try { apkUpdateInfo = typeof raw === "string" ? JSON.parse(raw) : raw; }
@@ -2135,10 +2143,11 @@
           var liveVer = String(n6v.appVersion() || "");
           if (liveVer) {
             apkUpdateInfo.current = liveVer;
-            apkUpdateInfo.update = !!(apkUpdateInfo.latest && apkUpdateInfo.url && isVersionNewer(apkUpdateInfo.latest, liveVer));
+            apkUpdateInfo.update = !!(apkUpdateVerified(apkUpdateInfo) && apkUpdateInfo.url && isVersionNewer(apkUpdateInfo.latest, liveVer));
           }
         }
       } catch (errV) {}
+      if (apkUpdateInfo && !apkUpdateVerified(apkUpdateInfo)) apkUpdateInfo.update = false;
       if (apkUpdateInfo && apkUpdateInfo.update && !apkUpdateDismissed) {
         viewNeedsPaint.editor = true;
       }
@@ -2154,6 +2163,7 @@
       var status = "idle";
       if (apkUpdateChecking) { msg = "Controllo aggiornamenti…"; status = "busy"; }
       else if (apkUpdateInfo && apkUpdateInfo.error) { msg = "Impossibile controllare gli aggiornamenti. Verifica la connessione e riprova."; status = "error"; }
+      else if (apkUpdateInfo && !apkUpdateVerified(apkUpdateInfo)) { msg = "Disponibilità da verificare. Tocca «Controlla aggiornamenti»."; status = "idle"; }
       else if (apkUpdateInfo && apkUpdateInfo.update) { msg = "Nuova versione " + apkUpdateInfo.latest + " disponibile"; status = "available"; }
       else if (apkUpdateInfo && apkUpdateInfo.latest && isVersionNewer(apkUpdateInfo.latest, cur || apkUpdateInfo.current)) { msg = "Nuova versione " + apkUpdateInfo.latest + " rilevata, download non disponibile"; status = "idle"; }
       else if (apkUpdateInfo && apkUpdateInfo.latest) { msg = "Sei già all’ultima versione"; status = "current"; }
@@ -2171,7 +2181,7 @@
       var dlLabel = dlBusy
         ? (apkUpdateProgress.stage === "installing" ? "Installo…" : ("Scarico " + (apkUpdateProgress.pct || 0) + "%"))
         : ("Aggiorna a " + esc(apkUpdateInfo && apkUpdateInfo.latest ? apkUpdateInfo.latest : ""));
-      var dlBtn = (apkUpdateInfo && apkUpdateInfo.update && apkUpdateInfo.url)
+      var dlBtn = (apkUpdateVerified(apkUpdateInfo) && apkUpdateInfo.update && apkUpdateInfo.url)
         ? '<button class="primary" type="button" data-action="apk-download"' + (dlBusy ? ' disabled' : '') + '>' + dlLabel + '</button>'
         : "";
       var screenToggleHtml = "";
@@ -2199,7 +2209,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.19</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.20</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -2215,6 +2225,8 @@
 
     var healthCache = null;
     var healthReadAt = 0;
+    var healthRequestDay = "";
+    var healthDailyDay = "";
     var healthReading = false;
     var sessionStartedAt = 0;
     var sessionClockSaving = null;
@@ -2412,9 +2424,9 @@
           mealPlan: data.mealPlan,
           mealChecks: data.mealChecks || [],
           minuteOfDay: calorieClockMinute(nowPartsRome().hm),
-          watchMinute: healthReadAt && nowPartsRome(new Date(healthReadAt)).date === today ? calorieClockMinute(nowPartsRome(new Date(healthReadAt)).hm) : undefined,
+          watchMinute: healthDailyIsCurrent() && healthDailyDay === today ? calorieClockMinute(nowPartsRome(new Date(healthReadAt)).hm) : undefined,
           sessions: data.recent || [],
-          health: healthCache,
+          health: healthForDailyDate(today),
           mode: mode,
           profile: loadBodyProfile(),
           adjustments: loadIntakeMap(),
@@ -2758,12 +2770,29 @@
         start = lastHealthWindow.start;
       }
       healthReading = true;
+      healthRequestDay = nowPartsRome(new Date(Date.now())).date;
       try {
         if (start > 0 && typeof n.healthReadWindow === "function") n.healthReadWindow(start);
         else n.healthRead();
-      } catch (err2) { healthReading = false; return; }
+      } catch (err2) { healthReading = false; healthRequestDay = ""; return; }
       // In Impostazioni niente render intermedio "Leggo i dati": arriva il risultato.
       if (view === "editor" || view === "charts") render(true);
+    }
+
+    function healthDailyIsCurrent() {
+      var now = Date.now();
+      return !!(healthCache && !healthCache.error && healthReadAt > 0 &&
+        healthReadAt <= now && healthDailyDay &&
+        healthDailyDay === nowPartsRome(new Date(now)).date);
+    }
+
+    // Only the undated daily totals are gated; dated history and latest
+    // weight/heart readings keep their existing meaning.
+    function healthForDailyDate(date) {
+      if (!healthCache || healthCache.error || (healthDailyIsCurrent() && healthDailyDay === date)) return healthCache;
+      var copy = Object.assign({}, healthCache);
+      delete copy.steps; delete copy.caloriesBurned; delete copy.distanceKm; delete copy.basalKcal;
+      return copy;
     }
 
     function sleepDurationIt(min) {
@@ -2891,7 +2920,16 @@
       healthReading = false;
       try { healthCache = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (err) { healthCache = { error: "read" }; }
-      if (healthCache && !healthCache.error) healthReadAt = Date.now();
+      healthDailyDay = "";
+      if (healthCache && !healthCache.error) {
+        healthReadAt = Date.now();
+        var completedDay = nowPartsRome(new Date(healthReadAt)).date;
+        // The native aggregate uses the Rome day at the start of its query.
+        // On a request spanning midnight, or an unsolicited callback, that
+        // day is not certain on legacy bridges: do not present it as today.
+        if (healthRequestDay === completedDay) healthDailyDay = completedDay;
+      }
+      healthRequestDay = "";
       flushPendingAutoTelegram();
       nativePushCoach();
       if (view === "today" || view === "settings" || view === "history" || view === "confirm" || view === "editor" || view === "charts" || view === "weight") {
@@ -3937,11 +3975,7 @@
 
     function coachHealthForToday() {
       if (!healthCache || healthCache.error) return healthCache;
-      var hc = Object.assign({},healthCache,{readAt:healthReadAt});
-      if (!healthReadAt || nowPartsRome(new Date(healthReadAt)).date !== todayIso()) {
-        delete hc.steps; delete hc.caloriesBurned; delete hc.distanceKm;
-      }
-      return hc;
+      return Object.assign({}, healthForDailyDate(todayIso()), {readAt:healthReadAt});
     }
 
     function todayCoachDraft(code, workout) {
@@ -4026,6 +4060,12 @@
         var diff=now-Number(el.dataset.sessionElapsed);
         el.textContent=diff>=0&&diff<6*3600000?formatSessionClock(diff):"Scaduto";
       });
+      // Settings may stay open beyond midnight. Repaint only once when a
+      // displayed daily value has lost its day confirmation.
+      if (view === "settings" && document.querySelector("[data-health-daily]") && !healthDailyIsCurrent()) {
+        viewNeedsPaint.settings = true;
+        render(true);
+      }
     }
     setInterval(tickSessionClock,1000);
     document.addEventListener("visibilitychange",tickSessionClock);
@@ -6603,9 +6643,9 @@
         mealPlan: data && data.mealPlan,
         mealChecks: (data && data.mealChecks) || [],
         minuteOfDay: calorieClockMinute(nowPartsRome().hm),
-        watchMinute: healthReadAt && nowPartsRome(new Date(healthReadAt)).date === today ? calorieClockMinute(nowPartsRome(new Date(healthReadAt)).hm) : undefined,
+        watchMinute: healthDailyIsCurrent() && healthDailyDay === today ? calorieClockMinute(nowPartsRome(new Date(healthReadAt)).hm) : undefined,
         sessions: (data && data.recent) || [],
-        health: healthCache,
+        health: healthForDailyDate(today),
         mode: mode,
         profile: loadBodyProfile(),
         adjustments: loadIntakeMap(),
@@ -9226,9 +9266,13 @@
       var lines = "";
       if (healthReading) lines += '<p class="muted">Leggo i dati…</p>';
       else if (healthCache && !healthCache.error) {
-        if (healthCache.steps != null) lines += '<p class="remind-sum">Passi oggi · <b>' + esc(itNum(healthCache.steps)) + "</b></p>";
-        if (healthCache.caloriesBurned != null) lines += '<p class="remind-sum">Calorie bruciate oggi · <b>' + esc(itNum(healthCache.caloriesBurned)) + " kcal</b></p>";
-        if (healthCache.distanceKm != null) lines += '<p class="remind-sum">Distanza oggi · <b>' + esc(itNum(healthCache.distanceKm)) + " km</b></p>";
+        if (healthDailyIsCurrent()) {
+          if (healthCache.steps != null) lines += '<p class="remind-sum" data-health-daily>Passi oggi · <b>' + esc(itNum(healthCache.steps)) + "</b></p>";
+          if (healthCache.caloriesBurned != null) lines += '<p class="remind-sum" data-health-daily>Calorie bruciate oggi · <b>' + esc(itNum(healthCache.caloriesBurned)) + " kcal</b></p>";
+          if (healthCache.distanceKm != null) lines += '<p class="remind-sum" data-health-daily>Distanza oggi · <b>' + esc(itNum(healthCache.distanceKm)) + " km</b></p>";
+        } else if (st.steps || st.calories || st.distance) {
+          lines += '<p class="muted">Dati di oggi non verificati. Tocca «Aggiorna dati».</p>';
+        }
         if (healthCache.weightKg != null) lines += '<p class="remind-sum">Peso · <b>' + esc(itNum(healthCache.weightKg)) + " kg</b></p>";
         if (healthCache.hr != null) lines += '<p class="remind-sum">Frequenza cardiaca · <b>' + esc(itNum(healthCache.hr)) + " bpm</b></p>";
         if (healthCache.weightKg != null) {
@@ -9351,7 +9395,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.19</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.20</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -10275,7 +10319,7 @@
         return;
       }
       if (action === "settings") {
-        view = "settings"; errorText = ""; render();
+        view = "settings"; viewNeedsPaint.settings = true; errorText = ""; render();
         var peSet = window.PalestraEnhancements;
         if (!peSet || !peSet.settingsRefreshDue || peSet.settingsRefreshDue(lastSettingsRefreshAt, Date.now(), 45000)) {
           lastSettingsRefreshAt = Date.now();
@@ -10796,7 +10840,7 @@
         return;
       }
       if (action === "apk-download") {
-        if (apkUpdateInfo && apkUpdateInfo.url) {
+        if (apkUpdateVerified(apkUpdateInfo) && apkUpdateInfo.update && apkUpdateInfo.url) {
           try {
             var n6d = nativeV6();
             if (n6d && typeof n6d.installUpdate === "function") {
@@ -10842,7 +10886,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.19", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.20", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -10982,7 +11026,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.19");
+          window.PalestraEnhancements.openChangelogModal("v3.53.20");
         }
         return;
       }
@@ -11297,7 +11341,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.19"
+          version: "v3.53.20"
         });
         return;
       }
@@ -11317,7 +11361,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.19"
+          version: "v3.53.20"
         });
         return;
       }
@@ -12481,7 +12525,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.19");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.20");
         }
       }, 900);
       document.addEventListener("change", function (ev) {
