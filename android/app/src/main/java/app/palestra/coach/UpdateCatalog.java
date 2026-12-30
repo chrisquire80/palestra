@@ -16,15 +16,19 @@ final class UpdateCatalog {
     private static final Pattern SHA = Pattern.compile("[a-f0-9]{64}");
     private static final long APK_LIMIT = 100_000_000L;
     static final long SIDECAR_LIMIT = 4096L;
+    private static final int NOTES_LIMIT=4000;
 
     private UpdateCatalog() {}
 
     static String releaseUrl(String tag, String filename) { return REPO + tag + "/" + filename; }
 
     static final class Release {
-        final String version, url, sha256, sidecarUrl, sidecarSha256;
+        final String version, url, sha256, sidecarUrl, sidecarSha256, notes;
         final long bytes, sidecarBytes;
         Release(String version, String sha256, long bytes, String sidecarSha256, long sidecarBytes) {
+            this(version,sha256,bytes,sidecarSha256,sidecarBytes,"");
+        }
+        Release(String version,String sha256,long bytes,String sidecarSha256,long sidecarBytes,String notes) {
             if (!validVersion(version) || !SHA.matcher(sha256).matches() || !SHA.matcher(sidecarSha256).matches()
                     || bytes <= 0 || bytes > APK_LIMIT || sidecarBytes <= 0 || sidecarBytes > SIDECAR_LIMIT)
                 throw new IllegalArgumentException("Metadati aggiornamento non validi");
@@ -35,15 +39,16 @@ final class UpdateCatalog {
             this.sidecarUrl=url+".sha256";
             this.sidecarSha256=sidecarSha256;
             this.sidecarBytes=sidecarBytes;
+            this.notes=plainNotes(notes);
         }
         String filename() { return "palestra-"+version+".apk"; }
         JSONObject json() throws Exception {
             return new JSONObject().put("version",version).put("sha256",sha256).put("bytes",bytes)
-                    .put("sidecarSha256",sidecarSha256).put("sidecarBytes",sidecarBytes);
+                    .put("sidecarSha256",sidecarSha256).put("sidecarBytes",sidecarBytes).put("notes",notes);
         }
         static Release read(JSONObject json) throws Exception {
             return new Release(json.getString("version"),json.getString("sha256"),json.getLong("bytes"),
-                    json.getString("sidecarSha256"),json.getLong("sidecarBytes"));
+                    json.getString("sidecarSha256"),json.getLong("sidecarBytes"),plainNotes(json.opt("notes")));
         }
         boolean sameAs(Release other) {
             return other!=null && version.equals(other.version) && sha256.equals(other.sha256)
@@ -67,7 +72,26 @@ final class UpdateCatalog {
         if(highest==null) return null;
         String tag="android-v"+version,name="palestra-"+version+".apk";
         JSONObject apk=exactAsset(highest,tag,name), sidecar=exactAsset(highest,tag,name+".sha256");
-        return new Release(version,digest(apk),apk.optLong("size"),digest(sidecar),sidecar.optLong("size"));
+        return new Release(version,digest(apk),apk.optLong("size"),digest(sidecar),sidecar.optLong("size"),plainNotes(highest.opt("body")));
+    }
+    /** Display as literal text only; no links, HTML or script interpretation. */
+    static String plainNotes(Object raw){
+        if(!(raw instanceof String))return "";
+        String text=(String)raw;
+        StringBuilder clean=new StringBuilder(Math.min(text.length(),NOTES_LIMIT));
+        for(int i=0;i<text.length()&&clean.length()<NOTES_LIMIT;){
+            int cp=text.codePointAt(i);i+=Character.charCount(cp);
+            if(cp=='\r'){
+                if(i<text.length()&&text.charAt(i)=='\n')i++;
+                cp='\n';
+            }
+            if(cp=='\t')cp=' ';
+            if(cp!='\n'&&(Character.isISOControl(cp)||Character.getType(cp)==Character.FORMAT
+                    ||Character.getType(cp)==Character.SURROGATE))continue;
+            if(clean.length()+Character.charCount(cp)>NOTES_LIMIT)break;
+            clean.appendCodePoint(cp);
+        }
+        return clean.toString().trim();
     }
     private static JSONObject exactAsset(JSONObject row,String tag,String name) {
         JSONObject found=null;
