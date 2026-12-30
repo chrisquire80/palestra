@@ -108,7 +108,10 @@ jobs:
             test -x "$APKSIGNER"
             AAPT="$(dirname "$APKSIGNER")/aapt"
             test -x "$AAPT"
-            CERT=$("$APKSIGNER" verify --print-certs "$DEST" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p')
+            # apksigner SDK formats include "Signer #1" and "V2 Signer:".
+            # Collect every reported digest, accepting repeated identical
+            # certificates across schemes but refusing any distinct signer.
+            CERT=$("$APKSIGNER" verify --print-certs "$DEST" | sed -n 's/^.*certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]' | sort -u)
             if [ "$CERT" != "$EXPECTED_SIGNER_SHA256" ]; then
               echo "::error::Certificato APK diverso da quello della distribuzione Palestra già installata."
               exit 1
