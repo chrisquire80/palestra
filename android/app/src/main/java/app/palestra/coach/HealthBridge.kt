@@ -243,15 +243,15 @@ object HealthBridge {
             val start = today.atStartOfDay(zone).toInstant()
             val end = today.plusDays(1).atStartOfDay(zone).toInstant()
             if (got.contains(READ_STEPS)) {
-                try {
-                    val agg = runBlocking {
-                        withTimeout(8000) {
-                            client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(start, end)))
-                        }
+                // Both the headline and the dated series come from the same
+                // unfiltered, priority-aware aggregate for each calendar day.
+                val steps = runBlocking {
+                    DailyStepReader.read(today, zone) { from, to ->
+                        client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL),
+                            TimeRangeFilter.between(from, to)))[StepsRecord.COUNT_TOTAL]
                     }
-                    val steps = agg[StepsRecord.COUNT_TOTAL]
-                    if (steps != null) out.put("steps", steps.toLong())
-                } catch (t: Throwable) { /* i passi di oggi restano assenti */ }
+                }
+                steps.appendTo(out)
             }
             if (got.contains(READ_CALORIES)) {
                 try {
@@ -311,7 +311,6 @@ object HealthBridge {
             val now = Instant.now()
             val samples = if (got.contains(READ_HEART)) readHeartSamples(client, windowStart, now) else emptyList()
             if (got.contains(READ_EXERCISE)) appendWorkouts(app, client, windowStart, now, samples, out)
-            if (got.contains(READ_STEPS)) appendStepsByDay(client, windowStart, end, out)
             if (got.contains(READ_CALORIES) || got.contains(READ_ACTIVE) || got.contains(READ_BASAL)) {
                 appendEnergy(client, got, today.minusDays(20), today, out)
             }
@@ -445,58 +444,6 @@ object HealthBridge {
             } while (!token.isNullOrEmpty() && pages < 4)
             out.put("workouts", arr)
         } catch (t: Throwable) { /* gli allenamenti restano assenti */ }
-    }
-
-    private fun appendStepsByDay(client: HealthConnectClient, start: Instant, end: Instant, out: JSONObject) {
-        try {
-            val counts = HashMap<String, Long>()
-            var token: String? = null
-            var pages = 0
-            while (pages < 4) {
-                val pageToken = token
-                val page = runBlocking {
-                    withTimeout(6000) {
-                        client.readRecords(
-                            ReadRecordsRequest(StepsRecord::class, TimeRangeFilter.between(start, end), emptySet(), true, 1000, pageToken)
-                        )
-                    }
-                }
-                for (rec in page.records) addSteps(counts, rec)
-                token = page.pageToken
-                pages++
-                if (token.isNullOrEmpty()) break
-            }
-            val arr = JSONArray()
-            val days = counts.keys.sorted()
-            for (day in days) {
-                val row = JSONObject()
-                row.put("date", day)
-                row.put("steps", counts[day] ?: 0L)
-                arr.put(row)
-            }
-            out.put("stepsByDay", arr)
-        } catch (t: Throwable) { /* i passi per giorno restano assenti */ }
-    }
-
-    private fun addSteps(counts: MutableMap<String, Long>, rec: StepsRecord) {
-        val totalMs = rec.endTime.toEpochMilli() - rec.startTime.toEpochMilli()
-        if (totalMs <= 0L) {
-            val day = rec.startTime.atZone(zone).toLocalDate().toString()
-            counts[day] = (counts[day] ?: 0L) + rec.count
-            return
-        }
-        var cursor = rec.startTime
-        var left = rec.count
-        while (cursor.isBefore(rec.endTime)) {
-            val dayEnd = cursor.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant()
-            val sliceEnd = if (dayEnd.isBefore(rec.endTime)) dayEnd else rec.endTime
-            val slice = sliceEnd.toEpochMilli() - cursor.toEpochMilli()
-            val share = if (sliceEnd == rec.endTime) left else rec.count * slice / totalMs
-            val day = cursor.atZone(zone).toLocalDate().toString()
-            counts[day] = (counts[day] ?: 0L) + share
-            left -= share
-            cursor = sliceEnd
-        }
     }
 
     private data class InstantValue(val at: Long, val value: Int)

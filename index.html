@@ -7,16 +7,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/training-profile.js?v=3.53.20"></script>
-  <script src="./assets/coach.js?v=3.53.20"></script>
-  <script src="./assets/exercise-guide.js?v=3.53.20"></script>
-  <script src="./assets/enhancements.js?v=3.53.20"></script>
-  <script src="./assets/calc.js?v=3.53.20"></script>
-  <script src="./assets/data.js?v=3.53.20"></script>
-  <script src="./assets/dashboard.js?v=3.53.20"></script>
-  <script src="./assets/progress.js?v=3.53.20"></script>
-  <script src="./assets/trainer-report.js?v=3.53.20"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.20"></script>
+  <script src="./assets/training-profile.js?v=3.53.21"></script>
+  <script src="./assets/coach.js?v=3.53.21"></script>
+  <script src="./assets/exercise-guide.js?v=3.53.21"></script>
+  <script src="./assets/enhancements.js?v=3.53.21"></script>
+  <script src="./assets/calc.js?v=3.53.21"></script>
+  <script src="./assets/data.js?v=3.53.21"></script>
+  <script src="./assets/dashboard.js?v=3.53.21"></script>
+  <script src="./assets/progress.js?v=3.53.21"></script>
+  <script src="./assets/trainer-report.js?v=3.53.21"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.21"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -65,9 +65,9 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.20">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.20">
-  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.20">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.21">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.21">
+  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.21">
 </head>
 <body>
   <div class="shell">
@@ -76,7 +76,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.20</span></h1>
+          <h1>Palestra <span class="ver">v3.53.21</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2209,7 +2209,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.20</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.21</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -2874,6 +2874,9 @@
       for (i = 0; i < days.length; i++) {
         if (days[i] && days[i].date === date && days[i].steps != null) steps = days[i].steps;
       }
+      // Older native bridges may still return raw daily history.
+      // Prefer the confirmed headline for today, including measured zero.
+      if (healthDailyIsCurrent() && healthDailyDay === date && cache.steps != null) steps = cache.steps;
       var open = null;
       if (cache.openHr && cache.openHr.n && lastHealthWindow && lastHealthWindow.date === date && lastHealthWindow.code === code) {
         open = cache.openHr;
@@ -9273,6 +9276,13 @@
         } else if (st.steps || st.calories || st.distance) {
           lines += '<p class="muted">Dati di oggi non verificati. Tocca «Aggiorna dati».</p>';
         }
+        if (st.steps && healthCache.stepsHistoryStatus === "partial") {
+          lines += '<p class="muted">Storico passi parziale. Tocca «Aggiorna dati» per riprovare.</p>';
+        } else if (st.steps && healthCache.stepsHistoryStatus === "unavailable") {
+          lines += '<p class="muted">Passi non verificabili ora. Tocca «Aggiorna dati».</p>';
+        } else if (st.steps && healthDailyIsCurrent() && healthCache.stepsHistoryStatus === "complete" && healthCache.steps == null) {
+          lines += '<p class="muted">Nessun dato passi disponibile per oggi.</p>';
+        }
         if (healthCache.weightKg != null) lines += '<p class="remind-sum">Peso · <b>' + esc(itNum(healthCache.weightKg)) + " kg</b></p>";
         if (healthCache.hr != null) lines += '<p class="remind-sum">Frequenza cardiaca · <b>' + esc(itNum(healthCache.hr)) + " bpm</b></p>";
         if (healthCache.weightKg != null) {
@@ -9395,7 +9405,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.20</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.21</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -10886,7 +10896,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.20", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.21", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -11026,7 +11036,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.20");
+          window.PalestraEnhancements.openChangelogModal("v3.53.21");
         }
         return;
       }
@@ -11341,7 +11351,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.20"
+          version: "v3.53.21"
         });
         return;
       }
@@ -11361,7 +11371,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.20"
+          version: "v3.53.21"
         });
         return;
       }
@@ -12525,7 +12535,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.20");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.21");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

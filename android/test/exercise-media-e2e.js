@@ -32,7 +32,7 @@ async function fixture(browser,execute){
       }
       return req.abort();
     });
-    await page.evaluateOnNewDocument(()=>{if(window.top!==window)return;Date.now=()=>Date.parse('2026-12-19T08:00:00Z');sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.20');});
+    await page.evaluateOnNewDocument(()=>{if(window.top!==window)return;Date.now=()=>Date.parse('2026-12-19T08:00:00Z');sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.21');});
     await page.goto('http://127.0.0.1:'+server.address().port+'/index.html',{waitUntil:'networkidle0'});
     await page.waitForFunction(()=>window.queueHydrated&&document.querySelector('.today-screen'));
     await page.$eval('[data-action="start-workout"]',e=>e.click());

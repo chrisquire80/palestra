@@ -541,7 +541,10 @@
     for (i = 0; i < stepsRows.length; i++) {
       if (stepsRows[i] && stepsRows[i].date === date) out.steps = Number(stepsRows[i].steps) || 0;
     }
-    if (!out.steps && date === today && health.steps != null) out.steps = Number(health.steps) || 0;
+    // The current-day headline already uses Health Connect's priority-aware
+    // aggregate, even on older bridges. Never replace a measured zero with
+    // a legacy raw-history value.
+    if (date === today && health.steps != null) out.steps = Number(health.steps) || 0;
     if (!out.totalWatch && date === today && !Array.isArray(health.energyDays) && Number(health.caloriesBurned)>0) out.totalWatch=Number(health.caloriesBurned);
     if (!out.basal && date === today && Number(health.basalKcal) > 0) out.basal = Number(health.basalKcal);
     return out;
@@ -564,7 +567,7 @@
     for (i = 0; i < workouts.length; i++) {
       if (workouts[i] && parseIso(workouts[i].date)) dates.push(workouts[i].date);
     }
-    if (health.caloriesBurned != null && parseIso(today)) dates.push(today);
+    if ((health.caloriesBurned != null || health.steps != null) && parseIso(today)) dates.push(today);
     if (!dates.length) return null;
     dates.sort();
     return { start: dates[0], end: dates[dates.length - 1] };

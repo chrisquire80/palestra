@@ -106,7 +106,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.20');
+      localStorage.setItem('palestra-seen-version', 'v3.53.21');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -475,11 +475,11 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.53.20'));
+    assert.ok(card.version.includes('Web v3.53.21'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.20')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.21')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
@@ -516,7 +516,7 @@ async function run() {
       assert.strictEqual(nativeStates[i].hasInstall,false);
     }
     assert.ok(nativeStates[3].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[3].version.includes('Android 1.0.63 · Web v3.53.20'));
+    assert.ok(nativeStates[3].version.includes('Android 1.0.63 · Web v3.53.21'));
     assert.strictEqual(nativeStates[3].hasInstall,false);
     assert.ok(nativeStates[4].status.includes('Nuova versione 1.0.64 disponibile'));
     assert.strictEqual(nativeStates[4].hasInstall,true);
@@ -547,6 +547,7 @@ async function run() {
         nativeHealthKick();
         window.palestraHealthResult(JSON.stringify(fixture));
         const fresh = readCard();
+        const todaySessionSteps = healthForSession('2026-12-29','A').steps;
         Date.now = () => Date.parse('2026-12-29T23:00:15Z');
         tickSessionClock();
         const midnight = readCard();
@@ -559,9 +560,16 @@ async function run() {
         window.palestraHealthResult(JSON.stringify(fixture));
         const crossing = readCard();
         nativeHealthKick();
-        window.palestraHealthResult(JSON.stringify({...fixture,steps:0,caloriesBurned:20,distanceKm:0}));
+        window.palestraHealthResult(JSON.stringify({...fixture,steps:0,stepsByDay:[{date:'2026-12-30',steps:5000}],caloriesBurned:20,distanceKm:0}));
         const refreshed = readCard();
-        return {fresh,midnight,crossing,refreshed,midnightBalance};
+        const zeroSessionSteps = healthForSession('2026-12-30','A').steps;
+        nativeHealthKick();
+        window.palestraHealthResult(JSON.stringify({stepsHistoryStatus:'partial',stepsUnavailableDates:['2026-12-30'],stepsByDay:[{date:'2026-12-29',steps:1000}]}));
+        const partial = readCard();
+        nativeHealthKick();
+        window.palestraHealthResult(JSON.stringify({stepsHistoryStatus:'complete',stepsUnavailableDates:[],stepsByDay:[]}));
+        const missing = readCard();
+        return {fresh,midnight,crossing,refreshed,midnightBalance,todaySessionSteps,zeroSessionSteps,partial,missing};
       } finally {
         Date.now = originalNow; nativeV3=originalNative;
         healthCache=previousCache;healthReadAt=previousReadAt;healthReading=previousReading;
@@ -569,6 +577,12 @@ async function run() {
         render(true);
       }
     });
+    assert.strictEqual(dailyHealth.todaySessionSteps,1234);
+    assert.strictEqual(dailyHealth.zeroSessionSteps,0);
+    assert.ok(dailyHealth.partial.includes('Storico passi parziale'));
+    assert.ok(!dailyHealth.partial.includes('Passi oggi'));
+    assert.ok(dailyHealth.missing.includes('Nessun dato passi disponibile per oggi'));
+    assert.ok(!dailyHealth.missing.includes('Passi oggi'));
     for (const label of ['Passi oggi','Calorie bruciate oggi','Distanza oggi']) {
       assert.ok(dailyHealth.fresh.includes(label), label + ' must be shown for a current-day read');
       for (const key of ['midnight','crossing'])

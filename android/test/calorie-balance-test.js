@@ -497,3 +497,29 @@ test("period totals use same comparable days and very large deficits are not mar
  assert.equal(s.burned,2400);assert.equal(s.burnedAll,4600);assert.equal(s.intake-s.burned,s.balance);
  assert.notEqual(bal.goalTone(-1800,{mode:"cut",target:-400}),"good");
 });
+
+test("today's deduplicated headline wins over legacy raw history, including zero", () => {
+  const date = "2026-12-14";
+  const makeDay = (steps) => bal.dailyBalance({
+    date, today: date, weights: [{date, kg:80}], mode:"on",
+    health: {steps, stepsByDay: [{date, steps:10000}], workouts:[]}
+  });
+  assert.strictEqual(makeDay(4000).lines.find(l => l.source === "other").kcal, 160);
+  assert.ok(!makeDay(0).lines.some(l => l.source === "other"));
+});
+
+test("missing and failed daily step totals are not estimated from other dates", () => {
+  const date = "2026-12-14";
+  const day = bal.dailyBalance({
+    date, today:date, weights:[{date,kg:80}], mode:"on",
+    health:{stepsByDay:[{date:"2026-12-13",steps:9000}],stepsHistoryStatus:"partial",
+      stepsUnavailableDates:[date],workouts:[]}
+  });
+  assert.ok(!day.lines.some(l => l.source === "other"));
+});
+
+test("verified headline alone works if the legacy history is missing", () => {
+  const date = "2026-12-14";
+  const day = bal.dailyBalance({date,today:date,mode:"on",weights:[{date,kg:80}],health:{steps:4000}});
+  assert.strictEqual(day.lines.find(l=>l.source==="other").kcal,160);
+});
