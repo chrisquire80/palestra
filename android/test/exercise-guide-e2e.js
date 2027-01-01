@@ -12,7 +12,7 @@ async function run(){
    if(mode==='reduced')await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
    page.on('pageerror',e=>errors.push(String(e.message||e)));
    await page.setRequestInterception(true);page.on('request',r=>{if(r.url().startsWith('http://127.0.0.1:'))return r.continue();if(/script\.google/.test(r.url())){const post=r.postData();if(post){try{let a=JSON.parse(post).action;if(a&&/^save|^delete|^update/i.test(a))writes.push(a);}catch{}}return r.respond({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(state)});}return r.abort();});
-   await page.evaluateOnNewDocument(theme=>{Date.now=()=>Date.parse('2026-12-19T08:00:00Z');sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.20');localStorage.setItem('palestra-theme',theme==='light'?'light':'dark');localStorage.setItem('palestra-text-scale',theme==='dark'?'xl':'normal');},mode);
+   await page.evaluateOnNewDocument(theme=>{Date.now=()=>Date.parse('2026-12-19T08:00:00Z');sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.21');localStorage.setItem('palestra-theme',theme==='light'?'light':'dark');localStorage.setItem('palestra-text-scale',theme==='dark'?'xl':'normal');},mode);
    await page.goto('http://127.0.0.1:'+server.address().port+'/index.html',{waitUntil:'networkidle0'});
    await page.waitForFunction(()=>window.queueHydrated&&document.querySelector('.today-screen'));
    await page.$eval('[data-action="start-workout"]',e=>e.click());
