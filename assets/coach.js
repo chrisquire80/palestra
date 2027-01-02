@@ -389,6 +389,30 @@
   }
 
   // ---------- 13. Material 3 Expressive Health Coach Dashboard & Triangulated Insights (v3.27.0) ----------
+  // Completeness describes the API read, not continuous watch measurement.
+  function heartReadLabel(status) {
+    if (status === "partial") return "Lettura parziale";
+    if (status === "unavailable") return "Lettura non disponibile";
+    if (status === "complete") return "";
+    return "Copertura non verificata";
+  }
+
+  function heartObservation(snapshot, workout) {
+    var hc = snapshot || {};
+    var status = hc.heartHistoryStatus;
+    if (hc.error || status === "unavailable") return null;
+    var row;
+    if (status === "partial") row = workout ? workout.partialHr : hc.partialOpenHr;
+    else if (workout) row = {avg: workout.hrAvg, max: workout.hrMax, n: workout.hrN};
+    else row = hc.openHr;
+    if (!row || row.avg == null || !Number.isFinite(Number(row.avg)) || Number(row.avg) < 30 || Number(row.avg) > 230) return null;
+    var max = Number(row.max);
+    var n = Number(row.n);
+    if ((status === "complete" || status === "partial") && (!Number.isSafeInteger(n) || n < 1)) return null;
+    return {avg: Math.round(Number(row.avg)), max: Number.isFinite(max) && max >= Number(row.avg) && max <= 230 ? Math.round(max) : null,
+      n: Number.isSafeInteger(n) && n > 0 ? n : null, status: status === "complete" || status === "partial" ? status : "unknown"};
+  }
+
   function buildTriangulatedInsights(healthCache, recentSessions, todayIso, weeklyGoal, readiness) {
     var hc = (healthCache && !healthCache.error) ? healthCache : {};
     var rec = Array.isArray(recentSessions) ? recentSessions : [];
@@ -421,22 +445,23 @@
     var rhrOk = null, hrvOk = null;
     var nights = signals.sleep.points;
 
-    // Heart rate summary from openHr or latest workout with HR
-    var hrAvg = null, hrMax = null, hrSource = "";
-    if (hc.openHr && hc.openHr.avg) {
-      hrAvg = Math.round(hc.openHr.avg);
-      hrMax = hc.openHr.max ? Math.round(hc.openHr.max) : null;
-      hrSource = "Sessione letta da Health Connect";
-    } else if (Array.isArray(hc.workouts)) {
+    // Keep partial samples visible only with their explicit read status.
+    var observedHeart = heartObservation(hc), hrSource = "";
+    if (observedHeart) hrSource = "Sessione letta da Health Connect";
+    else if (Array.isArray(hc.workouts)) {
       for (var w = 0; w < hc.workouts.length; w++) {
-        if (hc.workouts[w] && hc.workouts[w].hrAvg) {
-          hrAvg = Math.round(hc.workouts[w].hrAvg);
-          hrMax = hc.workouts[w].hrMax ? Math.round(hc.workouts[w].hrMax) : null;
+        if (!hc.workouts[w]) continue;
+        observedHeart = heartObservation(hc, hc.workouts[w]);
+        if (observedHeart) {
           hrSource = (hc.workouts[w].title || "Allenamento") + (hc.workouts[w].date ? (" · " + hc.workouts[w].date) : "") + (hc.workouts[w].sourceName ? (" · " + hc.workouts[w].sourceName) : "");
           break;
         }
       }
     }
+    var hrAvg = observedHeart ? observedHeart.avg : null;
+    var hrMax = observedHeart ? observedHeart.max : null;
+    var hrStatus = observedHeart ? observedHeart.status : hc.heartHistoryStatus;
+    var hrLabel = hrAvg != null || hrStatus === "partial" || hrStatus === "unavailable" ? heartReadLabel(hrStatus) : "";
 
     var headline = signals.label;
     var p1 = "Dati osservati, non una misura del recupero. Valuta insieme sonno, carico registrato e sensazioni.";
@@ -477,6 +502,7 @@
       hrAvg: hrAvg,
       hrMax: hrMax,
       hrSource: hrSource,
+      hrLabel: hrLabel,
       headline: headline,
       p1: p1,
       p2: p2
@@ -557,7 +583,7 @@
     var sleep=card("Sonno",r.sleep,"min",function(n){return Math.floor(n/60)+" h "+Math.round(n%60)+" min";});
     var hr=card("FC a riposo",r.rhr,"bpm",function(n){return fmtNum(n)+" bpm";});
     var hrv=card("HRV",r.hrv,"ms",function(n){return fmtNum(n)+" ms";});
-    var sessionHr=m.hrAvg!=null?'<article class="card m3-zones-card"><h3>Battito allenamento</h3><div class="m3-hr-big">'+m.hrAvg+' bpm media'+(m.hrMax?' · '+m.hrMax+' max':'')+'</div><p class="muted">'+escHtml(m.hrSource)+' · Le zone non sono disponibili senza la distribuzione temporale delle misurazioni.</p></article>':'';
+    var sessionHr=m.hrAvg!=null?'<article class="card m3-zones-card"><h3>Battito allenamento</h3><div class="m3-hr-big">'+m.hrAvg+' bpm media'+(m.hrMax?' · '+m.hrMax+' max':'')+'</div><p class="muted">'+escHtml(m.hrSource)+(m.hrLabel?' · '+escHtml(m.hrLabel):'')+' · Le zone non sono disponibili senza la distribuzione temporale delle misurazioni.</p></article>':(m.hrLabel?'<article class="card"><h3>Battito allenamento</h3><p class="muted">'+escHtml(m.hrLabel)+' · Nessuna misura verificata.</p></article>':'');
     return '<article class="card"><h3>Recupero: dati osservati</h3><p class="muted">'+escHtml(r.label)+'. Nessun punteggio fisiologico calcolato.</p><p>'+escHtml(r.reason)+'</p></article>'+sleep+'<div class="m3-vitals-grid">'+hr+hrv+'</div>'+sessionHr;
   }
 
@@ -600,6 +626,8 @@
     renderPersonalCoachHtml: renderPersonalCoachHtml,
     renderEditorCoachHtml: renderEditorCoachHtml,
     weekSummary: weekSummary,
+    heartObservation: heartObservation,
+    heartReadLabel: heartReadLabel,
     buildTriangulatedInsights: buildTriangulatedInsights,
     renderHealthCoachHeroHtml: renderHealthCoachHeroHtml,
     renderRecoveryIndicatorsHtml: renderRecoveryIndicatorsHtml,

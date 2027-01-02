@@ -21,7 +21,7 @@ async function run(){
        Date.now=()=>Date.parse("2026-12-19T08:00:00Z");
        sessionStorage.setItem("palestra-test","1");
        localStorage.setItem("palestra-token","fake0123456789abcdef0123456789ab");
-       localStorage.setItem("palestra-seen-version","v3.53.21");
+       localStorage.setItem("palestra-seen-version","v3.53.22");
        localStorage.setItem("palestra-theme","dark");
        localStorage.setItem("palestra-text-scale","xl");
      });

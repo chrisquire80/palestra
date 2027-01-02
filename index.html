@@ -7,16 +7,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script src="./assets/training-profile.js?v=3.53.21"></script>
-  <script src="./assets/coach.js?v=3.53.21"></script>
-  <script src="./assets/exercise-guide.js?v=3.53.21"></script>
-  <script src="./assets/enhancements.js?v=3.53.21"></script>
-  <script src="./assets/calc.js?v=3.53.21"></script>
-  <script src="./assets/data.js?v=3.53.21"></script>
-  <script src="./assets/dashboard.js?v=3.53.21"></script>
-  <script src="./assets/progress.js?v=3.53.21"></script>
-  <script src="./assets/trainer-report.js?v=3.53.21"></script>
-  <script src="./assets/calorie-balance.js?v=3.53.21"></script>
+  <script src="./assets/training-profile.js?v=3.53.22"></script>
+  <script src="./assets/coach.js?v=3.53.22"></script>
+  <script src="./assets/exercise-guide.js?v=3.53.22"></script>
+  <script src="./assets/enhancements.js?v=3.53.22"></script>
+  <script src="./assets/calc.js?v=3.53.22"></script>
+  <script src="./assets/data.js?v=3.53.22"></script>
+  <script src="./assets/dashboard.js?v=3.53.22"></script>
+  <script src="./assets/progress.js?v=3.53.22"></script>
+  <script src="./assets/trainer-report.js?v=3.53.22"></script>
+  <script src="./assets/calorie-balance.js?v=3.53.22"></script>
   <script>
     (function () {
       var KEY = "palestra-theme";
@@ -65,9 +65,9 @@
   <link rel="shortcut icon" href="favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>Palestra</title>
-  <link rel="stylesheet" href="./assets/app.css?v=3.53.21">
-  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.21">
-  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.21">
+  <link rel="stylesheet" href="./assets/app.css?v=3.53.22">
+  <link rel="stylesheet" href="./assets/enhancements.css?v=3.53.22">
+  <link rel="stylesheet" href="./assets/exercise-guide.css?v=3.53.22">
 </head>
 <body>
   <div class="shell">
@@ -76,7 +76,7 @@
         <img class="plate" src="./icons/icon-192.png" alt="" aria-hidden="true" width="40" height="40">
         <div>
           <p class="eyebrow">Christian</p>
-          <h1>Palestra <span class="ver">v3.53.21</span></h1>
+          <h1>Palestra <span class="ver">v3.53.22</span></h1>
         </div>
       </div>
       <div class="header-tools">
@@ -2209,7 +2209,7 @@
         }
       } catch (errIsl) {}
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.21</p>' +
+        '<p class="muted update-version">Versione installata: Android ' + esc(cur || "non rilevata") + ' · Web v3.53.22</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions">' +
         '<button class="primary update-check" type="button" data-action="apk-check-now"' + (apkUpdateChecking ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -2877,27 +2877,38 @@
       // Older native bridges may still return raw daily history.
       // Prefer the confirmed headline for today, including measured zero.
       if (healthDailyIsCurrent() && healthDailyDay === date && cache.steps != null) steps = cache.steps;
+      var coach = window.PalestraCoach;
       var open = null;
-      if (cache.openHr && cache.openHr.n && lastHealthWindow && lastHealthWindow.date === date && lastHealthWindow.code === code) {
-        open = cache.openHr;
+      if (lastHealthWindow && lastHealthWindow.date === date && lastHealthWindow.code === code) {
+        open = coach.heartObservation(cache);
       }
+      var ownHeart = own ? coach.heartObservation(cache, own) : null;
       if (!own && !watch.length && steps == null && !open) return null;
-      return { own: own, watch: watch, steps: steps, open: open };
+      return { own: own, watch: watch, steps: steps, open: open, heart: ownHeart || open };
     }
 
-    function hrPhrase(avg, max, n) {
-      if (n == null || !n || avg == null) return "";
-      return "media " + itNum(avg) + " bpm · max " + itNum(max) + " · " + n + (n === 1 ? " misura" : " misure");
+    function hrPhrase(observation) {
+      if (!observation) return "";
+      var phrase = "media " + itNum(observation.avg) + " bpm" +
+        (observation.max != null ? " · max " + itNum(observation.max) : "") +
+        (observation.n != null ? " · " + observation.n + (observation.n === 1 ? " misura" : " misure") : "");
+      var label = window.PalestraCoach.heartReadLabel(observation.status);
+      return phrase + (label ? " · " + label : "");
+    }
+
+    // Shared cards and outgoing messages expose heart measurements only when
+    // the source read was complete and the sample is matched to this session.
+    function verifiedSessionHeart(date, code) {
+      var info = healthForSession(date, code);
+      var hr = info && info.heart;
+      return hr && hr.status === "complete" ? hr : null;
     }
 
     function paintHealthBits(date, code) {
       var info = healthForSession(date, code);
       var html = "";
       if (info) {
-        var hrAvg = null, hrMax = null, hrN = 0;
-        if (info.own && info.own.hrN) { hrAvg = info.own.hrAvg; hrMax = info.own.hrMax; hrN = info.own.hrN; }
-        else if (info.open && info.open.n) { hrAvg = info.open.avg; hrMax = info.open.max; hrN = info.open.n; }
-        var phrase = hrPhrase(hrAvg, hrMax, hrN);
+        var phrase = hrPhrase(info.heart);
         if (phrase) html += '<p class="remind-sum">Cuore in sessione · ' + esc(phrase) + "</p>";
         if (info.steps != null) html += '<p class="remind-sum">Passi quel giorno · <b>' + esc(itNum(info.steps)) + "</b></p>";
         var i;
@@ -2906,10 +2917,14 @@
           var bits = (w.title || w.type || "Allenamento");
           if (w.min) bits += " · " + w.min + " min";
           if (w.sourceName) bits += " · " + w.sourceName;
-          var heart = hrPhrase(w.hrAvg, w.hrMax, w.hrN);
+          var heart = hrPhrase(window.PalestraCoach.heartObservation(healthCache, w));
           if (heart) bits += " · cuore " + heart;
           html += '<p class="remind-sum">Dal watch · ' + esc(bits) + "</p>";
         }
+      }
+      if (healthCache && !healthCache.error && (healthCache.heartHistoryStatus === "partial" || healthCache.heartHistoryStatus === "unavailable") &&
+          ((info && (info.own || info.watch.length)) || date === ((data && data.today) || ""))) {
+        html += '<p class="muted">' + esc(window.PalestraCoach.heartReadLabel(healthCache.heartHistoryStatus)) + ' frequenza cardiaca. Tocca «Aggiorna dati» per riprovare.</p>';
       }
       if (html) return html;
       if (!nativeV3() || !date || date !== ((data && data.today) || "")) return "";
@@ -8998,7 +9013,7 @@
         var kcal = Math.max(15, Math.min(1800, Math.round(met * bw * (durMin / 60))));
         lines.push("🔥 Calorie stimate: ~" + kcal + " kcal");
       }
-      var hr = healthCache && healthCache.openHr;
+      var hr = verifiedSessionHeart(date, code);
       if (hr && hr.avg) {
         lines.push("❤️ Cuore: media " + hr.avg + " bpm" + (hr.max ? " · max " + hr.max + " bpm" : ""));
       }
@@ -9283,6 +9298,9 @@
         } else if (st.steps && healthDailyIsCurrent() && healthCache.stepsHistoryStatus === "complete" && healthCache.steps == null) {
           lines += '<p class="muted">Nessun dato passi disponibile per oggi.</p>';
         }
+        if (st.heart && (healthCache.heartHistoryStatus === "partial" || healthCache.heartHistoryStatus === "unavailable")) {
+          lines += '<p class="muted">' + esc(window.PalestraCoach.heartReadLabel(healthCache.heartHistoryStatus)) + ' frequenza cardiaca. Tocca «Aggiorna dati» per riprovare.</p>';
+        }
         if (healthCache.weightKg != null) lines += '<p class="remind-sum">Peso · <b>' + esc(itNum(healthCache.weightKg)) + " kg</b></p>";
         if (healthCache.hr != null) lines += '<p class="remind-sum">Frequenza cardiaca · <b>' + esc(itNum(healthCache.hr)) + " bpm</b></p>";
         if (healthCache.weightKg != null) {
@@ -9296,7 +9314,7 @@
             if (w.date) bits = itDateShort(w.date) + " · " + bits;
             if (w.min) bits += " · " + w.min + " min";
             if (w.sourceName) bits += " · " + w.sourceName;
-            var heart = hrPhrase(w.hrAvg, w.hrMax, w.hrN);
+            var heart = hrPhrase(window.PalestraCoach.heartObservation(healthCache, w));
             if (heart) bits += " · cuore " + heart;
             lines += '<p class="remind-sum">' + esc(bits) + "</p>";
           });
@@ -9405,7 +9423,7 @@
         webUpdateFeedback === "checked" ? "Nessun aggiornamento web in attesa. Gli aggiornamenti si applicano automaticamente." :
         "Gli aggiornamenti web vengono applicati alla riapertura dell’app.";
       return '<article class="card update-card"><h3>Aggiornamento app</h3>' +
-        '<p class="muted update-version">Versione installata: Web v3.53.21</p>' +
+        '<p class="muted update-version">Versione installata: Web v3.53.22</p>' +
         '<p class="update-status is-' + status + '" role="status" aria-live="polite">' + esc(msg) + '</p>' +
         '<div class="session-actions update-actions"><button class="primary update-check" type="button" data-action="web-check-now"' +
         ((!canCheck || webUpdateChecking) ? ' disabled' : '') + '>Controlla aggiornamenti</button>' +
@@ -10896,7 +10914,7 @@
       if (action === "export-progress-photos") {
         var peExP = window.PalestraEnhancements;
         if (peExP && typeof peExP.loadProgressPhotos === "function") {
-          var phJson = JSON.stringify({ version: "v3.53.21", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
+          var phJson = JSON.stringify({ version: "v3.53.22", exportedAt: new Date().toISOString(), photos: peExP.loadProgressPhotos() });
           var phName = "palestra-foto-progressi-" + todayIso() + ".json";
           var nPh = window.PalestraNative;
           if (nPh && typeof nPh.exportFile === "function") {
@@ -11036,7 +11054,7 @@
       }
       if (action === "show-changelog") {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.openChangelogModal === "function") {
-          window.PalestraEnhancements.openChangelogModal("v3.53.21");
+          window.PalestraEnhancements.openChangelogModal("v3.53.22");
         }
         return;
       }
@@ -11337,7 +11355,7 @@
         var scDur = lastHealthWindow && lastHealthWindow.start && lastHealthWindow.end > lastHealthWindow.start
           ? Math.max(1, Math.round((lastHealthWindow.end - lastHealthWindow.start) / 60000))
           : 0;
-        var scHr = (healthCache && healthCache.openHr) || {};
+        var scHr = verifiedSessionHeart(summary.date, summary.code) || {};
         shareWorkoutPngCard({
           code: summary.code,
           dateIso: summary.date,
@@ -11351,7 +11369,7 @@
           hrMax: scHr.max || 0,
           prs: prs || [],
           exercises: lastSavedExercises || [],
-          version: "v3.53.21"
+          version: "v3.53.22"
         });
         return;
       }
@@ -11371,7 +11389,7 @@
           bodyWeightKg: latestBodyWeightKg(),
           prs: [],
           exercises: scSess.exercises || [],
-          version: "v3.53.21"
+          version: "v3.53.22"
         });
         return;
       }
@@ -12535,7 +12553,7 @@
       }
       setTimeout(function () {
         if (window.PalestraEnhancements && typeof window.PalestraEnhancements.maybeShowChangelog === "function") {
-          window.PalestraEnhancements.maybeShowChangelog("v3.53.21");
+          window.PalestraEnhancements.maybeShowChangelog("v3.53.22");
         }
       }, 900);
       document.addEventListener("change", function (ev) {

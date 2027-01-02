@@ -24,7 +24,7 @@ async function run(){
   });
   const errors=[];page.on('pageerror',e=>errors.push(String(e.message||e)));
   await page.evaluateOnNewDocument(()=>{
-   sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.21');
+   sessionStorage.setItem('palestra-test','1');localStorage.setItem('palestra-token','fake0123456789abcdef0123456789ab');localStorage.setItem('palestra-seen-version','v3.53.22');
    window.hcCalls=[];window.PalestraNative={version:()=>16,startRest:()=>{},writeNutrition:json=>window.hcCalls.push(['write',JSON.parse(json)]),deleteNutrition:id=>window.hcCalls.push(['delete',id])};
   });
   const url='http://127.0.0.1:'+server.address().port+'/index.html';await page.goto(url,{waitUntil:'networkidle0'});
