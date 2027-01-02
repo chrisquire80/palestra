@@ -309,24 +309,17 @@ object HealthBridge {
             }
             val windowStart = today.minusDays(20).atStartOfDay(zone).toInstant()
             val now = Instant.now()
-            val samples = if (got.contains(READ_HEART)) readHeartSamples(client, windowStart, now) else emptyList()
-            if (got.contains(READ_EXERCISE)) appendWorkouts(app, client, windowStart, now, samples, out)
+            val heart = if (got.contains(READ_HEART)) readHeartSamples(client, windowStart, now) else null
+            heart?.let { out.put("heartHistoryStatus", it.status) }
+            if (got.contains(READ_EXERCISE)) appendWorkouts(app, client, windowStart, now, heart, out)
             if (got.contains(READ_CALORIES) || got.contains(READ_ACTIVE) || got.contains(READ_BASAL)) {
                 appendEnergy(client, got, today.minusDays(20), today, out)
             }
             if (got.contains(READ_SLEEP) || got.contains(READ_RESTING) || got.contains(READ_HRV)) {
                 appendRecovery(app, client, got, today, out)
             }
-            if (openStart > 0L && openStart < now.toEpochMilli()) {
-                val stats = HealthMath.hrStats(samplesIn(samples, openStart, now.toEpochMilli()))
-                if (stats != null) {
-                    val hr = JSONObject()
-                    hr.put("min", stats[0])
-                    hr.put("max", stats[1])
-                    hr.put("avg", stats[2])
-                    hr.put("n", stats[3])
-                    out.put("openHr", hr)
-                }
+            if (openStart >= windowStart.toEpochMilli() && openStart < now.toEpochMilli()) {
+                heart?.appendOpen(out, openStart, now.toEpochMilli())
             }
             out.toString()
         } catch (t: Throwable) {
@@ -334,47 +327,26 @@ object HealthBridge {
         }
     }
 
-    private fun readHeartSamples(client: HealthConnectClient, start: Instant, end: Instant): List<Pair<Long, Long>> {
-        val out = ArrayList<Pair<Long, Long>>()
-        try {
-            var token: String? = null
-            var pages = 0
-            while (pages < 4) {
-                val pageToken = token
-                val page = runBlocking {
-                    withTimeout(6000) {
-                        client.readRecords(
-                            ReadRecordsRequest(HeartRateRecord::class, TimeRangeFilter.between(start, end), emptySet(), true, 1000, pageToken)
-                        )
-                    }
+    private fun readHeartSamples(client: HealthConnectClient, start: Instant, end: Instant): HeartSampleReader.Snapshot =
+        runBlocking {
+            HeartSampleReader.read { token ->
+                val page = client.readRecords(
+                    ReadRecordsRequest(HeartRateRecord::class, TimeRangeFilter.between(start, end), emptySet(), true, 1000, token)
+                )
+                val samples = ArrayList<Pair<Long, Long>>()
+                for (rec in page.records) for (sample in rec.samples) {
+                    samples.add(sample.time.toEpochMilli() to sample.beatsPerMinute.toLong())
                 }
-                for (rec in page.records) {
-                    for (sample in rec.samples) {
-                        out.add(sample.time.toEpochMilli() to sample.beatsPerMinute.toLong())
-                    }
-                }
-                token = page.pageToken
-                pages++
-                if (token.isNullOrEmpty()) break
+                HeartSampleReader.Page(samples, page.pageToken)
             }
-        } catch (t: Throwable) { /* senza campioni gli allenamenti restano senza cuore */ }
-        return out
-    }
-
-    private fun samplesIn(samples: List<Pair<Long, Long>>, start: Long, end: Long): LongArray {
-        val picked = ArrayList<Long>()
-        for (s in samples) {
-            if (s.first in start..end) picked.add(s.second)
         }
-        return picked.toLongArray()
-    }
 
     private fun appendWorkouts(
         app: Context,
         client: HealthConnectClient,
         start: Instant,
         end: Instant,
-        samples: List<Pair<Long, Long>>,
+        heart: HeartSampleReader.Snapshot?,
         out: JSONObject
     ) {
         try {
@@ -430,13 +402,7 @@ object HealthBridge {
                 o.put("min", ((endMs - startMs) / 60000L).toInt().coerceAtLeast(1))
                 o.put("source", source)
                 o.put("sourceName", sourceName.take(40))
-                val stats = HealthMath.hrStats(samplesIn(samples, startMs, endMs))
-                if (stats != null) {
-                    o.put("hrMin", stats[0])
-                    o.put("hrMax", stats[1])
-                    o.put("hrAvg", stats[2])
-                    o.put("hrN", stats[3])
-                }
+                if (startMs >= start.toEpochMilli() && endMs <= end.toEpochMilli()) heart?.appendWorkout(o, startMs, endMs)
                 arr.put(o)
                 }
                 token = page.pageToken

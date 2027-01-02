@@ -1287,6 +1287,7 @@
   }
 
   var PALESTRA_CHANGELOG = [
+    {version:"v3.53.22",date:"2 gennaio 2027",title:"Lettura cardiaca affidabile",items:["Letture cardiache parziali e non disponibili indicate esplicitamente; le misure già lette non vengono presentate come complete.","Media e massimo nei riepiloghi condivisi solo con lettura completa riferita alla sessione.","Con Android 1.0.66: paginazione Health Connect verificabile; conteggio passi corretto della 1.0.65 incluso."]},
     {version:"v3.53.21",date:"1 gennaio 2027",title:"Passi Health Connect",items:["Il totale giornaliero verificato ha la precedenza anche quando è zero.", "Con Android 1.0.65 lo storico usa l'aggregazione di Health Connect senza sommare due volte telefono e orologio. I giorni non leggibili restano distinti dai giorni con zero passi."]},
     {version:"v3.53.20",date:"30 dicembre 2026",title:"Aggiornamenti e dati di oggi",items:["L’app segnala una versione già aggiornata solo quando il controllo è riuscito. In assenza di verifica propone un nuovo controllo.","I passi, le calorie e la distanza di Health Connect non vengono presentati come dati di oggi dopo il cambio del giorno. Peso e storico restano disponibili."]},
     {version:"v3.53.19",date:"29 dicembre 2026",title:"Sincronizzazione affidabile",items:["Ogni scelta sul pasto mantiene un ID univoco anche nei tentativi successivi.","Una modifica superata da una scelta più recente non esporta dati obsoleti.","Le modifiche alle sessioni sono confermate solo dopo verifica degli ID e dei valori effettivi."]},

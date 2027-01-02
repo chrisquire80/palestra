@@ -106,7 +106,7 @@ async function run() {
       sessionStorage.setItem('palestra-test', '1');
       localStorage.setItem('palestra-token', 'fake0123456789abcdef0123456789ab');
       localStorage.setItem('palestra-theme', 'light');
-      localStorage.setItem('palestra-seen-version', 'v3.53.21');
+      localStorage.setItem('palestra-seen-version', 'v3.53.22');
     });
 
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 25000 });
@@ -475,11 +475,11 @@ async function run() {
       actions: [...el.querySelectorAll('.update-actions button')].map(b => b.textContent)
     }));
     assert.strictEqual(card.heading, 'Aggiornamento app');
-    assert.ok(card.version.includes('Web v3.53.21'));
+    assert.ok(card.version.includes('Web v3.53.22'));
     assert.deepStrictEqual(card.actions, ['Controlla aggiornamenti', 'Novità']);
     await page.evaluate(() => document.querySelector('.update-card [data-action="show-changelog"]').click());
     await page.waitForSelector('#palChangelogModal');
-    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.21')));
+    assert.ok(await page.$eval('#palChangelogModal .m3-cl-block:first-child', el => el.textContent.includes('v3.53.22')));
     await page.evaluate(() => document.querySelector('#palChangelogModal .m3-cl-close').click());
     const nativeStates = await page.evaluate(() => {
       const originalNative = nativeV6;
@@ -516,7 +516,7 @@ async function run() {
       assert.strictEqual(nativeStates[i].hasInstall,false);
     }
     assert.ok(nativeStates[3].status.includes('Sei già all’ultima versione'));
-    assert.ok(nativeStates[3].version.includes('Android 1.0.63 · Web v3.53.21'));
+    assert.ok(nativeStates[3].version.includes('Android 1.0.63 · Web v3.53.22'));
     assert.strictEqual(nativeStates[3].hasInstall,false);
     assert.ok(nativeStates[4].status.includes('Nuova versione 1.0.64 disponibile'));
     assert.strictEqual(nativeStates[4].hasInstall,true);
@@ -577,6 +577,47 @@ async function run() {
         render(true);
       }
     });
+    // Real page functions: synthetic native payloads only; build Telegram text
+    // without calling any send method. Old Android has unverified coverage.
+    const heart = await page.evaluate(() => {
+      const previous = healthCache, previousWindow = lastHealthWindow;
+      const date = data.today, code = 'A', hr = {avg:120,max:155,n:4};
+      const readCard = () => [...document.querySelectorAll('.settings-flow article.card')].find(el=>el.querySelector('h3')?.textContent.startsWith('Health Connect')).textContent;
+      const result = () => ({
+        summary:paintHealthBits(date,code), export:verifiedSessionHeart(date,code),
+        telegram:buildTelegramSessionMsg(code,date,{},[],0,[]),
+        settings:readCard()
+      });
+      try {
+        lastHealthWindow = {date,code,start:100,end:200};
+        healthCache = {heartHistoryStatus:'partial',partialOpenHr:hr,
+          workouts:[{date,source:'zepp',title:'Test sintetico',partialHr:hr}]};
+        render(true);
+        const partial = result();
+        healthCache = {heartHistoryStatus:'unavailable'};
+        render(true);
+        const unavailable = result();
+        healthCache = {openHr:hr};
+        render(true);
+        const legacy = result();
+        healthCache = {heartHistoryStatus:'complete',openHr:hr};
+        render(true);
+        const complete = result();
+        const mismatched = verifiedSessionHeart(date,'B');
+        return {partial,unavailable,legacy,complete,mismatched};
+      } finally {healthCache=previous;lastHealthWindow=previousWindow;render(true);}
+    });
+    assert.match(heart.partial.summary,/media 120 bpm.*Lettura parziale/);
+    assert.match(heart.partial.settings,/Lettura parziale/);
+    assert.strictEqual(heart.partial.export,null);
+    assert.doesNotMatch(heart.partial.telegram,/Cuore:/);
+    assert.match(heart.unavailable.summary,/Lettura non disponibile/);
+    assert.strictEqual(heart.unavailable.export,null);
+    assert.match(heart.legacy.summary,/Copertura non verificata/);
+    assert.strictEqual(heart.legacy.export,null);
+    assert.strictEqual(heart.complete.export.avg,120);
+    assert.match(heart.complete.telegram,/Cuore: media 120 bpm/);
+    assert.strictEqual(heart.mismatched,null);
     assert.strictEqual(dailyHealth.todaySessionSteps,1234);
     assert.strictEqual(dailyHealth.zeroSessionSteps,0);
     assert.ok(dailyHealth.partial.includes('Storico passi parziale'));

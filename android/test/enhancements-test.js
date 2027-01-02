@@ -309,7 +309,7 @@ test("rest countdown label is exercise and compact set", () => {
   assert.strictEqual(pe.restCountdownParts("  Panca piana  ", 2, 0).label, "Panca piana · 2");
   assert.strictEqual(pe.restCountdownParts("", 0, 4).label, "");
   assert.strictEqual(pe.restCountdownParts("Prova", 0, 0).label, "Prova");
-  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.21");
+  assert.strictEqual(pe.PALESTRA_CHANGELOG[0].version, "v3.53.22");
 });
 
 test("Today Coach condenses unavailable health and history but keeps observed zero and older signals", () => {
@@ -552,4 +552,41 @@ test("Focus record requires final confirmed save and strict historical record at
   assert.equal(pe.confirmedFocusRecord(s,pr,[{...chart,points:chart.points.slice(0,1)}]),null);
   assert.equal(pe.confirmedFocusRecord(s,pr,[chart,chart]),null);
   assert.equal(pe.confirmedFocusRecord(s,[{name:"Panca",items:[{type:"epley",value:60,previous:57.5}]}],[chart]),null);
+});
+
+test("heart history completeness labels incomplete measurements and keeps export honest", () => {
+  const c = require("../../assets/coach.js");
+  const sample = {avg:120,max:155,n:4};
+  const partial = {heartHistoryStatus:"partial",partialOpenHr:sample};
+  assert.match(c.renderRecoveryIndicatorsHtml(partial, [], "2027-01-02", 3), /lettura parziale/i);
+  assert.match(c.renderRecoveryIndicatorsHtml(partial, [], "2027-01-02", 3), /120 bpm/);
+  assert.match(c.renderRecoveryIndicatorsHtml({heartHistoryStatus:"unavailable"}, [], "2027-01-02", 3), /lettura non disponibile/i);
+  assert.match(c.renderRecoveryIndicatorsHtml({openHr:sample}, [], "2027-01-02", 3), /copertura non verificata/i);
+  assert.doesNotMatch(c.renderRecoveryIndicatorsHtml({heartHistoryStatus:"complete",openHr:sample}, [], "2027-01-02", 3), /lettura parziale|copertura non verificata/i);
+  assert.match(c.renderRecoveryIndicatorsHtml({heartHistoryStatus:"partial",workouts:[{title:"Test",partialHr:sample}]}, [], "2027-01-02", 3), /lettura parziale/i);
+  assert.strictEqual(c.heartObservation({heartHistoryStatus:"complete",openHr:{...sample,n:0}}),null);
+  assert.strictEqual(c.heartObservation({heartHistoryStatus:"partial",openHr:sample}),null);
+  assert.strictEqual(c.heartObservation({heartHistoryStatus:"unavailable",openHr:sample}),null);
+  assert.strictEqual(c.heartObservation({heartHistoryStatus:"partial",partialOpenHr:{avg:0,max:0,n:4}}),null);
+
+});
+
+test("session view and export use the same verified heart observation", () => {
+  const fs = require("node:fs"), path = require("node:path"), coach = require("../../assets/coach.js");
+  const source = fs.readFileSync(path.join(__dirname, "../../index.html"), "utf8");
+  const start = source.indexOf("    function healthForSession("), end = source.indexOf("    window.palestraHealthResult",start);
+  assert.ok(start >= 0 && end > start);
+  const day = "2027-01-02";
+  const run = new Function("window","healthCache","lastHealthWindow","data","healthDailyIsCurrent","healthDailyDay","itNum","esc","nativeV3",
+    source.slice(start,end)+"\nreturn {html:paintHealthBits(data.today,'A'), exported:verifiedSessionHeart(data.today,'A'), other:verifiedSessionHeart(data.today,'B')};");
+  const apply = hc => run({PalestraCoach:coach},hc,{date:day,code:"A",start:100,end:200},{today:day},()=>false,"",String,String,()=>null);
+  const hr = {avg:120,max:155,n:4};
+  const partial = apply({heartHistoryStatus:"partial",partialOpenHr:hr});
+  assert.match(partial.html,/media 120 bpm.*Lettura parziale/);
+  assert.strictEqual(partial.exported,null);
+  assert.match(apply({heartHistoryStatus:"unavailable"}).html,/Lettura non disponibile/);
+  assert.strictEqual(apply({openHr:hr}).exported,null);
+  const complete = apply({heartHistoryStatus:"complete",openHr:hr});
+  assert.strictEqual(complete.exported.avg,120);
+  assert.strictEqual(complete.other,null);
 });
