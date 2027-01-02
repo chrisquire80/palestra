@@ -580,7 +580,7 @@ async function run() {
     // Real page functions: synthetic native payloads only; build Telegram text
     // without calling any send method. Old Android has unverified coverage.
     const heart = await page.evaluate(() => {
-      const previous = healthCache, previousWindow = lastHealthWindow;
+      const previous = healthCache, previousWindow = lastHealthWindow, originalNative = nativeV3, previousReading = healthReading;
       const date = data.today, code = 'A', hr = {avg:120,max:155,n:4};
       const readCard = () => [...document.querySelectorAll('.settings-flow article.card')].find(el=>el.querySelector('h3')?.textContent.startsWith('Health Connect')).textContent;
       const result = () => ({
@@ -589,6 +589,12 @@ async function run() {
         settings:readCard()
       });
       try {
+        nativeV3 = () => ({
+          version:()=>16,
+          healthStatus:()=>JSON.stringify({available:true,heart:true,workouts:true}),
+          healthRead:()=>{}
+        });
+        healthReading=false;
         lastHealthWindow = {date,code,start:100,end:200};
         healthCache = {heartHistoryStatus:'partial',partialOpenHr:hr,
           workouts:[{date,source:'zepp',title:'Test sintetico',partialHr:hr}]};
@@ -605,7 +611,7 @@ async function run() {
         const complete = result();
         const mismatched = verifiedSessionHeart(date,'B');
         return {partial,unavailable,legacy,complete,mismatched};
-      } finally {healthCache=previous;lastHealthWindow=previousWindow;render(true);}
+      } finally {nativeV3=originalNative;healthCache=previous;lastHealthWindow=previousWindow;healthReading=previousReading;render(true);}
     });
     assert.match(heart.partial.summary,/media 120 bpm.*Lettura parziale/);
     assert.match(heart.partial.settings,/Lettura parziale/);
